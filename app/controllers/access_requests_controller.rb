@@ -14,6 +14,7 @@ class AccessRequestsController < ApplicationController
 
     if @email_lookup.valid?
       AccessRequest.request!(@email_lookup.email_address)
+      redirect_to new_access_request_path, notice: t(".confirmation")
     else
       render :new, status: :unprocessable_content
     end

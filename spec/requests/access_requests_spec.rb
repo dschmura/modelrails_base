@@ -23,12 +23,15 @@ RSpec.describe "Access requests", type: :request do
         expect {
           post access_request_path, params: { email_address: address }
         }.not_to have_enqueued_mail
-        [ response.status, flash.to_hash, main_text(response) ]
+        [ response.status, response.location, flash.to_hash ]
       end
 
       expect(answers.uniq.size).to eq(1)
-      expect(answers.first[0]).to eq(200)
-      expect(answers.first[2]).to include(I18n.t("access_requests.create.confirmation"))
+      expect(answers.first[0]).to eq(302)
+      expect(answers.first[1]).to eq(new_access_request_url)
+      expect(answers.first[2]).to eq("notice" => I18n.t("access_requests.create.confirmation"))
+      follow_redirect!
+      expect(Capybara.string(response.body).text.squish).to include(I18n.t("access_requests.create.confirmation"))
     end
 
     it "records a request for a new address" do
