@@ -15,11 +15,16 @@ module RequiresCodeOfConduct
   private
 
   def require_code_of_conduct
-    return unless CodeOfConduct.enabled? && Current.user && !Current.user.accepted_code_of_conduct?
-    # format.html? is also true for Turbo's text/vnd.turbo-stream.html, which must not act before agreeing.
-    return head(:forbidden) unless request.format.symbol == :html
+    return unless CodeOfConduct.enabled?
+    # Public pages skip authentication, so the session is loaded here or a just-signed-in visitor reaches them.
+    return unless resume_session && !Current.user.accepted_code_of_conduct?
+    return head(:forbidden) unless request.format.html?
 
-    session[:return_to_after_code_of_conduct] = request.fullpath if request.get? || request.head?
-    redirect_to new_code_of_conduct_acceptance_path
+    if request.get? || request.head?
+      session[:return_to_after_code_of_conduct] = request.fullpath
+      redirect_to new_code_of_conduct_acceptance_path
+    else
+      redirect_to new_code_of_conduct_acceptance_path, status: :see_other
+    end
   end
 end

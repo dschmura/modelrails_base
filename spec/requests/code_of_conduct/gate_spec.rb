@@ -49,13 +49,27 @@ RSpec.describe "The code of conduct gate", type: :request do
     expect(response).to redirect_to(new_code_of_conduct_acceptance_path)
   end
 
-  it "refuses a request that isn't a page rather than letting it act" do
+  it "sends a Turbo form submission to the agreement page without acting on it" do
     enable_code_of_conduct
-    signed_in_member
+    member = signed_in_member
+    first_name = member.first_name
 
     patch settings_profile_path, params: { user: { first_name: "Changed" } }, as: :turbo_stream
 
+    expect(response).to redirect_to(new_code_of_conduct_acceptance_path)
+    expect(response).to have_http_status(:see_other)
+    expect(member.reload.first_name).to eq(first_name)
+  end
+
+  it "refuses a request that isn't for a page at all" do
+    enable_code_of_conduct
+    member = signed_in_member
+    first_name = member.first_name
+
+    patch settings_profile_path, params: { user: { first_name: "Changed" } }, as: :json
+
     expect(response).to have_http_status(:forbidden)
+    expect(member.reload.first_name).to eq(first_name)
   end
 
   it "keeps signing out and the public code open" do
