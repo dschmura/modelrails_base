@@ -106,10 +106,11 @@ people can read it before they agree. With the switch off, neither the tick
 box nor the page exists.
 
 - **Every new account agrees.** The email link creates the account and records
-  the agreement in one transaction. An account made through Google or GitHub
-  lands on "Complete your account", names prefilled from the provider, and can
-  do nothing but complete it, read the code or sign out until it does. Passkeys
-  and passwords never create an account, so they need no step of their own.
+  the agreement in one transaction. An account made through an OAuth provider
+  (any in `config.x.oauth_providers`, yours included) lands on "Complete your
+  account", names prefilled from the provider, and can do nothing but complete
+  it, read the code or sign out until it does. Passkeys and passwords never
+  create an account, so they need no step of their own.
 - **Existing accounts are not asked**, when the switch is turned on or when the
   words change. Only accounts created while the switch is on agree.
 - **Each agreement names its version.** `code_of_conduct_acceptances` keeps one

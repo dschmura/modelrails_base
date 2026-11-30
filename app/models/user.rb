@@ -65,7 +65,7 @@ class User < ApplicationRecord
   validates :pending_email, format: { with: EMAIL_FORMAT }, allow_blank: true
   validate :pending_email_not_taken, if: -> { pending_email.present? }
 
-  # Nil (an account made without the form: seeds, Google or GitHub) skips it; the forms send "0" for unticked.
+  # Nil (an account made without the form: seeds, an OAuth provider) skips it; the forms send "0" for unticked.
   attribute :code_of_conduct, :string
   validates :code_of_conduct, acceptance: true, on: %i[create completing], if: -> { CodeOfConduct.enabled? }
 

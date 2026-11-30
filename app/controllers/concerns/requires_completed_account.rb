@@ -1,4 +1,4 @@
-# With CODE_OF_CONDUCT on, an account made through Google or GitHub completes itself before anything else;
+# With CODE_OF_CONDUCT on, an account made through any OAuth provider completes itself before anything else;
 # each skip is listed in spec/code_smells/account_completion_is_required_spec.rb.
 module RequiresCompletedAccount
   extend ActiveSupport::Concern
