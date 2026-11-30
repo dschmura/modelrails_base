@@ -45,6 +45,7 @@ class User < ApplicationRecord
   # dragging along everyone they granted access to — :nullify, same shape as
   # accepted_invitations above.
   has_many :granted_operatorships, class_name: "Operatorship", foreign_key: :granted_by_id, dependent: :nullify
+  has_many :code_of_conduct_acceptances, dependent: :delete_all
 
   # Rails applies `normalizes` to find_by values too, so lookups get canonical matching for free.
   normalizes :email_address, with: ->(e) { EmailNormalizer.normalize(e) }
@@ -63,6 +64,16 @@ class User < ApplicationRecord
 
   validates :pending_email, format: { with: EMAIL_FORMAT }, allow_blank: true
   validate :pending_email_not_taken, if: -> { pending_email.present? }
+
+  def accepted_code_of_conduct?
+    code_of_conduct_acceptances.exists?(version: CodeOfConduct::VERSION)
+  end
+
+  def accept_code_of_conduct!(version:)
+    raise CodeOfConduct::StaleVersion unless version == CodeOfConduct::VERSION
+
+    code_of_conduct_acceptances.find_or_create_by!(version:)
+  end
 
   def full_name
     "#{first_name} #{last_name}"
