@@ -389,6 +389,7 @@ on every sync.
 | ---- | --------------- |
 | `config/locales/en/brand.en.yml` | Product name, description, copyright |
 | `config/locales/en/pages.en.yml` | Marketing copy for your pages |
+| `config/locales/en/code_of_conduct.en.yml`, `app/views/code_of_conducts/_text.html.erb` | Your code of conduct: the words, and how the page arranges them. Change `CodeOfConduct::VERSION` whenever the words change ([Code of conduct](users-and-workspaces#code-of-conduct)) |
 | `app/views/pages/**`, `app/controllers/pages_controller.rb` | Your marketing/static pages. A layout of your own for them must render `shared/toasts`: email verification lands on `/` with its message |
 | `spec/system/pages/**`, `spec/requests/pages_spec.rb` | The tests for those pages — rewrite them with the pages |
 | `config/routes/app.rb` | Your product's routes (loaded by `draw(:app)`) |
@@ -606,6 +607,7 @@ arrive through the merge (the driver keeps yours):
 git log --oneline origin/next..upstream/main -- \
   app/views/pages app/controllers/pages_controller.rb \
   config/locales/en/pages.en.yml config/locales/en/brand.en.yml \
+  config/locales/en/code_of_conduct.en.yml app/views/code_of_conducts/_text.html.erb \
   config/routes/app.rb config/markdowndocs_categories.local.yml \
   config/initializers/project_tools.rb \
   app/assets/tailwind/tokens/_brand.css README.md

@@ -1624,6 +1624,8 @@ RSpec.describe "Template invariants" do
         spec/requests/pages_spec.rb
         config/locales/en/pages.en.yml
         config/locales/en/brand.en.yml
+        config/locales/en/code_of_conduct.en.yml
+        app/views/code_of_conducts/_text.html.erb
         config/routes/app.rb
         .rubocop/app.yml
         config/markdowndocs_categories.local.yml
@@ -1697,7 +1699,7 @@ RSpec.describe "Template invariants" do
     it "hardcodes the brand name in no template-owned locale file (sweep beyond application.en.yml)" do
       brand_name = YAML.load_file(Rails.root.join("config/locales/en/brand.en.yml"))
         .dig("en", "application", "name")
-      fork_owned = %w[config/locales/en/brand.en.yml config/locales/en/pages.en.yml]
+      fork_owned = %w[config/locales/en/brand.en.yml config/locales/en/pages.en.yml config/locales/en/code_of_conduct.en.yml]
         .map { |path| Rails.root.join(path).to_s }
       Dir[Rails.root.join("config/locales/**/*.yml")].sort.reject { |file| fork_owned.include?(file) }.each do |file|
         expect(File.read(file)).not_to include(brand_name),

@@ -13,7 +13,7 @@ RSpec.describe "Code smell: every locale interpolation token is supplied" do
     invitee_email inviter limit link max member metric minutes mode name
     names new_email new_role nickname os percent period phrase project_name
     provider query relative role sender sent shown skipped summary time title to
-    user_name workspace_name zone
+    user_name version workspace_name zone
   ]
   # Non-vocabulary tokens a caller supplies; `count` and `name` come from JavaScript.
   js_filled_keys = %w[form_draft.restored_other identity_picker.js.color_announce]

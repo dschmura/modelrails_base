@@ -1,0 +1,27 @@
+<%# Fork-owned: arranges the words in config/locales/en/code_of_conduct.en.yml. %>
+<% app_name = t("application.name") %>
+<p class="mt-4 text-text-body"><%= t("code_of_conducts.text.intro", app_name: app_name) %></p>
+
+<h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= t("code_of_conducts.text.expected.heading") %></h2>
+<ul role="list" class="mt-4 space-y-2 list-disc pl-6 text-text-body">
+  <li><%= t("code_of_conducts.text.expected.respect") %></li>
+  <li><%= t("code_of_conducts.text.expected.welcome") %></li>
+  <li><%= t("code_of_conducts.text.expected.feedback") %></li>
+  <li><%= t("code_of_conducts.text.expected.privacy") %></li>
+</ul>
+
+<h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= t("code_of_conducts.text.unacceptable.heading") %></h2>
+<ul role="list" class="mt-4 space-y-2 list-disc pl-6 text-text-body">
+  <li><%= t("code_of_conducts.text.unacceptable.harassment") %></li>
+  <li><%= t("code_of_conducts.text.unacceptable.demeaning") %></li>
+  <li><%= t("code_of_conducts.text.unacceptable.unwanted") %></li>
+  <li><%= t("code_of_conducts.text.unacceptable.exposure") %></li>
+  <li><%= t("code_of_conducts.text.unacceptable.misuse", app_name: app_name) %></li>
+</ul>
+
+<h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= t("code_of_conducts.text.reporting.heading") %></h2>
+<p class="mt-4 text-text-body"><%= t("code_of_conducts.text.reporting.body", app_name: app_name) %></p>
+
+<h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= t("code_of_conducts.text.consequences.heading") %></h2>
+<p class="mt-4 text-text-body"><%= t("code_of_conducts.text.consequences.body", app_name: app_name) %></p>
+<p class="mt-4 text-text-body"><%= t("code_of_conducts.text.consequences.scope", app_name: app_name) %></p>

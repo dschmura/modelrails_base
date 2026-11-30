@@ -1,0 +1,5 @@
+en:
+  code_of_conducts:
+    show:
+      title: "Code of conduct"
+      version: "Version %{version}"
