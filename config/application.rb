@@ -62,6 +62,9 @@ module ModelrailsBase
     # The raw value; config/initializers/signup.rb turns it into true/false and refuses anything else.
     config.x.signup.access_requests = ENV.fetch("ACCESS_REQUESTS", "off")
 
+    # The raw value; config/initializers/code_of_conduct.rb turns it into true/false and refuses anything else.
+    config.x.code_of_conduct.enabled = ENV.fetch("CODE_OF_CONDUCT", "off")
+
     # Off by default: the template avoids storing passwords. See /docs/developer/security (Password sign-in).
     config.x.authentication.passwords = ENV.fetch("AUTH_PASSWORDS", "disabled").to_sym
 
