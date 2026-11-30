@@ -54,6 +54,7 @@ Rails.application.routes.draw do
   end
   post "magic_link_callback/:token", to: "magic_link_callbacks#create"
   resource :code_of_conduct, only: :show, path: "code-of-conduct"
+  resource :code_of_conduct_acceptance, only: %i[new create]
 
   get "/auth/:provider/callback", to: "omniauth_callbacks#create"
   # OmniAuth fixes this path (on_failure); the page is its own controller's show (#1007).

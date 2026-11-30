@@ -246,6 +246,8 @@ ignore_unused:
   # this key by hand.
   - activerecord.errors.*
   - activerecord.attributes.*
+  - activemodel.errors.models.code_of_conduct_agreement.*
+  - activemodel.attributes.code_of_conduct_agreement.*
   - errors.*
   - helpers.*
   - date.*

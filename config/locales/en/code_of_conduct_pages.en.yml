@@ -3,3 +3,22 @@ en:
     show:
       title: "Code of conduct"
       version: "Version %{version}"
+  code_of_conduct_acceptances:
+    new:
+      title: "Agree to the code of conduct"
+      lede: "Before you go on, read how everyone in %{app_name} agrees to treat each other, and agree to follow it."
+      changed: "The code of conduct changed while this page was open. Read the new version below before you agree."
+      label: "I agree to follow the code of conduct"
+      submit: "Agree and continue"
+    create:
+      accepted: "Thanks for agreeing to the code of conduct."
+  activemodel:
+    attributes:
+      code_of_conduct_agreement:
+        agreed: "Agreement"
+    errors:
+      models:
+        code_of_conduct_agreement:
+          attributes:
+            agreed:
+              accepted: "is needed. Tick the box to agree to the code of conduct"

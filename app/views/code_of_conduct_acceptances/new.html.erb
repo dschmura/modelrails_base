@@ -1,0 +1,19 @@
+<% content_for(:title) { t(".title") } %>
+
+<section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <h1 class="text-4xl font-bold text-text-heading"><%= t(".title") %></h1>
+  <p class="mt-4 text-text-body"><%= t(".lede", app_name: t("application.name")) %></p>
+
+  <% if @words_changed %>
+    <%= ui :alert, tone: :info, description: t(".changed"), class: "mt-6" %>
+  <% end %>
+
+  <%= render "code_of_conducts/text" %>
+
+  <%= form_with model: @agreement, url: code_of_conduct_acceptance_path, class: "mt-10 space-y-6" do |form| %>
+    <%= form.error_summary %>
+    <%= form.hidden_field :version %>
+    <%= form.checkbox :agreed, label: t(".label"), required: true %>
+    <%= form.submit t(".submit") %>
+  <% end %>
+</section>
