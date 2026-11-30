@@ -39,6 +39,8 @@ en:
           attributes:
             password:
               pwned: "has been found in a data breach. Please choose a different password."
+            code_of_conduct:
+              accepted: "needs your agreement. Tick the box to agree to it"
         membership:
           attributes:
             base:

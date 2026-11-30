@@ -1,0 +1,21 @@
+<%= form.text_field :first_name,
+      label: t("magic_link_callbacks.new_registration.first_name_label"),
+      required: true,
+      autofocus: true,
+      name: "user[first_name]" %>
+
+<%= form.text_field :last_name,
+      label: t("magic_link_callbacks.new_registration.last_name_label"),
+      required: true,
+      name: "user[last_name]" %>
+
+<% if CodeOfConduct.enabled? %>
+  <div class="space-y-2">
+    <p class="text-text-body">
+      <%= t("code_of_conducts.agreement.lede") %>
+      <%= link_to t("code_of_conducts.agreement.link"), code_of_conduct_path,
+            target: "_blank", rel: "noopener", class: "underline focus-ring rounded-sm" %>
+    </p>
+    <%= form.checkbox :code_of_conduct, label: t("code_of_conducts.agreement.label"), required: true %>
+  </div>
+<% end %>

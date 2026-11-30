@@ -11,16 +11,7 @@
   <%= form_with model: @user, url: magic_link_callback_path(token: @token), method: :post, class: "mt-8 space-y-6" do |form| %>
     <%= form.error_summary %>
 
-    <%= form.text_field :first_name,
-          label: t("magic_link_callbacks.new_registration.first_name_label"),
-          required: true,
-          autofocus: true,
-          name: "user[first_name]" %>
-
-    <%= form.text_field :last_name,
-          label: t("magic_link_callbacks.new_registration.last_name_label"),
-          required: true,
-          name: "user[last_name]" %>
+    <%= render "account_completions/fields", form: form %>
 
     <%= form.submit t("magic_link_callbacks.new_registration.submit"), class: "btn-primary w-full" %>
   <% end %>

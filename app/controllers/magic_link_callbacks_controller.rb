@@ -61,7 +61,8 @@ class MagicLinkCallbacksController < ApplicationController
     @user = User.new(
       email_address: token_record.email,
       first_name: params[:user][:first_name],
-      last_name: params[:user][:last_name]
+      last_name: params[:user][:last_name],
+      code_of_conduct: (params[:user][:code_of_conduct] || "0" if CodeOfConduct.enabled?)
     )
 
     token_consumed = false
@@ -77,6 +78,7 @@ class MagicLinkCallbacksController < ApplicationController
         verified_at: Time.current
       )
       AccessRequest.where(email_address: user.email_address).delete_all
+      user.accept_code_of_conduct! if CodeOfConduct.enabled?
     end
 
     if success && token_consumed

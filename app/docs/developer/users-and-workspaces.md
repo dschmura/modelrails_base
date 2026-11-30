@@ -96,6 +96,37 @@ strangers out, and a form anyone can reach changes that promise.
 - **Requests are deleted 180 days after their decision** by a daily job; an
   undecided request is deleted 180 days after it was made.
 
+## Code of conduct
+
+An app can ask every new account to agree to its code of conduct. Set
+`CODE_OF_CONDUCT: "on"` under `env.clear` in `config/deploy.yml` and "Complete
+your account" gains a required tick box under the names, with a link to the
+code at `/code-of-conduct` that opens in a new tab. The page is public, so
+people can read it before they agree. With the switch off, neither the tick
+box nor the page exists.
+
+- **Every new account agrees.** The email link creates the account and records
+  the agreement in one transaction. An account made through Google or GitHub
+  lands on "Complete your account", names prefilled from the provider, and can
+  do nothing but complete it, read the code or sign out until it does. Passkeys
+  and passwords never create an account, so they need no step of their own.
+- **Existing accounts are not asked**, when the switch is turned on or when the
+  words change. Only accounts created while the switch is on agree.
+- **Each agreement names its version.** `code_of_conduct_acceptances` keeps one
+  row per account and `CodeOfConduct::VERSION`. Change the version in
+  `app/models/code_of_conduct.rb` whenever the words change.
+- **The words are yours.** The template ships a short, general code in
+  `config/locales/en/code_of_conduct.en.yml`, arranged by
+  `app/views/code_of_conducts/_text.html.erb`. Both are fork-owned files, so a
+  sync keeps your version ([Forking](forking#fork-owned-files)).
+- **A contact line, if you set one.** `OPERATOR_CONTACT` shows under the code.
+  An email address or an `https://` address is a link; anything else is plain
+  text.
+- **A new way to skip the step is reviewed.** Every controller that skips it is
+  listed, with its reason, in
+  `spec/code_smells/account_completion_is_required_spec.rb`. Anything that
+  isn't a page gets a 403 while the account waits, never a pass.
+
 ## For forks
 
 See [Forking this template](/docs/developer/forking) for the full forking guide and [Presets](/docs/developer/presets) for the four tenancy presets.

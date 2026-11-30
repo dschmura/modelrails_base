@@ -1624,6 +1624,8 @@ RSpec.describe "Template invariants" do
         spec/requests/pages_spec.rb
         config/locales/en/pages.en.yml
         config/locales/en/brand.en.yml
+        config/locales/en/code_of_conduct.en.yml
+        app/views/code_of_conducts/_text.html.erb
         config/routes/app.rb
         .rubocop/app.yml
         config/markdowndocs_categories.local.yml

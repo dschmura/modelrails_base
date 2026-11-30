@@ -1,0 +1,14 @@
+<% content_for(:title) { t(".title") } %>
+<div class="max-w-md mx-auto px-4 py-16">
+  <h1 class="text-3xl font-bold text-text-heading"><%= t(".title") %></h1>
+
+  <p class="mt-2 text-text-muted"><%= t(".subtitle", email: @user.email_address) %></p>
+
+  <%= form_with model: @user, url: account_completion_path, method: :patch, class: "mt-8 space-y-6" do |form| %>
+    <%= form.error_summary %>
+
+    <%= render "account_completions/fields", form: form %>
+
+    <%= form.submit t(".submit"), class: "btn-primary w-full" %>
+  <% end %>
+</div>

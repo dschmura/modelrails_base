@@ -111,6 +111,24 @@ inputs:
     set_with: "config/deploy.yml → env.clear"
     regenerable: "Yes, any time; redeploy"
     step: 6
+  CODE_OF_CONDUCT:
+    home: env
+    required: optional
+    secret: false
+    purpose: "Whether every new account agrees to the code of conduct; off by default"
+    where: "on or true to enable, off, false or blank to disable (default off); see Code of conduct in /docs/developer/users-and-workspaces"
+    set_with: "config/deploy.yml → env.clear"
+    regenerable: "Yes, any time; redeploy"
+    step: 6
+  OPERATOR_CONTACT:
+    home: env
+    required: optional
+    secret: false
+    purpose: "How to reach the people who run the app, shown under the code of conduct"
+    where: "An email address or a web address (http or https), which becomes a link; anything else shows as plain text"
+    set_with: "config/deploy.yml → env.clear"
+    regenerable: "Yes, any time; redeploy"
+    step: 6
   APP_HOST:
     home: env
     required: optional

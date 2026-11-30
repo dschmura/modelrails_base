@@ -102,6 +102,7 @@ RSpec.describe "Mutating controller actions authorize or are allow-listed" do
     "passkeys/registration/challenges#create",
     "passkeys/registration/credentials#create",
     "onboardings#update",
+    "account_completions#update",
     "passkey_prompts#update",
     "pending_joins#create",
     "pending_joins#destroy",

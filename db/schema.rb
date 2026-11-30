@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.2].define(version: 2026_11_29_193831) do
+ActiveRecord::Schema[8.2].define(version: 2026_11_30_163034) do
   create_table "access_requests", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "note"
@@ -110,6 +110,15 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_29_193831) do
     t.index ["discarded_at"], name: "index_client_accesses_on_discarded_at"
     t.index ["project_id", "user_id"], name: "index_client_accesses_on_project_id_and_user_id", unique: true
     t.index ["user_id"], name: "index_client_accesses_on_user_id"
+  end
+
+  create_table "code_of_conduct_acceptances", force: :cascade do |t|
+    t.integer "user_id", null: false
+    t.integer "workspace_id"
+    t.string "version", null: false
+    t.datetime "created_at", null: false
+    t.index ["user_id", "version"], name: "index_code_of_conduct_acceptances_at_sign_up", unique: true, where: "workspace_id IS NULL"
+    t.index ["workspace_id"], name: "index_code_of_conduct_acceptances_on_workspace_id"
   end
 
   create_table "documents", force: :cascade do |t|
@@ -339,6 +348,7 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_29_193831) do
     t.string "webauthn_handle"
     t.datetime "passkey_prompt_seen_at"
     t.datetime "suspended_at"
+    t.boolean "awaiting_completion", default: false, null: false
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["pending_email_token"], name: "index_users_on_pending_email_token", unique: true
     t.index ["personal_workspace_id"], name: "index_users_on_personal_workspace_id"
@@ -416,6 +426,8 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_29_193831) do
   add_foreign_key "authentications", "users"
   add_foreign_key "client_accesses", "projects"
   add_foreign_key "client_accesses", "users"
+  add_foreign_key "code_of_conduct_acceptances", "users", on_delete: :cascade
+  add_foreign_key "code_of_conduct_acceptances", "workspaces", on_delete: :cascade
   add_foreign_key "invitation_blocks", "users", column: "inviter_id"
   add_foreign_key "invitations", "roles"
   add_foreign_key "invitations", "users", column: "accepted_by_id"

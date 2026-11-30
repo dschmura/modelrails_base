@@ -45,6 +45,7 @@ class User < ApplicationRecord
   # dragging along everyone they granted access to — :nullify, same shape as
   # accepted_invitations above.
   has_many :granted_operatorships, class_name: "Operatorship", foreign_key: :granted_by_id, dependent: :nullify
+  has_many :code_of_conduct_acceptances, dependent: :delete_all
 
   # Rails applies `normalizes` to find_by values too, so lookups get canonical matching for free.
   normalizes :email_address, with: ->(e) { EmailNormalizer.normalize(e) }
@@ -63,6 +64,26 @@ class User < ApplicationRecord
 
   validates :pending_email, format: { with: EMAIL_FORMAT }, allow_blank: true
   validate :pending_email_not_taken, if: -> { pending_email.present? }
+
+  # Nil (an account made without the form: seeds, Google or GitHub) skips it; the forms send "0" for unticked.
+  attribute :code_of_conduct, :string
+  validates :code_of_conduct, acceptance: true, on: %i[create completing], if: -> { CodeOfConduct.enabled? }
+
+  def complete_account(first_name:, last_name:, code_of_conduct:)
+    assign_attributes(first_name:, last_name:, code_of_conduct:, awaiting_completion: false)
+    transaction do
+      save!(context: :completing)
+      accept_code_of_conduct!
+    end
+    true
+  rescue ActiveRecord::RecordInvalid
+    self.awaiting_completion = true
+    false
+  end
+
+  def accept_code_of_conduct!
+    code_of_conduct_acceptances.create!
+  end
 
   def full_name
     "#{first_name} #{last_name}"

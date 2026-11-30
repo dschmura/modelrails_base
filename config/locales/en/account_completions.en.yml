@@ -1,0 +1,17 @@
+en:
+  code_of_conducts:
+    show:
+      title: "Code of conduct"
+      version: "Version %{version}"
+      contact_html: "To report something, contact %{contact}."
+    agreement:
+      lede: "Everyone here agrees to the code of conduct."
+      link: "Read the code of conduct (opens in a new tab)"
+      label: "I agree to follow the code of conduct"
+  account_completions:
+    show:
+      title: "Complete your account"
+      subtitle: "Signed in as %{email}"
+      submit: "Continue"
+    update:
+      completed: "Your account is ready."

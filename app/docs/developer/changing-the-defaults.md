@@ -19,6 +19,7 @@ linked section has the details.
 | Creating more workspaces | `enabled` | `TENANCY_WORKSPACE_CREATION: disabled` under `env.clear` in `config/deploy.yml`, for an app with one shared workspace | [Single-tenant](presets-single-tenant) |
 | Sign-up | `invite_only`: an address with no account gets no email | `SIGNUP_MODE: open` under `env.clear` in `config/deploy.yml` | [Open sign-up](deployment#open-sign-up) |
 | Asking for access | Off: an invite-only instance has no request form | `ACCESS_REQUESTS: "on"` under `env.clear` in `config/deploy.yml`; needs `invite_only` sign-up | [Access requests](users-and-workspaces#access-requests) |
+| Code of conduct | Off: sign-up asks for no agreement | `CODE_OF_CONDUCT: "on"` under `env.clear` in `config/deploy.yml`, then your own words | [Code of conduct](users-and-workspaces#code-of-conduct) |
 | Password sign-in | Off: the password routes aren't drawn | `AUTH_PASSWORDS: enabled` | [Password sign-in](security#password-sign-in) |
 
 ## Where it runs

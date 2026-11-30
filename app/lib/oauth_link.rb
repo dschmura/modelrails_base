@@ -198,7 +198,8 @@ class OauthLink
     User.create!(
       email_address: identity.email,
       first_name: identity.first_name,
-      last_name: identity.last_name
+      last_name: identity.last_name,
+      awaiting_completion: CodeOfConduct.enabled?
     )
   end
 

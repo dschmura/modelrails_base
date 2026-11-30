@@ -32,6 +32,8 @@ class OmniauthCallbacksController < ApplicationController
         flash[:alert] = t("registrations.create.invitation_email_mismatch")
       end
       start_new_session_for(outcome.user)
+      return redirect_to(account_completion_path) if CodeOfConduct.enabled? && outcome.user.awaiting_completion?
+
       redirect_to after_authentication_url, notice: t("sessions.create.success")
     when :linked
       redirect_to settings_connected_accounts_path,
