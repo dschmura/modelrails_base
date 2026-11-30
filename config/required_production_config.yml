@@ -111,6 +111,15 @@ inputs:
     set_with: "config/deploy.yml → env.clear"
     regenerable: "Yes, any time; redeploy"
     step: 6
+  CODE_OF_CONDUCT:
+    home: env
+    required: optional
+    secret: false
+    purpose: "Whether everyone signed in must accept the code of conduct before using the app; off by default"
+    where: "on or true to enable, off, false or blank to disable (default off); see Code of conduct in /docs/developer/users-and-workspaces"
+    set_with: "config/deploy.yml → env.clear"
+    regenerable: "Yes, any time; redeploy"
+    step: 6
   APP_HOST:
     home: env
     required: optional

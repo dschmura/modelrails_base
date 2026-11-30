@@ -96,6 +96,36 @@ strangers out, and a form anyone can reach changes that promise.
 - **Requests are deleted 180 days after their decision** by a daily job; an
   undecided request is deleted 180 days after it was made.
 
+## Code of conduct
+
+An app can require everyone to accept its code of conduct, the way terms of
+service work. Set `CODE_OF_CONDUCT: "on"` under `env.clear` in
+`config/deploy.yml`. From then on, anyone signed in who hasn't accepted the
+current version is sent to an agreement page before anything else, then on to
+where they were going. With the setting off, neither page exists.
+
+- **Every way in.** The gate looks at the agreement, not at how someone
+  signed in, so the email link, every OAuth provider, passkeys, passwords and
+  any sign-in method you add all lead to the same page. Sign-up code is
+  unchanged.
+- **Existing accounts too.** Turning the setting on asks every account on its
+  next visit, the people who run the app included.
+- **New words ask again.** Each acceptance records `CodeOfConduct::VERSION`.
+  Change it in `app/models/code_of_conduct.rb` whenever the words change, and
+  everyone is asked to agree to the new version. Someone who had the page open
+  while the words changed sees the new ones instead of agreeing to the old.
+- **The words are yours.** The template ships short, general words in
+  `config/locales/en/code_of_conduct.en.yml`, arranged by
+  `app/views/code_of_conducts/_text.html.erb`. They take your app's name from
+  `application.name` and your nouns from the vocabulary. Both are fork-owned
+  files ([Forking](forking#fork-owned-files)). Anyone can read them at
+  `/code-of-conduct` before signing up.
+- **Until they agree.** Pages send the person to the agreement, a form
+  submission is redirected without acting, and a request that accepts no HTML
+  gets 403. Only the agreement page, `/code-of-conduct` and signing out stay
+  open; each is listed in
+  `spec/code_smells/code_of_conduct_gate_skips_are_reviewed_spec.rb`.
+
 ## For forks
 
 See [Forking this template](/docs/developer/forking) for the full forking guide and [Presets](/docs/developer/presets) for the four tenancy presets.
