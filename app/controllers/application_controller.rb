@@ -1,6 +1,7 @@
 class ApplicationController < ActionController::Base
   include Authenticatable
   include Reauthenticatable
+  include RequiresCodeOfConduct
   include RequiresOnboarding
   include Pundit::Authorization
   include Toastable

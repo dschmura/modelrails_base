@@ -1,12 +1,6 @@
 require "rails_helper"
 
 RSpec.describe "Agreeing to the code of conduct", type: :request do
-  def signed_in_member
-    member = create(:user)
-    sign_in(member)
-    member
-  end
-
   def agree(agreed: "1", version: CodeOfConduct::VERSION)
     post code_of_conduct_acceptance_path, params: { code_of_conduct_agreement: { agreed:, version: } }
   end

@@ -1,5 +1,6 @@
 class CodeOfConductAcceptancesController < ApplicationController
   skip_onboarding_requirement
+  skip_code_of_conduct_requirement
 
   before_action { head :not_found unless CodeOfConduct.enabled? }
   before_action { redirect_to(after_agreement_path) if Current.user.accepted_code_of_conduct? }
