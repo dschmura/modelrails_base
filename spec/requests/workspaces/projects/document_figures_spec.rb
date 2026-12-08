@@ -42,6 +42,18 @@ RSpec.describe "A document's figures from before stored files", type: :request d
     expect(URI(source).path).to end_with("/file.jpg")
   end
 
+  it "labels a file that is not an image by its kind and size, never its name" do
+    resource = signed_in_creator_with_photo
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("%PDF-1.4\n" + ("x" * 1.2.megabytes)), filename: "family-tax-return.pdf", content_type: "application/pdf")
+    resource.resourceable.update!(body: ActionText::Content.new(helpers.content_tag("action-text-attachment", "", sgid: blob.attachable_sgid)))
+
+    get show_page(resource)
+
+    figure = Nokogiri::HTML(response.body).at_css("figure.attachment")
+    expect(figure.text.squish).to eq(I18n.t("active_storage.blobs.blob.label", kind: I18n.t("active_storage.blobs.blob.kinds.pdf"), size: "1.2 MB"))
+    expect(figure.text).not_to include("family-tax-return")
+  end
+
   it "keeps the caption a writer gave the image" do
     resource = signed_in_creator_with_photo(caption: "Low tide")
 
