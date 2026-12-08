@@ -1,0 +1,62 @@
+class StoredFile < ApplicationRecord
+  # Makes an uploaded image upright, sRGB and free of metadata before anything keeps it. See /docs/developer/stored-files.
+  module Cleaning
+    # APP1 holds EXIF and XMP, APP13 holds IPTC: neither may survive cleaning.
+    JPEG_METADATA_SEGMENTS = [ 0xE1, 0xED ].freeze
+    START_OF_SCAN = 0xDA
+    PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
+    PNG_METADATA_CHUNKS = %w[eXIf tEXt zTXt iTXt].freeze
+
+    module_function
+
+    # Reads segment and chunk headers, never pixels, so checking decodes nothing.
+    def metadata_free?(bytes, content_type)
+      case content_type
+      when "image/jpeg" then jpeg_metadata_free?(bytes)
+      when "image/png" then png_metadata_free?(bytes)
+      else false
+      end
+    end
+
+    def jpeg_metadata_free?(bytes)
+      return false unless bytes&.byteslice(0, 2)&.bytes == [ 0xFF, 0xD8 ]
+
+      position = 2
+      while position + 4 <= bytes.bytesize
+        return false unless bytes.getbyte(position) == 0xFF
+
+        marker = bytes.getbyte(position + 1)
+        return true if marker == START_OF_SCAN
+        return false if JPEG_METADATA_SEGMENTS.include?(marker)
+
+        position += 2 + bytes.byteslice(position + 2, 2).unpack1("n")
+      end
+      false
+    end
+
+    def png_metadata_free?(bytes)
+      return false unless bytes&.byteslice(0, 8)&.b == PNG_SIGNATURE
+
+      position = 8
+      while position + 8 <= bytes.bytesize
+        length, type = bytes.byteslice(position, 8).unpack("Na4")
+        data = bytes.byteslice(position + 8, length)
+        return false if PNG_METADATA_CHUNKS.include?(type) || (type == "iCCP" && !srgb_profile?(data))
+        return true if type == "IEND"
+
+        position += 12 + length
+      end
+      false
+    end
+
+    # The chunk is a name, a null, a method byte, then the deflated profile, whose description, in ASCII or UTF-16, names it.
+    def srgb_profile?(chunk)
+      profile = Zlib::Inflate.inflate(chunk.byteslice((chunk.index("\0".b) || 0) + 2..))
+      profile.include?("sRGB") || profile.include?("\0s\0R\0G\0B".b)
+    rescue Zlib::Error
+      false
+    end
+
+    private_class_method :jpeg_metadata_free?, :png_metadata_free?, :srgb_profile?
+  end
+end
