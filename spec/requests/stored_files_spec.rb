@@ -179,6 +179,20 @@ RSpec.describe "Stored files", type: :request do
       expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.hexdigest(fixture_bytes("gps.jpg")))
     end
 
+    it "adds a sandbox CSP to an SVG original" do
+      stored_file, uploader = logo_with_member
+      svg = %(<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>)
+      stored_file.update!(original_content_type: "image/svg+xml")
+      stored_file.original.blob.upload(StringIO.new(StoredFile::Original.encrypt(svg, stored_file_id: stored_file.id)))
+      sign_in(uploader)
+
+      get original_path_for(stored_file)
+
+      expect(response.headers["Content-Security-Policy"]).to eq("sandbox")
+      expect(response.headers["Content-Disposition"]).to start_with(%(attachment; filename="original.svg"))
+      expect(response.body).to eq(svg)
+    end
+
     it "refuses the original to a member who sees the file" do
       stored_file, _uploader = logo_with_member
       colleague = add_member(stored_file.holder).user
