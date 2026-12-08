@@ -33,6 +33,7 @@ A model holding stored files includes `HoldsFiles`, which gives it `has_many :st
 - `stored_file_visible_to?(user, stored_file)` is the owner alone, unless the holder answers otherwise.
 - `stored_file_original_for?(user, stored_file)` is the owner alone.
 - `stored_file_limits` is `{}`: a holder's own lower limits.
+- `stored_file_cropped?(stored_file)` is false: whether everyone sees the file cut to its owner's crop. `User` and `Workspace` answer true, for avatars and logos.
 
 The four holders in the base:
 
@@ -79,15 +80,15 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
   2. Fails a PDF as `not_allowed`: only images are processed so far.
   3. Copies the upload's bytes from storage, counting them, and refuses past `limit_for(:size)` as `too_large`. That is the size storage holds, not the size the browser declared.
   4. Cleans it (see [Cleaning images](#cleaning-images)) and reads its [details](#details), adding them to the details the record already holds, so a name set at upload stays.
-  5. Seals the raw bytes as `original`.
-  6. Attaches the cleaned copy as `file`, named `file.jpg` or `file.png`, then makes its sized copies and, for an avatar or logo, its public copy.
-  7. Commits `ready`, with the details, `width` and `height` of the cleaned copy, `original_content_type` (sniffed from the bytes) and `original_key_fingerprint`.
+  5. Seals the raw bytes as the blob that becomes `original`.
+  6. Stores the cleaned copy as the blob that becomes `file`, named `file.jpg` or `file.png`, and makes its sized copies and, when the holder crops, its public copy. None of these blobs is attached yet.
+  7. In one transaction, commits `ready`, with the details, `width` and `height` of the cleaned copy, `original_content_type` (sniffed from the bytes) and `original_key_fingerprint`, then attaches the blobs as `file` and `original`.
   8. Purges `upload`, only after the commit.
-- **A later edit always wins.** The commit, and every refusal, writes only `WHERE state = 'processing' AND revision = ?`. When an edit has moved the revision on, the job purges the `file` and `original` it attached, writes nothing, and leaves `upload` for the newer run.
+- **A later edit always wins.** The commit, and every refusal, writes only `WHERE state = 'processing' AND revision = ?`. When the row has moved on, by an edit or by another run that committed first, the job attaches nothing and writes nothing. It purges only its own unattached blobs and their variants, so the winner's `file` and `original` stay, and it leaves `upload` alone.
 - **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned` or `no_upload`. Its upload is purged once that commits.
 - **Limits.** `limit_for(key)` is the lower of the kind's value in `config/stored_files.yml` and the holder's `stored_file_limits` for that kind.
 - **Sized copies.** `StoredFile::SIZES` is `[320, 640, 1280, 2048]`. `sized(width)` is the variant of `file` fitted within that width on both sides, with metadata stripped, and raises `ArgumentError` for any other width. All four are made once, through Active Storage's configured transformer, so in the cell when it is on.
-- **The public copy.** For a file a `User` or `Workspace` holds, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
-- **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to its default three minutes. A job whose stored file is gone is discarded.
+- **The public copy.** For a file whose holder answers `stored_file_cropped?`, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
+- **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
 - **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. Nothing sweeps them yet.
