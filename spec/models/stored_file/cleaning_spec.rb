@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe StoredFile::Cleaning do
-  def fixture_bytes(name) = File.binread(Rails.root.join("spec/fixtures/files/stored_files", name))
+  include StoredFileFixtures
 
   def small_png(**saver_options)
     image = Vips::Image.xyz(8, 8).extract_band(0).cast(:uchar)

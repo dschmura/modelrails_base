@@ -2,8 +2,7 @@ require "rails_helper"
 
 RSpec.describe StoredFile::ProcessJob do
   include ActiveJob::TestHelper
-
-  def fixture_bytes(name) = File.binread(Rails.root.join("spec/fixtures/files/stored_files", name))
+  include StoredFileFixtures
 
   def processing_upload(bytes = fixture_bytes("gps.jpg"), content_type: "image/jpeg", **attributes)
     stored_file = create(:stored_file, **attributes)
