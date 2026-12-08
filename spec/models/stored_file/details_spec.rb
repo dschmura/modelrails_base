@@ -67,12 +67,12 @@ RSpec.describe StoredFile::Details do
       expect(Open3).not_to have_received(:capture2)
     end
 
-    it "names the tags to read when it asks the cell" do
+    it "sends the cell the file and nothing else, since the cell owns which tags it reads" do
       allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: {})
 
       extract
 
-      expect(StoredFiles::HotCell::Details::Exiftool).to have_received(:perform_in_hotcell).with([ an_instance_of(File) ], [], tags: described_class::TAGS)
+      expect(StoredFiles::HotCell::Details::Exiftool).to have_received(:perform_in_hotcell).with([ an_instance_of(File) ], [])
     end
 
     it "records nothing, without raising, when the cell fails" do

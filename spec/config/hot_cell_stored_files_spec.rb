@@ -32,10 +32,13 @@ RSpec.describe "Stored file details through a Hot Cell" do
     expect(details.values.flatten.map(&:to_s)).not_to include("TestCam", "SN-0001")
   end
 
-  it "refuses a tag list that is not tag names" do
+  it "refuses every payload option, so a client cannot choose exiftool's arguments" do
+    target = File.join(@root, "written")
     File.open(Rails.root.join("spec/fixtures/files/stored_files/details.jpg"), "rb") do |source|
-      expect { StoredFiles::HotCell::Details::Exiftool.perform_in_hotcell([ source ], [], tags: [ "-o", "/tmp/x" ]) }
-        .to raise_error(HotCell::PermanentFailure)
+      [ [ "o", target ], [ "w", target ], [ "if", "1" ], [ "tagsFromFile", "x" ], [ "-o", target ] ].each do |option|
+        expect { StoredFiles::HotCell::Details::Exiftool.perform_in_hotcell([ source ], [], tags: option) }.to raise_error(HotCell::PermanentFailure)
+      end
     end
+    expect(Dir.children(@root).grep(/written/)).to eq([])
   end
 end

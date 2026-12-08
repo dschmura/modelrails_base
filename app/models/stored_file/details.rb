@@ -51,7 +51,7 @@ class StoredFile < ApplicationRecord
 
     def tags_from_cell(path)
       File.open(path, "rb") do |source|
-        StoredFiles::HotCell::Details::Exiftool.perform_in_hotcell([ source ], [], tags: TAGS).to_h.transform_keys(&:to_s)
+        StoredFiles::HotCell::Details::Exiftool.perform_in_hotcell([ source ], []).to_h.transform_keys(&:to_s)
       end
     end
 
