@@ -19,6 +19,7 @@ The template ships Hot Cell **wired but off**. Nothing changes until a fork sets
 | Variants (avatars, logos, rich-text images) | In the app | In the cell |
 | Image analysis (width, height) | In the app | In the cell |
 | Stored file details (exiftool, see [Stored Files](/docs/developer/stored-files)) | In the app, when `exiftool` is installed; nothing is recorded when it isn't | In the cell, as the `stored_files.details.exiftool` operation |
+| Stored image header (width, height and alpha, before cleaning) | In the app, with libvips | In the cell, as the `stored_files.images.header` operation |
 | Previews (PDF, video) | Not installed | Off: `previewers = []`, so a tool later added to the app image can't start decoding there |
 | `active_storage_validations` `content_type:` and `size:` | Declared type only, no decoding | Same |
 

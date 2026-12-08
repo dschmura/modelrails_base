@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# The details operation through a real Hot Cell spawned as its own process, as spec/config/hot_cell_active_storage_spec.rb does.
-RSpec.describe "Stored file details through a Hot Cell" do
+# The stored files operations through a real Hot Cell spawned as its own process, as spec/config/hot_cell_active_storage_spec.rb does.
+RSpec.describe "Stored files through a Hot Cell" do
   include HotCellProcess
 
   def extract(name)
@@ -41,5 +41,33 @@ RSpec.describe "Stored file details through a Hot Cell" do
       end
     end
     expect(Dir.children(@root).grep(/written/)).to eq([])
+  end
+
+  def header(path) = File.open(path, "rb") { |source| StoredFiles::HotCell::Images::Header.perform_in_hotcell([ source ], []).to_h.transform_keys(&:to_s) }
+
+  it "reads an image's size and whether it has alpha from its header in the cell" do
+    transparent = header(Rails.root.join("spec/fixtures/files/stored_files/alpha.png"))
+    photo = header(Rails.root.join("spec/fixtures/files/stored_files/gps.jpg"))
+
+    expect(transparent).to include("has_alpha" => true)
+    expect(photo).to eq("width" => 1600, "height" => 1200, "has_alpha" => false)
+  end
+
+  it "refuses every payload option to the header read" do
+    File.open(Rails.root.join("spec/fixtures/files/stored_files/gps.jpg"), "rb") do |source|
+      expect { StoredFiles::HotCell::Images::Header.perform_in_hotcell([ source ], [], access: "random") }.to raise_error(HotCell::PermanentFailure)
+    end
+  end
+
+  it "cleans an image without alpha to JPEG in the cell, whatever format it arrived as" do
+    allow(ActiveStorage).to receive(:variant_transformer).and_return(ActiveStorage::HotCell::Client::Transformers::Image::Vips)
+    performed = []
+    subscriber = ActiveSupport::Notifications.subscribe("perform.hot_cell") { |*, payload| performed << payload[:operation] }
+
+    cleaned = File.open(Rails.root.join("spec/fixtures/files/hotcell/sample.png"), "rb") { |io| StoredFile::Cleaning.clean_image(io, filename: "sample.png") }
+
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+    expect(performed).to eq([ "stored_files.images.header", "active_storage.transformers.image.vips" ])
+    expect([ cleaned.content_type, cleaned.width, cleaned.height ]).to eq([ "image/jpeg", 16, 16 ])
   end
 end

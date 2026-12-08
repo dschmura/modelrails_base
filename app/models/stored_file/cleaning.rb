@@ -36,7 +36,7 @@ class StoredFile < ApplicationRecord
         content_type = sniffed_type(source)
         raise Refused.new(:not_allowed) unless ApplicationRecord::IMAGE_CONTENT_TYPES.include?(content_type)
 
-        width, height, alpha = header_of(source.path, content_type)
+        width, height, alpha = header_of(source.path)
         raise Refused.new(:too_many_pixels) if width * height > StoredFiles.config.image.pixels
 
         transform(source, alpha)
@@ -65,17 +65,15 @@ class StoredFile < ApplicationRecord
       Marcel::MimeType.for(source)
     end
 
-    # Width, height and whether there is alpha, from the header alone. In the Hot Cell when it is on, whose analyzer
-    # reads only the header and says nothing of alpha, so any format that can carry it is kept as PNG.
-    def header_of(path, content_type)
+    # Width, height and whether there is alpha, from the header alone: in the Hot Cell when it is on, here otherwise.
+    def header_of(path)
       if ActiveStorage.variant_transformer.name == HOT_CELL_TRANSFORMER
-        measured = File.open(path, "rb") do |file|
-          ActiveStorage::HotCell::Client::Operations::Analyzers::Image::Vips.perform_in_hotcell([ file ], [], {})
-        end
-        width, height = measured.values_at(:width, :height).map { |side| Integer(side, exception: false) } if measured.is_a?(Hash)
-        raise Refused.new(:not_cleaned) unless width&.positive? && height&.positive?
+        measured = File.open(path, "rb") { |file| StoredFiles::HotCell::Images::Header.perform_in_hotcell([ file ], []) }
+        width, height, alpha = measured.to_h.transform_keys(&:to_sym).values_at(:width, :height, :has_alpha) if measured.respond_to?(:to_h)
+        width, height = [ width, height ].map { |side| Integer(side, exception: false) }
+        raise Refused.new(:not_cleaned) unless width&.positive? && height&.positive? && [ true, false ].include?(alpha)
 
-        [ width, height, content_type != "image/jpeg" ]
+        [ width, height, alpha ]
       else
         image = Vips::Image.new_from_file(path, access: :sequential)
         [ image.width, image.height, image.has_alpha? ]

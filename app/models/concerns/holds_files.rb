@@ -13,6 +13,9 @@ module HoldsFiles
 
   def stored_file_original_for?(user, stored_file) = user == stored_file_owner(stored_file)
 
+  # Whether everyone sees the file cut to its owner's crop: avatars and logos.
+  def stored_file_cropped?(_stored_file) = false
+
   # A holder's own lower limits, e.g. { image: { size: 5.megabytes } }.
   def stored_file_limits = {}
 end

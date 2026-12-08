@@ -1,8 +1,8 @@
 require "rails_helper"
 require "hot_cell/server"
 
-# The cell's side of the details operation, run in this process with exiftool's output stubbed at the tool boundary.
-RSpec.describe "The stored files details operation" do
+# The cell's side of the stored files operations, run in this process; exiftool's output is stubbed at the tool boundary.
+RSpec.describe "The stored files operations" do
   def operation_source = Rails.root.join("hotcell/operations/stored_files.rb").read
 
   def operation
@@ -30,5 +30,21 @@ RSpec.describe "The stored files details operation" do
 
   it "answers the first object without its source path" do
     expect(run_with_output('[{"SourceFile": "/dev/fd/3", "File:ImageWidth": 5}]')).to eq("File:ImageWidth" => 5)
+  end
+
+  def header_of(name, **options)
+    require Rails.root.join("hotcell/operations/stored_files.rb").to_s
+    File.open(Rails.root.join("spec/fixtures/files/stored_files", name), "rb") do |file|
+      StoredFilesImagesHeader.new.perform([ instance_double(HotCell::Descriptor, fd_path: file.path, to_io: file) ], [], **options)
+    end
+  end
+
+  it "answers an image's size and whether it has alpha from its header" do
+    expect(header_of("alpha.png")).to include(has_alpha: true)
+    expect(header_of("gps.jpg")).to eq(width: 1600, height: 1200, has_alpha: false)
+  end
+
+  it "answers unreadable input when asked with options" do
+    expect { header_of("gps.jpg", access: "random") }.to raise_error(HotCell::UnreadableInput)
   end
 end

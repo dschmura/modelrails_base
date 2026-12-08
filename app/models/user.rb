@@ -71,6 +71,8 @@ class User < ApplicationRecord
 
   def stored_file_original_for?(user, _stored_file) = user == self
 
+  def stored_file_cropped?(_stored_file) = true
+
   def full_name
     "#{first_name} #{last_name}"
   end
