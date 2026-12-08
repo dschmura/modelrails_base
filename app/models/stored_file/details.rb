@@ -31,7 +31,7 @@ class StoredFile < ApplicationRecord
 
     module_function
 
-    # Empty, never an error, when exiftool is missing, fails or finds bytes that are not an allowed type.
+    # In the Hot Cell when it is on, here otherwise. Empty, never an error, when exiftool is missing, fails or finds a type not allowed.
     def extract(io, filename:)
       Tempfile.create("details", binmode: true) do |source|
         IO.copy_stream(io, source)
@@ -45,11 +45,21 @@ class StoredFile < ApplicationRecord
     end
 
     def tags_of(path)
-      return unless ENV["PATH"].to_s.split(File::PATH_SEPARATOR).any? { |directory| File.executable?(File.join(directory, "exiftool")) }
-
-      output, status = Open3.capture2("exiftool", "-j", "-n", "-G1", *TAGS.map { |tag| "-#{tag}" }, path)
-      tags = JSON.parse(output).first if status.success?
+      tags = StoredFiles::HotCell::Details::Exiftool.enabled? ? tags_from_cell(path) : tags_here(path)
       tags if StoredFile::UPLOAD_CONTENT_TYPES.include?(tags&.fetch("File:MIMEType", nil))
+    end
+
+    def tags_from_cell(path)
+      File.open(path, "rb") do |source|
+        StoredFiles::HotCell::Details::Exiftool.perform_in_hotcell([ source ], [], tags: TAGS).to_h.transform_keys(&:to_s)
+      end
+    end
+
+    def tags_here(path)
+      output, status = Open3.capture2("exiftool", "-j", "-n", "-G1", *TAGS.map { |tag| "-#{tag}" }, path)
+      JSON.parse(output).first if status.success?
+    rescue Errno::ENOENT
+      nil
     end
 
     def normalized(tags)
@@ -99,7 +109,7 @@ class StoredFile < ApplicationRecord
       value.to_s.scrub("").gsub(/[[:cntrl:]]/, " ").strip.first(TEXT_LIMIT).presence
     end
 
-    private_class_method :tags_of, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
+    private_class_method :tags_of, :tags_from_cell, :tags_here, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
                          :orientation_from, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
   end
 end

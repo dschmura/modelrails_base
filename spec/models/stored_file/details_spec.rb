@@ -46,8 +46,7 @@ RSpec.describe StoredFile::Details do
     end
 
     it "records nothing, without raising, when exiftool is missing" do
-      allow(ENV).to receive(:[]).and_call_original
-      allow(ENV).to receive(:[]).with("PATH").and_return("")
+      allow(Open3).to receive(:capture2).and_raise(Errno::ENOENT)
 
       expect(extract).to eq({})
     end
@@ -56,6 +55,31 @@ RSpec.describe StoredFile::Details do
       details = described_class.extract(StringIO.new("not an image"), filename: "x.jpg")
 
       expect(details).to eq({})
+    end
+
+    it "asks the cell, and never runs exiftool here, when the cell is on" do
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: { "File:MIMEType": "image/jpeg", "File:ImageWidth": 10, "IFD0:Artist": "Cell Author" })
+      allow(Open3).to receive(:capture2)
+
+      details = extract
+
+      expect(details).to eq("author" => "Cell Author", "width" => 10, "filename" => "details.jpg")
+      expect(Open3).not_to have_received(:capture2)
+    end
+
+    it "names the tags to read when it asks the cell" do
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: {})
+
+      extract
+
+      expect(StoredFiles::HotCell::Details::Exiftool).to have_received(:perform_in_hotcell).with([ an_instance_of(File) ], [], tags: described_class::TAGS)
+    end
+
+    it "records nothing, without raising, when the cell fails" do
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive(:enabled?).and_return(true)
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive(:perform_in_hotcell).and_raise(HotCell::TransientFailure)
+
+      expect(extract).to eq({})
     end
   end
 end

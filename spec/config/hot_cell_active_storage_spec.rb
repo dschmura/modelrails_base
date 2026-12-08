@@ -8,22 +8,6 @@ RSpec.describe "Active Storage through a Hot Cell" do
     "image/webp" => "sample.webp", "image/heic" => "sample.heic", "image/heif" => "sample.heif", "image/avif" => "sample.avif"
   }
 
-  def spawn_cell(root)
-    directory = File.join(root, "active_storage")
-    log = File.join(root, "cell.log")
-    pid = Process.spawn({ "HOTCELL_DIR" => directory,
-                          "HOTCELL_CONFIG" => Rails.root.join("hotcell/config.rb").to_s,
-                          "HOTCELL_OPERATIONS" => Rails.root.join("hotcell/operations").to_s },
-                        "bundle", "exec", "hotcell", "--development", out: log, err: log, chdir: Rails.root.to_s)
-    give_up = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
-    until File.socket?(File.join(directory, "work.sock")) && File.socket?(File.join(directory, "control.sock"))
-      exited = Process.waitpid(pid, Process::WNOHANG)
-      raise "the cell did not boot:\n#{File.read(log)}" if exited || Process.clock_gettime(Process::CLOCK_MONOTONIC) > give_up
-      sleep 0.05
-    end
-    pid
-  end
-
   def upload(name, content_type)
     ActiveStorage::Blob.create_and_upload!(io: Rails.root.join("spec/fixtures/files/hotcell", name).open,
                                            filename: name, content_type: content_type)
