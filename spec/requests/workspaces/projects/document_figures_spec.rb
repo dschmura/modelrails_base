@@ -32,6 +32,16 @@ RSpec.describe "A document's figures from before stored files", type: :request d
     expect(figure.at_css("figcaption")).to be_nil
   end
 
+  it "names the image file.jpg in the address readers fetch it from" do
+    resource = signed_in_creator_with_photo
+
+    get show_page(resource)
+
+    source = Nokogiri::HTML(response.body).at_css("figure.attachment img")["src"]
+    expect(source).not_to include("family-at-home")
+    expect(URI(source).path).to end_with("/file.jpg")
+  end
+
   it "keeps the caption a writer gave the image" do
     resource = signed_in_creator_with_photo(caption: "Low tide")
 

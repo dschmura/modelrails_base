@@ -9,7 +9,7 @@ RSpec.describe "active_storage/blobs/_blob.html.erb", type: :view do
       def filename = ActiveStorage::Filename.new("canoe.png")
       def byte_size = 2048
       def representable? = true
-      def representation(**) = "/uploads/canoe.png"
+      def signed_id = "signed"
     end
     attachment.new(alt:, caption:)
   end

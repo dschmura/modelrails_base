@@ -1,8 +1,7 @@
 <%# No file name or size: a name can say who took the photo. The representation strips, the one kind the stock route serves for a rich text's image. %>
 <figure class="attachment attachment--<%= blob.representable? ? "preview" : "file" %> attachment--<%= blob.filename.extension %>">
   <% if blob.representable? %>
-    <%= image_tag blob.representation(resize_to_limit: local_assigns[:in_gallery] ? [ 800, 600 ] : [ 1024, 768 ], saver: { strip: true }),
-                  alt: blob.try(:alt).presence || "" %>
+    <%= image_tag RichTextImage.path(blob, local_assigns[:in_gallery] ? [ 800, 600 ] : [ 1024, 768 ]), alt: blob.try(:alt).presence || "" %>
   <% end %>
 
   <% if (caption = blob.try(:caption)).present? %>
