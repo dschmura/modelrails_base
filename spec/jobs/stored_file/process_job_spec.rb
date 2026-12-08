@@ -91,6 +91,46 @@ RSpec.describe StoredFile::ProcessJob do
     end
   end
 
+  # Another run reaches the commit while this one is still cleaning, as when the concurrency lock lapses.
+  def winning_while_cleaning(stored_file, edit:)
+    won = false
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |clean, *arguments, **options|
+      unless won
+        won = true
+        winner = StoredFile.find(stored_file.id)
+        winner.process(edit ? StoredFile.find(stored_file.id).tap(&:bump_revision!).revision : winner.revision)
+      end
+      clean.call(*arguments, **options)
+    end
+  end
+
+  def expect_only_the_winners_bytes(stored_file)
+    stored_file.reload
+    expect([ stored_file.state, stored_file.file.attached?, stored_file.original.attached? ]).to eq([ "ready", true, true ])
+    kept = [ stored_file.file.blob, stored_file.original.blob ] + stored_file.file.blob.variant_records.map { |record| record.image.blob }
+    expect(stored_file.file.download).to start_with("\xFF\xD8".b)
+    expect(StoredFile::Original.decrypt(stored_file.original.download, stored_file_id: stored_file.id)).to eq(fixture_bytes("gps.jpg"))
+    expect(ActiveStorage::Blob.where.not(id: kept.map(&:id))).to be_empty
+  end
+
+  it "leaves the winner's file and original when a duplicate run at the same revision loses" do
+    stored_file, revision = processing_upload
+    winning_while_cleaning(stored_file, edit: false)
+
+    described_class.perform_now(stored_file, revision)
+
+    expect_only_the_winners_bytes(stored_file)
+  end
+
+  it "leaves the winner's file and original when a newer revision wins over a stale run" do
+    stored_file, revision = processing_upload
+    winning_while_cleaning(stored_file, edit: true)
+
+    described_class.perform_now(stored_file, revision)
+
+    expect_only_the_winners_bytes(stored_file)
+  end
+
   it "discards its work when the revision moved" do
     stored_file, revision = processing_upload
     editing_while_cleaning(stored_file)
