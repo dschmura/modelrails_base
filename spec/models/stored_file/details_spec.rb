@@ -5,6 +5,16 @@ RSpec.describe StoredFile::Details do
     File.open(Rails.root.join("spec/fixtures/files/stored_files", name), "rb") { |io| described_class.extract(io, filename: filename) }
   end
 
+  def with_exiftool(script)
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, "exiftool")
+      File.write(path, "#!/bin/sh\n#{script}\n")
+      File.chmod(0o755, path)
+      stub_const("StoredFile::Details::EXIFTOOL", path)
+      yield directory
+    end
+  end
+
   describe ".extract" do
     it "reads the date with its offset, the GPS position and the title from a photo" do
       details = extract
@@ -46,7 +56,7 @@ RSpec.describe StoredFile::Details do
     end
 
     it "records nothing, without raising, when exiftool is missing" do
-      allow(Open3).to receive(:capture2).and_raise(Errno::ENOENT)
+      allow(Open3).to receive(:popen3).and_raise(Errno::ENOENT)
 
       expect(extract).to eq({})
     end
@@ -59,12 +69,12 @@ RSpec.describe StoredFile::Details do
 
     it "asks the cell, and never runs exiftool here, when the cell is on" do
       allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: { "File:MIMEType": "image/jpeg", "File:ImageWidth": 10, "IFD0:Artist": "Cell Author" })
-      allow(Open3).to receive(:capture2)
+      allow(Open3).to receive(:popen3)
 
       details = extract
 
       expect(details).to eq("author" => "Cell Author", "width" => 10, "filename" => "details.jpg")
-      expect(Open3).not_to have_received(:capture2)
+      expect(Open3).not_to have_received(:popen3)
     end
 
     it "sends the cell the file and nothing else, since the cell owns which tags it reads" do
@@ -73,6 +83,36 @@ RSpec.describe StoredFile::Details do
       extract
 
       expect(StoredFiles::HotCell::Details::Exiftool).to have_received(:perform_in_hotcell).with([ an_instance_of(File) ], [])
+    end
+
+    it "records nothing, without raising, when the cell fails" do
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive(:enabled?).and_return(true)
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive(:perform_in_hotcell).and_raise(HotCell::TransientFailure)
+
+      expect(extract).to eq({})
+    end
+
+    it "gives up on a slow exiftool at the deadline, kills it and records nothing" do
+      stub_const("StoredFile::Details::DEADLINE", 0.3)
+      with_exiftool("echo $$ > \"$(dirname \"$0\")/pid\"\nexec sleep 30") do |directory|
+        details = extract
+
+        pid = File.read(File.join(directory, "pid")).to_i
+        expect(details).to eq({})
+        expect { Process.kill(0, pid) }.to raise_error(Errno::ESRCH)
+      end
+    end
+
+    it "keeps exiftool's warnings out of this process's output" do
+      with_exiftool(%(echo "Warning: noisy" >&2\necho '[{"File:MIMEType": "image/png", "File:ImageWidth": 3}]')) do
+        expect { expect(extract["width"]).to eq(3) }.not_to output.to_stderr_from_any_process
+      end
+    end
+
+    it "shares the cell's deadline" do
+      operation = Rails.root.join("hotcell/operations/stored_files.rb").read
+
+      expect(operation).to include("deadline: #{described_class::DEADLINE}")
     end
 
     it "records nothing, without raising, when the cell fails" do

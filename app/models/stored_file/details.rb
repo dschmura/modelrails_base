@@ -25,6 +25,8 @@ class StoredFile < ApplicationRecord
       "taken_at" => :taken_at_from, "gps_latitude" => :gps_latitude_from, "gps_longitude" => :gps_longitude_from,
       "orientation" => :orientation_from, "keywords" => :keywords_from, "width" => :width_from, "height" => :height_from
     }.freeze
+    EXIFTOOL = "exiftool"
+    DEADLINE = 10
     TEXT_LIMIT = 2_000
     KEYWORD_LIMIT = 50
     TAKEN_AT = /\A(\d{4}):(\d\d):(\d\d)[ T](\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?\z/
@@ -56,10 +58,23 @@ class StoredFile < ApplicationRecord
     end
 
     def tags_here(path)
-      output, status = Open3.capture2("exiftool", "-j", "-n", "-G1", *TAGS.map { |tag| "-#{tag}" }, path)
-      JSON.parse(output).first if status.success?
+      output = run_exiftool(path)
+      JSON.parse(output).first if output
     rescue Errno::ENOENT
       nil
+    end
+
+    # Killed at the deadline and its output discarded, so a hostile file cannot hold the process; stderr is read and dropped.
+    def run_exiftool(path)
+      Open3.popen3(EXIFTOOL, "-j", "-n", "-G1", *TAGS.map { |tag| "-#{tag}" }, path) do |stdin, stdout, stderr, waiter|
+        stdin.close
+        readers = [ stdout, stderr ].map { |stream| Thread.new { stream.read } }
+        finished = waiter.join(DEADLINE)
+        Process.kill("KILL", waiter.pid) unless finished
+        waiter.join
+        output, = readers.map(&:value)
+        output if finished && waiter.value.success?
+      end
     end
 
     def normalized(tags)
@@ -109,7 +124,7 @@ class StoredFile < ApplicationRecord
       value.to_s.scrub("").gsub(/[[:cntrl:]]/, " ").strip.first(TEXT_LIMIT).presence
     end
 
-    private_class_method :tags_of, :tags_from_cell, :tags_here, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
+    private_class_method :tags_of, :tags_from_cell, :tags_here, :run_exiftool, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
                          :orientation_from, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
   end
 end
