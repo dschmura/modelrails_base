@@ -76,6 +76,47 @@ RSpec.describe StoredFile do
     expect(stored_file.owner).to eq(stored_file.uploader)
   end
 
+  it "hides every detail until its owner shows it" do
+    stored_file = create(:stored_file, details: { "taken_at" => "2024-06-15T14:30:00+02:00", "title" => "Harbour" })
+
+    expect(stored_file.shown_details_hash).to eq({})
+
+    stored_file.show_detail!("taken_at", by: stored_file.owner)
+
+    expect(stored_file.reload.shown_details_hash).to eq("taken_at" => "2024-06-15T14:30:00+02:00")
+  end
+
+  it "hides a detail again when its owner hides it" do
+    stored_file = create(:stored_file, details: { "title" => "Harbour" })
+    stored_file.show_detail!("title", by: stored_file.owner)
+
+    stored_file.hide_detail!("title", by: stored_file.owner)
+
+    expect(stored_file.reload.shown_details_hash).to eq({})
+  end
+
+  it "refuses to show or hide a detail for anyone but the owner" do
+    stored_file = create(:stored_file, details: { "title" => "Harbour" })
+    other = create(:user)
+
+    expect { stored_file.show_detail!("title", by: other) }.to raise_error(described_class::NotOwner)
+    expect { stored_file.hide_detail!("title", by: other) }.to raise_error(described_class::NotOwner)
+    expect(stored_file.reload.shown_details).to eq([])
+  end
+
+  it "refuses to show a detail it has no field for" do
+    stored_file = create(:stored_file, details: { "make" => "TestCam" })
+
+    expect { stored_file.show_detail!("make", by: stored_file.owner) }.to raise_error(ArgumentError)
+    expect(stored_file.reload.shown_details).to eq([])
+  end
+
+  it "shows nothing when it has no details" do
+    stored_file = create(:stored_file)
+
+    expect(stored_file.shown_details_hash).to eq({})
+  end
+
   it "refuses an upload outside the allowed types" do
     stored_file = create(:stored_file)
     stored_file.upload.attach(io: StringIO.new("x"), filename: "upload", content_type: "text/html")
