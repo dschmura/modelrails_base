@@ -11,4 +11,7 @@ module StoredFileFixtures
     stored_file.process(stored_file.begin_processing!)
     stored_file.reload
   end
+
+  # Request specs: the serving route for a stored file, by its signed id.
+  def served_path(stored_file, **params) = stored_file_path(stored_file.signed_id(purpose: :stored_file), **params)
 end

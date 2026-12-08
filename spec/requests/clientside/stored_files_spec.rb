@@ -11,12 +11,10 @@ RSpec.describe "A client's stored files", type: :request do
     ready_stored_file(holder: document, workspace: project.workspace, uploader: project.created_by)
   end
 
-  def file_path_for(stored_file) = stored_file_path(stored_file.signed_id(purpose: :stored_file))
-
   it "serves a client the figure in a document their project shows them" do
     figure = figure_in(shared_with_client: true)
 
-    get file_path_for(figure)
+    get served_path(figure)
 
     expect(response).to have_http_status(:ok)
   end
@@ -24,7 +22,7 @@ RSpec.describe "A client's stored files", type: :request do
   it "refuses a client the figure in a document their project keeps from them" do
     figure = figure_in(shared_with_client: false)
 
-    get file_path_for(figure)
+    get served_path(figure)
 
     expect(response).to have_http_status(:not_found)
   end

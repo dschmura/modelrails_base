@@ -8,15 +8,13 @@ RSpec.describe "Serving a stored file across workspaces", type: :request do
     sign_in_as_owner_of(create(:workspace))
   end
 
-  def file_path_for(stored_file) = stored_file_path(stored_file.signed_id(purpose: :stored_file))
-
   it "refuses a document figure to an owner of another workspace" do
     project = create(:project)
     document = create(:resource, project:, status: "published").resourceable
     figure = ready_stored_file(holder: document, workspace: project.workspace, uploader: project.created_by)
     signed_in_owner_of_another_workspace
 
-    get file_path_for(figure)
+    get served_path(figure)
 
     expect(response).to have_http_status(:not_found)
   end
@@ -26,7 +24,7 @@ RSpec.describe "Serving a stored file across workspaces", type: :request do
     logo = ready_stored_file(holder: project, workspace: project.workspace, uploader: project.created_by)
     signed_in_owner_of_another_workspace
 
-    get file_path_for(logo)
+    get served_path(logo)
 
     expect(response).to have_http_status(:not_found)
   end
@@ -36,7 +34,7 @@ RSpec.describe "Serving a stored file across workspaces", type: :request do
     logo = ready_stored_file(holder: workspace, workspace:, uploader: add_member(workspace).user)
     signed_in_owner_of_another_workspace
 
-    get file_path_for(logo)
+    get served_path(logo)
 
     expect(response).to have_http_status(:not_found)
   end
@@ -58,7 +56,7 @@ RSpec.describe "Serving a stored file across workspaces", type: :request do
     figure = ready_stored_file(holder: document, workspace: project.workspace, uploader: project.created_by)
     sign_in(project.created_by)
 
-    get file_path_for(figure)
+    get served_path(figure)
 
     expect(response).to have_http_status(:ok)
   end

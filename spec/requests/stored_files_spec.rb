@@ -9,14 +9,12 @@ RSpec.describe "Stored files", type: :request do
     [ ready_stored_file(holder: workspace, workspace:, uploader: member), member ]
   end
 
-  def file_path_for(stored_file, **params) = stored_file_path(stored_file.signed_id(purpose: :stored_file), **params)
-
   describe "GET /files/:id" do
     it "serves a ready file to someone the holder lets see it" do
       stored_file, member = logo_with_member
       sign_in(member)
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq("image/jpeg")
@@ -28,7 +26,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file.file.blob.update!(filename: "holiday-at-home.jpg")
       sign_in(member)
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response.headers["Cache-Control"]).to include("private", "no-store")
       expect(response.headers["X-Content-Type-Options"]).to eq("nosniff")
@@ -39,7 +37,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file, member = logo_with_member
       sign_in(member)
 
-      get file_path_for(stored_file), headers: { "Range" => "bytes=0-9" }
+      get served_path(stored_file), headers: { "Range" => "bytes=0-9" }
 
       expect(response).to have_http_status(:partial_content)
       expect(response.headers["Content-Range"]).to eq("bytes 0-9/#{stored_file.file.byte_size}")
@@ -51,7 +49,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file, member = logo_with_member
       sign_in(member)
 
-      get file_path_for(stored_file), headers: { "Range" => "bytes=0-9,20-29" }
+      get served_path(stored_file), headers: { "Range" => "bytes=0-9,20-29" }
 
       expect(response).to have_http_status(:ok)
       expect(response.body.bytesize).to eq(stored_file.file.byte_size)
@@ -61,7 +59,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file, member = logo_with_member
       sign_in(member)
 
-      get file_path_for(stored_file), headers: { "Range" => "bytes=#{stored_file.file.byte_size + 10}-" }
+      get served_path(stored_file), headers: { "Range" => "bytes=#{stored_file.file.byte_size + 10}-" }
 
       expect(response).to have_http_status(:range_not_satisfiable)
       expect(response.headers["Content-Range"]).to eq("bytes */#{stored_file.file.byte_size}")
@@ -71,7 +69,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file, member = logo_with_member
       sign_in(member)
 
-      get file_path_for(stored_file, size: 640)
+      get served_path(stored_file, size: 640)
 
       expect(response).to have_http_status(:ok)
       expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.hexdigest(stored_file.sized(640).image.download))
@@ -82,7 +80,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file, member = logo_with_member
       sign_in(member)
 
-      get file_path_for(stored_file, size: 500)
+      get served_path(stored_file, size: 500)
 
       expect(response).to have_http_status(:not_found)
     end
@@ -92,7 +90,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file.sized(640).image.record.destroy!
       sign_in(member)
 
-      get file_path_for(stored_file, size: 640)
+      get served_path(stored_file, size: 640)
 
       expect(response).to have_http_status(:not_found)
       expect(stored_file.file.blob.variant_records.where(variation_digest: stored_file.sized(640).variation.digest)).to be_empty
@@ -102,7 +100,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file, _member = logo_with_member
       sign_in(create(:user))
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response).to have_http_status(:not_found)
     end
@@ -112,7 +110,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file = ready_stored_file(uploader:)
       sign_in(create(:user))
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response).to have_http_status(:not_found)
     end
@@ -122,7 +120,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file = ready_stored_file(uploader:)
       sign_in(uploader)
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response).to have_http_status(:ok)
     end
@@ -132,7 +130,7 @@ RSpec.describe "Stored files", type: :request do
       stored_file.update_columns(state: "processing")
       sign_in(member)
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response).to have_http_status(:not_found)
     end
@@ -149,7 +147,7 @@ RSpec.describe "Stored files", type: :request do
     it "sends a visitor to sign in" do
       stored_file, _member = logo_with_member
 
-      get file_path_for(stored_file)
+      get served_path(stored_file)
 
       expect(response).to redirect_to(new_session_path)
     end
