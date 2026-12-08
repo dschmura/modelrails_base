@@ -12,13 +12,20 @@ module HotCellProcess
     give_up = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
     until File.socket?(File.join(directory, "work.sock")) && File.socket?(File.join(directory, "control.sock"))
       exited = Process.waitpid(pid, Process::WNOHANG)
-      raise "the cell did not boot:\n#{File.read(log)}" if exited || Process.clock_gettime(Process::CLOCK_MONOTONIC) > give_up
+      timed_out = Process.clock_gettime(Process::CLOCK_MONOTONIC) > give_up
+      stop_cell(pid) if timed_out && !exited
+      raise "the cell did not boot:\n#{File.read(log)}" if exited || timed_out
       sleep 0.05
     end
     pid
   end
-end
 
-RSpec.configure do |config|
-  config.include HotCellProcess
+  def stop_cell(pid)
+    return unless pid
+
+    Process.kill(:TERM, pid)
+    Process.wait(pid)
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  end
 end

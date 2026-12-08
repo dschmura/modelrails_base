@@ -3,6 +3,8 @@ require "rails_helper"
 # Active Storage through a real Hot Cell spawned as its own process (a cell forked from a process that has run
 # libvips crashes on Linux): every allowed image type thumbnails and analyzes there, and failures are classified.
 RSpec.describe "Active Storage through a Hot Cell" do
+  include HotCellProcess
+
   fixtures = {
     "image/png" => "sample.png", "image/jpeg" => "sample.jpg", "image/gif" => "sample.gif",
     "image/webp" => "sample.webp", "image/heic" => "sample.heic", "image/heif" => "sample.heif", "image/avif" => "sample.avif"
@@ -35,10 +37,9 @@ RSpec.describe "Active Storage through a Hot Cell" do
   end
 
   after(:all) do
-    HotCell.root, ActiveStorage.variant_transformer, ActiveStorage.analyzers = @saved
-    Process.kill(:TERM, @pid)
-    Process.wait(@pid)
-    FileUtils.rm_rf(@root)
+    HotCell.root, ActiveStorage.variant_transformer, ActiveStorage.analyzers = @saved if @saved
+    stop_cell(@pid)
+    FileUtils.rm_rf(@root) if @root
   end
 
   it "covers every allowed image type" do
