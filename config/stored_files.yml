@@ -1,4 +1,4 @@
-shared: &shared
+shared:
   image:
     size: <%= 20.megabytes %>
     pixels: 100000000
@@ -8,12 +8,3 @@ shared: &shared
   pdf:
     size: <%= 50.megabytes %>
   sweep_after: <%= 2.days.to_i %>
-
-development:
-  <<: *shared
-
-test:
-  <<: *shared
-
-production:
-  <<: *shared

@@ -14,6 +14,6 @@ RSpec.describe StoredFiles do
   end
 
   it "sweeps unclaimed files after two days" do
-    expect(described_class.config.sweep_after).to eq(2.days)
+    expect(described_class.config.sweep_after).to be_a(ActiveSupport::Duration).and eq(2.days)
   end
 end
