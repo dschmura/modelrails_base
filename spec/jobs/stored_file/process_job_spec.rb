@@ -112,4 +112,35 @@ RSpec.describe StoredFile::ProcessJob do
     expect([ stored_file.state, stored_file.failure ]).to eq([ "processing", nil ])
     expect(stored_file.upload).to be_attached
   end
+
+  it "exits without reading bytes when the row has moved on" do
+    stored_file, revision = processing_upload
+    stored_file.update!(state: "ready")
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
+
+    described_class.perform_now(stored_file, revision)
+
+    expect(StoredFile::Cleaning).not_to have_received(:clean_image)
+    expect(stored_file.reload.upload).to be_attached
+  end
+
+  it "exits without reading bytes when an edit moved the revision before it ran" do
+    stored_file, revision = processing_upload
+    stored_file.bump_revision!
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
+
+    described_class.perform_now(stored_file, revision)
+
+    expect(StoredFile::Cleaning).not_to have_received(:clean_image)
+    expect(stored_file.reload.state).to eq("processing")
+  end
+
+  it "fails a retry that finds processing with no upload" do
+    stored_file, revision = processing_upload
+    stored_file.upload.purge
+
+    described_class.perform_now(stored_file, revision)
+
+    expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "no_upload" ])
+  end
 end

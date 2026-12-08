@@ -26,8 +26,10 @@ class StoredFile < ApplicationRecord
       [ StoredFiles.config[kind.to_sym][key], holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
     end
 
-    # Only images until PDFs have their cleaner, so a PDF fails closed.
+    # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
+      return unless StoredFile.exists?(id:, state: "processing", revision:)
+      return refuse(revision, "no_upload") unless upload.attached?
       return refuse(revision, "not_allowed") unless kind == "image"
 
       Tempfile.create("stored_file", binmode: true) do |source|
