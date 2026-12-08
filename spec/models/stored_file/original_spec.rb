@@ -33,8 +33,24 @@ RSpec.describe StoredFile::Original do
     expect(described_class.fingerprint(described_class.key)).not_to eq(old_fingerprint)
   end
 
+  it "encrypts with the newest key" do
+    old_key = "a" * 32
+    new_key = "b" * 32
+    allow(ActiveRecord::Encryption.config).to receive(:primary_key).and_return([ old_key, new_key ])
+    sealed = described_class.encrypt("bytes", stored_file_id: 7)
+
+    allow(ActiveRecord::Encryption.config).to receive(:primary_key).and_return([ old_key ])
+
+    expect { described_class.decrypt(sealed, stored_file_id: 7) }.to raise_error(described_class::Unreadable)
+  end
+
   it "never shares Butterflown's derivation" do
+    primary = "a" * 32
+    allow(ActiveRecord::Encryption.config).to receive(:primary_key).and_return([ primary ])
+    butterflown_key = ActiveRecord::Encryption.key_generator.derive_key_from("#{primary}|memory photo originals", length: 32)
+
     expect(described_class::KEY_INFO).to eq("stored file originals")
+    expect(described_class.key).not_to eq(butterflown_key)
   end
 
   it "refuses a changed byte" do
