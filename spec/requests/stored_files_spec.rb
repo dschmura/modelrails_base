@@ -213,6 +213,16 @@ RSpec.describe "Stored files", type: :request do
       expect(response.body).to eq(svg)
     end
 
+    it "answers not found for a ready file with no original attached" do
+      stored_file, uploader = logo_with_member
+      stored_file.original.purge
+      sign_in(uploader)
+
+      get original_path_for(stored_file)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
     it "refuses the original to a member who sees the file" do
       stored_file, _uploader = logo_with_member
       colleague = add_member(stored_file.holder).user
