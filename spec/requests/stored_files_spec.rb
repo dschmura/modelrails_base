@@ -42,6 +42,38 @@ RSpec.describe "Stored files", type: :request do
       expect(response.headers["Content-Disposition"]).to eq(%(inline; filename="file.jpg"; filename*=UTF-8''file.jpg))
     end
 
+    it "answers one byte range with 206 and the range's bytes" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get file_path_for(stored_file), headers: { "Range" => "bytes=0-9" }
+
+      expect(response).to have_http_status(:partial_content)
+      expect(response.headers["Content-Range"]).to eq("bytes 0-9/#{stored_file.file.byte_size}")
+      expect(response.headers["Accept-Ranges"]).to eq("bytes")
+      expect(response.body.b).to eq(stored_file.file.download.byteslice(0, 10))
+    end
+
+    it "answers several ranges with the whole file" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get file_path_for(stored_file), headers: { "Range" => "bytes=0-9,20-29" }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body.bytesize).to eq(stored_file.file.byte_size)
+    end
+
+    it "refuses a range past the end of the file" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get file_path_for(stored_file), headers: { "Range" => "bytes=#{stored_file.file.byte_size + 10}-" }
+
+      expect(response).to have_http_status(:range_not_satisfiable)
+      expect(response.headers["Content-Range"]).to eq("bytes */#{stored_file.file.byte_size}")
+    end
+
     it "answers not found to someone the holder does not let see it" do
       stored_file, _member = logo_with_member
       sign_in(create(:user))

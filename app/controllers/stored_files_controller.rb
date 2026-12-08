@@ -5,17 +5,39 @@ class StoredFilesController < ApplicationController
                  "image/heif" => "heif", "image/avif" => "avif", "image/svg+xml" => "svg", "application/pdf" => "pdf" }.freeze
 
   skip_after_action :prevent_authenticated_html_caching
+  before_action :keep_private
   before_action :set_stored_file
   rescue_from Pundit::NotAuthorizedError, with: :not_found
 
   def show
     authorize @stored_file
 
-    blob = @stored_file.file.blob
-    send_bytes(blob.download, blob.content_type, disposition: blob.content_type == "application/pdf" ? "attachment" : "inline", name: "file")
+    send_ranged(@stored_file.file.blob)
   end
 
   private
+
+  # One range gets 206 and its bytes; several get the whole file, as HTTP allows.
+  def send_ranged(blob)
+    response.headers["Accept-Ranges"] = "bytes"
+    disposition = blob.content_type == "application/pdf" ? "attachment" : "inline"
+    case Rack::Utils.get_byte_ranges(request.headers["Range"], blob.byte_size)
+    in [] then refuse_range(blob)
+    in [ range ] then send_bytes(blob.download_chunk(range), blob.content_type, disposition:, name: "file", range:, of: blob.byte_size)
+    else send_bytes(blob.download, blob.content_type, disposition:, name: "file")
+    end
+  end
+
+  def refuse_range(blob)
+    response.headers["Content-Range"] = "bytes */#{blob.byte_size}"
+    head :range_not_satisfiable
+  end
+
+  # On every answer, a refusal included.
+  def keep_private
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+  end
 
   def set_stored_file
     @stored_file = StoredFile.where(state: "ready").find_signed(params[:id], purpose: :stored_file)
@@ -23,9 +45,11 @@ class StoredFilesController < ApplicationController
   end
 
   # Written by hand, not through ActiveStorage::Streaming, which would send the file's own name and turn on ActionController::Live.
-  def send_bytes(bytes, type, disposition:, name:)
-    response.headers["Cache-Control"] = "private, no-store"
-    response.headers["X-Content-Type-Options"] = "nosniff"
+  def send_bytes(bytes, type, disposition:, name:, range: nil, of: nil)
+    if range
+      response.status = :partial_content
+      response.headers["Content-Range"] = "bytes #{range.begin}-#{range.end}/#{of}"
+    end
     response.headers["Content-Disposition"] = ActionDispatch::Http::ContentDisposition.format(disposition:, filename: "#{name}.#{EXTENSIONS.fetch(type, "bin")}")
     response.headers["Content-Length"] = bytes.bytesize.to_s
     response.content_type = type
