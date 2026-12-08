@@ -8,8 +8,6 @@ class StoredFile < ApplicationRecord
     STUCK_AFTER = 30.minutes
     # The srcset widths, made once by the job: the route serves only these and never transforms on request.
     SIZES = [ 320, 640, 1280, 2048 ].freeze
-    # Avatars and workspace logos: everyone sees them cropped.
-    CROPPED_HOLDERS = %w[User Workspace].freeze
 
     included do
       scope :stuck, -> { where(state: "processing", updated_at: ...STUCK_AFTER.ago) }
@@ -134,7 +132,7 @@ class StoredFile < ApplicationRecord
 
     def cropped(blob)
       width, height = blob.metadata.values_at(:width, :height)
-      return unless CROPPED_HOLDERS.include?(holder_type) && width.is_a?(Integer) && height.is_a?(Integer)
+      return unless holder&.stored_file_cropped?(self) && width.is_a?(Integer) && height.is_a?(Integer)
 
       { crop: crop_within(width, height), saver: { strip: true } }
     end

@@ -130,6 +130,8 @@ class Workspace < ApplicationRecord
     memberships.kept.exists?(user: user)
   end
 
+  def stored_file_cropped?(_stored_file) = true
+
   # Always a fresh query, even when memberships is loaded. See /docs/developer/architecture (Owner Lookup).
   def owners
     memberships.kept
