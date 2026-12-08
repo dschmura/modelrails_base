@@ -17,6 +17,8 @@ sudo apt-get install --no-install-recommends -y \
   libjemalloc2 \
   libssl-dev \
   libvips \
+  libheif-plugin-dav1d \
+  libimage-exiftool-perl \
   libyaml-dev \
   pkg-config \
   sqlite3
