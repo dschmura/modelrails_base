@@ -98,6 +98,18 @@ RSpec.describe StoredFile::Details do
       expect(details).to include("gps_latitude" => -12.5, "gps_longitude" => -34.5)
     end
 
+    it "drops the placeholder description a camera writes, however it is cased or padded" do
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: { "File:MIMEType": "image/jpeg", "IFD0:ImageDescription": "  olympus Digital Camera   " })
+
+      expect(extract).not_to have_key("description")
+    end
+
+    it "keeps a description that only mentions a camera" do
+      allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: { "File:MIMEType": "image/jpeg", "IFD0:ImageDescription": "Digital camera club, spring" })
+
+      expect(extract["description"]).to eq("Digital camera club, spring")
+    end
+
     it "gives up on a slow exiftool at the deadline, kills it and records nothing" do
       stub_const("StoredFile::Details::DEADLINE", 0.3)
       with_exiftool("echo $$ > \"$(dirname \"$0\")/pid\"\nexec sleep 30") do |directory|

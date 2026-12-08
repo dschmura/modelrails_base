@@ -23,10 +23,11 @@ class StoredFile < ApplicationRecord
     TAGS = (SOURCES.values.flatten + OFFSETS.values + %w[OffsetTime MIMEType]).uniq.freeze
     READERS = {
       "taken_at" => :taken_at_from, "gps_latitude" => :gps_latitude_from, "gps_longitude" => :gps_longitude_from,
-      "orientation" => :orientation_from, "keywords" => :keywords_from, "width" => :width_from, "height" => :height_from
+      "orientation" => :orientation_from, "description" => :description_from, "keywords" => :keywords_from, "width" => :width_from, "height" => :height_from
     }.freeze
     EXIFTOOL = "exiftool"
     DEADLINE = 10
+    CAMERA_PLACEHOLDERS = [ "olympus digital camera", "sony dsc", "digital camera", "dcim" ].freeze
     TEXT_LIMIT = 2_000
     KEYWORD_LIMIT = 50
     TAKEN_AT = /\A(\d{4}):(\d\d):(\d\d)[ T](\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)?\z/
@@ -115,6 +116,11 @@ class StoredFile < ApplicationRecord
 
     def coordinate(value, limit) = (value.to_f if value.is_a?(Numeric) && value.abs <= limit)
 
+    def description_from(values, name)
+      text = text_from(values, name)
+      text unless CAMERA_PLACEHOLDERS.include?(text&.downcase)
+    end
+
     def positive(value) = (value if value.is_a?(Integer) && value.positive?)
 
     def text_from(values, name) = text(values[name])
@@ -126,6 +132,6 @@ class StoredFile < ApplicationRecord
     end
 
     private_class_method :tags_of, :tags_from_cell, :tags_here, :run_exiftool, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
-                         :orientation_from, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
+                         :orientation_from, :description_from, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
   end
 end
