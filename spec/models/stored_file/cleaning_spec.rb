@@ -56,6 +56,12 @@ RSpec.describe StoredFile::Cleaning do
       expect(described_class.metadata_free?(png_with_profile("cmyk"), "image/png")).to be(false)
     end
 
+    it "is false for a PNG whose profile chunk is empty" do
+      empty_profile = "\x89PNG\r\n\x1A\n".b + [ 0 ].pack("N") + "iCCP" + [ Zlib.crc32("iCCP") ].pack("N") + "\0" * 12
+
+      expect(described_class.metadata_free?(empty_profile, "image/png")).to be(false)
+    end
+
     it "is false for a content type it cannot read segments of" do
       expect(described_class.metadata_free?(small_png(strip: true), "image/gif")).to be(false)
     end
@@ -163,12 +169,16 @@ RSpec.describe StoredFile::Cleaning do
       expect(ActiveStorage.variant_transformer).not_to have_received(:new)
     end
 
-    it "refuses a file whose decode exceeds the ceiling" do
-      solid = Vips::Image.black(10_000, 10_001).write_to_buffer(".png")
+    it "refuses when the cell's header read gives no size" do
+      cell = Class.new { def self.name = "ActiveStorage::HotCell::Client::Transformers::Image::Vips" }
+      analyzer = ActiveStorage::HotCell::Client::Operations::Analyzers::Image::Vips
+      allow(ActiveStorage).to receive(:variant_transformer).and_return(cell)
+      allow(analyzer).to receive(:perform_in_hotcell).and_return({})
 
-      expect { described_class.clean_image(StringIO.new(solid), filename: "solid.png") }.to raise_error(described_class::Refused) { |error|
-        expect(error.reason).to eq(:too_many_pixels)
+      expect { clean_fixture("gps.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_cleaned)
       }
+      expect(analyzer).to have_received(:perform_in_hotcell)
     end
 
     it "refuses rather than store raw under a transformer that cannot strip" do

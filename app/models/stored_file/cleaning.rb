@@ -72,9 +72,10 @@ class StoredFile < ApplicationRecord
         measured = File.open(path, "rb") do |file|
           ActiveStorage::HotCell::Client::Operations::Analyzers::Image::Vips.perform_in_hotcell([ file ], [], {})
         end
-        raise Refused.new(:not_cleaned) unless measured.is_a?(Hash)
+        width, height = measured.values_at(:width, :height).map { |side| Integer(side, exception: false) } if measured.is_a?(Hash)
+        raise Refused.new(:not_cleaned) unless width&.positive? && height&.positive?
 
-        [ measured[:width].to_i, measured[:height].to_i, content_type != "image/jpeg" ]
+        [ width, height, content_type != "image/jpeg" ]
       else
         image = Vips::Image.new_from_file(path, access: :sequential)
         [ image.width, image.height, image.has_alpha? ]
@@ -123,7 +124,10 @@ class StoredFile < ApplicationRecord
 
     # The chunk is a name, a null, a method byte, then the deflated profile, whose description, in ASCII or UTF-16, names it.
     def srgb_profile?(chunk)
-      profile = Zlib::Inflate.inflate(chunk.byteslice((chunk.index("\0".b) || 0) + 2..))
+      compressed = chunk.byteslice((chunk.index("\0".b) || 0) + 2..)
+      return false unless compressed
+
+      profile = Zlib::Inflate.inflate(compressed)
       profile.include?("sRGB") || profile.include?("\0s\0R\0G\0B".b)
     rescue Zlib::Error
       false
