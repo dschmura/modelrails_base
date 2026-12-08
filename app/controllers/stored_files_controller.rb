@@ -49,9 +49,11 @@ class StoredFilesController < ApplicationController
   end
 
   def set_stored_file
-    @stored_file = StoredFile.where(state: "ready").find_signed(params[:id], purpose: :stored_file)
+    @stored_file = StoredFile.where(state: "ready").find_signed(signed_id, purpose: :stored_file)
     not_found unless @stored_file
   end
+
+  def signed_id = params[:id]
 
   # Written by hand, not through ActiveStorage::Streaming, which would send the file's own name and turn on ActionController::Live.
   def send_bytes(bytes, type, disposition:, name:, range: nil, of: nil)

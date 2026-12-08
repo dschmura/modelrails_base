@@ -161,4 +161,44 @@ RSpec.describe "Stored files", type: :request do
       expect(response).to redirect_to(new_session_path)
     end
   end
+
+  describe "GET /files/:id/original" do
+    def original_path_for(stored_file) = stored_file_original_path(stored_file.signed_id(purpose: :stored_file))
+
+    it "serves the original as an attachment to its original-holder" do
+      stored_file, uploader = logo_with_member
+      sign_in(uploader)
+
+      get original_path_for(stored_file)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.headers["Content-Disposition"]).to start_with(%(attachment; filename="original.jpg"))
+      expect(response.media_type).to eq("image/jpeg")
+      expect(response.headers["Cache-Control"]).to include("private", "no-store")
+      expect(response.headers["X-Content-Type-Options"]).to eq("nosniff")
+      expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.hexdigest(fixture_bytes("gps.jpg")))
+    end
+
+    it "refuses the original to a member who sees the file" do
+      stored_file, _uploader = logo_with_member
+      colleague = add_member(stored_file.holder).user
+      sign_in(colleague)
+
+      get original_path_for(stored_file)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "answers not found, and logs a warning, for an original that no longer opens" do
+      stored_file, uploader = logo_with_member
+      stored_file.original.blob.upload(StringIO.new("x" * 64))
+      allow(Rails.logger).to receive(:warn)
+      sign_in(uploader)
+
+      get original_path_for(stored_file)
+
+      expect(response).to have_http_status(:not_found)
+      expect(Rails.logger).to have_received(:warn).with(/stored file #{stored_file.id}/)
+    end
+  end
 end
