@@ -24,6 +24,12 @@ RSpec.describe StoredFile do
     expect { stored_file.update_column(:holder_type, "Project") }.to raise_error(ActiveRecord::StatementInvalid)
   end
 
+  it "refuses half a holder at the database, the other way round" do
+    stored_file = create(:stored_file)
+
+    expect { stored_file.update_column(:holder_id, 1) }.to raise_error(ActiveRecord::StatementInvalid)
+  end
+
   it "refuses a blob already backing another stored file" do
     blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("x"), filename: "file.png", content_type: "image/png")
     attach_blob_as(create(:stored_file), :file, blob)
@@ -76,5 +82,21 @@ RSpec.describe StoredFile do
 
     expect(stored_file).not_to be_valid
     expect(stored_file.errors.where(:upload)).to be_present
+  end
+
+  it "refuses to delete a user who uploaded a file, naming it" do
+    stored_file = create(:stored_file, holder: create(:workspace))
+    uploader = stored_file.uploader
+
+    expect(uploader.destroy).to be(false)
+    expect(uploader.errors.full_messages.join).to include("stored files")
+    expect(described_class.exists?(stored_file.id)).to be(true)
+  end
+
+  it "deletes a user whose only stored file is their own avatar" do
+    user = create(:user)
+    create(:stored_file, holder: user, uploader: user)
+
+    expect(user.destroy).to be_truthy
   end
 end

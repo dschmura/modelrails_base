@@ -14,6 +14,14 @@ RSpec.describe HoldsFiles do
       expect(user.stored_file_original_for?(user, stored_file)).to be(true)
       expect(user.stored_file_original_for?(neighbour, stored_file)).to be(false)
     end
+
+    it "keeps an avatar original for its user even when someone else uploaded it" do
+      user = create(:user)
+      stored_file = create(:stored_file, holder: user, uploader: create(:user))
+
+      expect(user.stored_file_original_for?(user, stored_file)).to be(true)
+      expect(user.stored_file_original_for?(stored_file.uploader, stored_file)).to be(false)
+    end
   end
 
   describe "Workspace" do
@@ -64,6 +72,15 @@ RSpec.describe HoldsFiles do
       expect(project.stored_file_visible_to?(stranger, stored_file)).to be(false)
     end
 
+    it "refuses a client whose access was discarded" do
+      project = create(:project, clientside_enabled: true)
+      access = create(:client_access, project: project)
+      access.discard!
+      stored_file = create(:stored_file, holder: project, workspace: project.workspace)
+
+      expect(project.stored_file_visible_to?(access.user, stored_file)).to be(false)
+    end
+
     it "refuses a client once the project's client area is off" do
       project = create(:project, clientside_enabled: true)
       client = create(:client_access, project: project).user
@@ -89,6 +106,16 @@ RSpec.describe HoldsFiles do
       expect(document.stored_file_visible_to?(client, figure)).to be(true)
       expect(document.stored_file_visible_to?(workspace_member, figure)).to be(false)
       expect(hidden.stored_file_visible_to?(client, hidden_figure)).to be(false)
+    end
+
+    it "refuses a client whose access was discarded" do
+      project = create(:project, clientside_enabled: true)
+      document = create(:resource, project: project, status: "published", shared_with_client: true).resourceable
+      access = create(:client_access, project: project)
+      access.discard!
+      figure = create(:stored_file, holder: document, workspace: project.workspace)
+
+      expect(document.stored_file_visible_to?(access.user, figure)).to be(false)
     end
 
     it "shows nothing to anyone when the document has no resource" do

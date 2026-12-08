@@ -22,9 +22,9 @@ Stored files are being built: every uploaded file gets one record, with its orig
 
 Each uploaded file is one `StoredFile` row (the `stored_files` table). It is not workspace-scoped and not audited, because an avatar belongs to no workspace and its details must never reach the activity log.
 
-- **Where it lives.** `workspace_id` is optional. `holder_type` and `holder_id` name the record holding the file, and are both set or both empty (a database check). `uploader_id` is required and set by the server.
-- **What it is.** `kind` is `image` or `pdf`. `state` is `waiting`, `processing`, `ready` or `failed`, with `failure` carrying the refusal key. `revision` counts edits.
-- **What it keeps.** `details` (extracted metadata) and `description` are encrypted at rest. `shown_details` and `edits` are JSON. `width` and `height` describe the cleaned copy.
+- **Where it lives.** `workspace_id` is optional. `holder_type` and `holder_id` name the record holding the file, and are both set or both empty (a database check). `uploader_id` is required, and a user who uploaded a file cannot be deleted while it exists.
+- **What it is.** `kind` is `image` or `pdf`. `state` is `waiting`, `processing`, `ready` or `failed`, and `failure` is a column for the refusal key. `revision` is an integer, zero to start.
+- **What it keeps.** `details` (extracted metadata) and `description` are encrypted at rest. `shown_details` and `edits` are JSON. `width` and `height` are integer columns.
 - **Its bytes.** Three attachments: `upload` (the raw upload), `file` (the cleaned copy) and `original` (the sealed original). No blob backs two stored files; a partial unique index on `active_storage_attachments` enforces it.
 
 A model holding stored files includes `HoldsFiles`, which gives it `has_many :stored_files` (destroyed with it) and the seams a fork overrides. Each default asks the holder's own records, never `Current.workspace`.
