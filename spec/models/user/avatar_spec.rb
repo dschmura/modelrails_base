@@ -122,7 +122,7 @@ RSpec.describe User, type: :model do
     # variant to PNG automatically because they are not web_image_content_types.
     it "accepts valid image content types" do
       user = create(:user)
-      %w[image/png image/jpeg image/gif image/webp image/heic image/heif].each do |content_type|
+      %w[image/png image/jpeg image/gif image/webp image/heic image/heif image/avif].each do |content_type|
         user.avatar.attach(io: StringIO.new("fake"), filename: "test.png", content_type: content_type)
         user.valid?
         expect(user.errors[:avatar]).to be_empty, "Expected #{content_type} to be valid"
