@@ -1,5 +1,5 @@
-# Included into Active Storage's stock blob and representation controllers: a blob a stored file holds, or a variant
-# of one, is not found there, and only /files serves it. See /docs/developer/stored-files.
+# Included into Active Storage's stock blob and representation controllers: a stored file's blobs are not found there, and
+# an image a rich text embeds goes out only as a stripping representation. See /docs/developer/stored-files.
 module RefusesStoredFileBlobs
   extend ActiveSupport::Concern
 
@@ -14,12 +14,31 @@ module RefusesStoredFileBlobs
   private
 
   def refuse_stored_file_blob
-    head :not_found if ActiveStorage::Attachment.exists?(blob_id: blob_and_sources, record_type: "StoredFile")
+    sources = blob_and_sources
+    return head(:not_found) if ActiveStorage::Attachment.exists?(blob_id: sources, record_type: "StoredFile")
+    return unless embedded_image?(sources)
+    return head(:not_found) unless stripping_representation?
+
+    @blob.filename = "file#{@blob.filename.extension_with_delimiter}"
   end
 
   # The blob, and when it is a variant's image, the blob that variant was made from.
   def blob_and_sources
     variants = ActiveStorage::Attachment.where(blob_id: @blob.id, record_type: "ActiveStorage::VariantRecord").select(:record_id)
     [ @blob.id, *ActiveStorage::VariantRecord.where(id: variants).pluck(:blob_id) ]
+  end
+
+  # An image a rich text embeds as a bare blob, from before stored files: it may still carry GPS until it is re-homed.
+  def embedded_image?(sources)
+    ActiveStorage::Attachment.joins(:blob).where(blob_id: sources, record_type: "ActionText::RichText", name: "embeds")
+      .where("active_storage_blobs.content_type LIKE 'image/%'").exists?
+  end
+
+  def stripping_representation?
+    return false if params[:variation_key].blank?
+
+    ActiveStorage::Variation.decode(params[:variation_key]).transformations.deep_symbolize_keys.dig(:saver, :strip) == true
+  rescue ActiveSupport::MessageVerifier::InvalidSignature
+    false
   end
 end
