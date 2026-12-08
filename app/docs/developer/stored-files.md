@@ -10,7 +10,7 @@ Stored files are being built: every uploaded file will get one record, with its 
 
 ## Sealed originals
 
-`StoredFile::Original` (`app/models/stored_file/original.rb`) encrypts an original before Active Storage sees it, and decrypts it again on the way out.
+`StoredFile::Original` (`app/models/stored_file/original.rb`) encrypts an original's bytes and decrypts them again. Nothing calls it yet; the parts that store and serve originals arrive in later changes.
 
 - **Cipher.** AES-256-GCM. Each encryption uses a fresh random 12-byte nonce, and the sealed bytes are the nonce, then the 16-byte authentication tag, then the ciphertext.
 - **Key.** Derived from the app's Active Record encryption primary key, using the label `stored file originals`. The derived key is separate from anything Active Record encrypts itself.
