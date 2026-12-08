@@ -6,6 +6,7 @@ class User < ApplicationRecord
   include Password
   include KnownDevices
   include Suspension
+  include HoldsFiles
 
   # Raised by Authenticatable's sign-in funnel when a suspended user attempts
   # to start a session; rescued centrally in ApplicationController. Declared
@@ -63,6 +64,9 @@ class User < ApplicationRecord
 
   validates :pending_email, format: { with: EMAIL_FORMAT }, allow_blank: true
   validate :pending_email_not_taken, if: -> { pending_email.present? }
+
+  # An avatar's original is its user's alone; everyone else sees the public avatar variant.
+  def stored_file_visible_to?(user, _stored_file) = user == self
 
   def full_name
     "#{first_name} #{last_name}"
