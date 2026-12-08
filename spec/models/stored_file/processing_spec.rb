@@ -38,4 +38,41 @@ RSpec.describe StoredFile do
       expect(stored_file.limit_for(:size)).to eq(20.megabytes)
     end
   end
+
+  describe "#begin_processing!" do
+    it "moves a waiting file to processing and answers its revision" do
+      stored_file = create(:stored_file, revision: 3)
+
+      revision = stored_file.begin_processing!
+
+      expect([ stored_file.reload.state, revision ]).to eq([ "processing", 3 ])
+    end
+
+    it "refuses a file that is no longer waiting" do
+      stored_file = create(:stored_file, state: "ready")
+
+      expect { stored_file.begin_processing! }.to raise_error(StoredFile::NotWaiting)
+      expect(stored_file.reload.state).to eq("ready")
+    end
+  end
+
+  describe "#bump_revision!" do
+    it "moves the revision on in the database" do
+      stored_file = create(:stored_file, revision: 3)
+
+      stored_file.bump_revision!
+
+      expect(stored_file.reload.revision).to eq(4)
+    end
+  end
+
+  describe ".stuck" do
+    it "is the files left processing for more than 30 minutes" do
+      stuck = travel_to(31.minutes.ago) { create(:stored_file, state: "processing") }
+      travel_to(29.minutes.ago) { create(:stored_file, state: "processing") }
+      travel_to(31.minutes.ago) { create(:stored_file, state: "waiting") }
+
+      expect(described_class.stuck).to contain_exactly(stuck)
+    end
+  end
 end
