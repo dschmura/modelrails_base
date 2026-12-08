@@ -68,4 +68,25 @@ RSpec.describe "A document's figures from before stored files", type: :request d
     expect(attachment["sgid"]).to be_present
     expect(attachment["filename"]).to eq("family-at-home.jpg")
   end
+
+  it "draws the editor's image from the stripping representation, not the refused raw blob" do
+    resource = signed_in_creator_with_photo
+
+    get edit_workspace_project_resource_path(resource.project.workspace, resource.project, resource)
+
+    value = Nokogiri::HTML(response.body).at_css("lexxy-editor")["value"]
+    url = Nokogiri::HTML.fragment(value).at_css("action-text-attachment")["url"]
+    route = Rails.application.routes.recognize_path(url)
+    expect(route).to include(controller: "active_storage/representations/redirect", filename: "file")
+    expect(ActiveStorage::Variation.decode(route[:variation_key]).transformations).to include(saver: { strip: true })
+  end
+
+  it "never stores the editor's url back into the body" do
+    resource = signed_in_creator_with_photo
+
+    get edit_workspace_project_resource_path(resource.project.workspace, resource.project, resource)
+
+    stored = Nokogiri::HTML.fragment(resource.resourceable.reload.body.body.to_html).at_css("action-text-attachment")
+    expect(stored["url"]).to eq("/rails/active_storage/blobs/redirect/x/family-at-home.jpg")
+  end
 end
