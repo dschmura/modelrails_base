@@ -42,3 +42,15 @@ The four holders in the base:
 - **`Document`:** a figure is visible to a member of the document's project, or to a client of a project whose client area is on, when the document's resource is shown to clients.
 
 An unclaimed file, with no holder yet, is visible to its uploader alone.
+
+## Cleaning images
+
+`StoredFile::Cleaning` (`app/models/stored_file/cleaning.rb`) turns an uploaded image into a clean copy. Nothing calls it yet; the part that stores uploads arrives in a later change.
+
+- **Entry point.** `StoredFile::Cleaning.clean_image(io, filename:)` returns a `Cleaned` value (`bytes`, `content_type`, `extension`, `width`, `height`) or raises `StoredFile::Cleaning::Refused`, whose `reason` is `:not_allowed`, `:too_many_pixels` or `:not_cleaned`.
+- **What the bytes are.** The type is sniffed from the bytes alone, and the name is never consulted. Anything outside `ApplicationRecord::IMAGE_CONTENT_TYPES` (PNG, JPEG, GIF, WebP, HEIC, HEIF, AVIF) is refused as `:not_allowed`, so a PDF named `.jpg` is refused.
+- **Pixel cap first.** The width and height come from the header, and an image over 100 megapixels is refused as `:too_many_pixels` before anything decodes it. libvips has no decode-time pixel limit to set, so the header read is the ceiling. A PNG whose header understates its data is not a way round it: libvips decodes only the declared size and ignores the rest.
+- **The clean.** Active Storage's configured transformer (`ActiveStorage.variant_transformer`) turns the image upright, converts it to sRGB, keeps the first frame only, fits it within 4096 pixels on the longest side and strips all metadata. The result is a PNG when the image has an alpha channel and a JPEG when it has none.
+- **Nothing left behind.** The output is checked by reading segments, never pixels. A JPEG with an APP1 or APP13 segment fails, and so does a PNG with an `eXIf`, `tEXt`, `zTXt` or `iTXt` chunk, or an `iCCP` chunk that is not an sRGB profile. A failing output is refused as `:not_cleaned`, never stored.
+- **Only a stripping transformer.** Under any processor other than libvips, `strip: true` does nothing, so the upload is refused as `:not_cleaned` rather than kept raw.
+- **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: the caller checks size on the stored blob. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.

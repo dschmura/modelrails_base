@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe "Active Storage through a Hot Cell" do
   fixtures = {
     "image/png" => "sample.png", "image/jpeg" => "sample.jpg", "image/gif" => "sample.gif",
-    "image/webp" => "sample.webp", "image/heic" => "sample.heic", "image/heif" => "sample.heif"
+    "image/webp" => "sample.webp", "image/heic" => "sample.heic", "image/heif" => "sample.heif", "image/avif" => "sample.avif"
   }
 
   def spawn_cell(root)
