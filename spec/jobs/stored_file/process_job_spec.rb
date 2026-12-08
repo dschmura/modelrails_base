@@ -238,7 +238,7 @@ RSpec.describe StoredFile::ProcessJob do
 
     keys = [ described_class.new(stored_file, 1), described_class.new(stored_file, 2), described_class.new(create(:stored_file), 1) ].map(&:concurrency_key)
 
-    expect(described_class.concurrency_limit).to eq(1)
+    expect([ described_class.concurrency_limit, described_class.concurrency_duration ]).to eq([ 1, 30.minutes ])
     expect(keys.first).to eq(keys.second)
     expect(keys.first).not_to eq(keys.third)
   end
