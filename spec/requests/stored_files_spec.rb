@@ -3,17 +3,10 @@ require "rails_helper"
 RSpec.describe "Stored files", type: :request do
   include StoredFileFixtures
 
-  def ready_file(fixture = "gps.jpg", **attributes)
-    stored_file = create(:stored_file, **attributes)
-    stored_file.upload.attach(io: StringIO.new(fixture_bytes(fixture)), filename: "upload", content_type: "image/jpeg")
-    stored_file.process(stored_file.begin_processing!)
-    stored_file.reload
-  end
-
   def logo_with_member
     workspace = create(:workspace)
     member = add_member(workspace).user
-    [ ready_file(holder: workspace, workspace:, uploader: member), member ]
+    [ ready_stored_file(holder: workspace, workspace:, uploader: member), member ]
   end
 
   def file_path_for(stored_file, **params) = stored_file_path(stored_file.signed_id(purpose: :stored_file), **params)
@@ -116,7 +109,7 @@ RSpec.describe "Stored files", type: :request do
 
     it "serves an unclaimed file to its uploader alone" do
       uploader = create(:user)
-      stored_file = ready_file(uploader:)
+      stored_file = ready_stored_file(uploader:)
       sign_in(create(:user))
 
       get file_path_for(stored_file)
@@ -126,7 +119,7 @@ RSpec.describe "Stored files", type: :request do
 
     it "serves an unclaimed file to its uploader" do
       uploader = create(:user)
-      stored_file = ready_file(uploader:)
+      stored_file = ready_stored_file(uploader:)
       sign_in(uploader)
 
       get file_path_for(stored_file)
