@@ -12,12 +12,12 @@ RSpec.describe "A document's figures from before stored files", type: :request d
     resource = create(:resource, project: project, created_by: user, resourceable: create(:document))
     blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "family-at-home.jpg", content_type: "image/jpeg")
     attributes = { sgid: blob.attachable_sgid, url: "/rails/active_storage/blobs/redirect/x/family-at-home.jpg", filename: "family-at-home.jpg", caption: }
-    resource.resourceable.update!(body: ActionText::Content.new(tag.send(:"action-text-attachment", **attributes.compact)))
+    resource.resourceable.update!(body: ActionText::Content.new(helpers.content_tag("action-text-attachment", "", attributes.compact)))
     sign_in(user)
     resource
   end
 
-  def tag = ActionController::Base.helpers.tag
+  def helpers = ActionController::Base.helpers
 
   def show_page(resource) = workspace_project_resource_path(resource.project.workspace, resource.project, resource)
 
