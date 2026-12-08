@@ -153,4 +153,38 @@ RSpec.describe StoredFile::ProcessJob do
     expect(StoredFile::SIZES.map { |width| stored_file.sized(width).processed? }).to all(be(true))
     expect(stored_file.file.blob.variant_records.count).to eq(StoredFile::SIZES.size)
   end
+
+  def avatar_upload(edits)
+    user = create(:user)
+    processing_upload(Vips::Image.black(400, 300).write_to_buffer(".jpg"), uploader: user, holder: user, edits:)
+  end
+
+  def public_size(stored_file) = Vips::Image.new_from_buffer(stored_file.public_variant.download, "").then { |image| [ image.width, image.height ] }
+
+  it "applies the crop to make the public avatar" do
+    stored_file, revision = avatar_upload("crop" => { "x" => 0, "y" => 0, "w" => 100, "h" => 100 })
+
+    described_class.perform_now(stored_file, revision)
+
+    stored_file.reload
+    expect(stored_file.public_variant.processed?).to be(true)
+    expect(public_size(stored_file)).to eq([ 100, 100 ])
+  end
+
+  it "makes a centred square the public avatar when the crop does not fit the file" do
+    stored_file, revision = avatar_upload("crop" => { "x" => 350, "y" => 0, "w" => 100, "h" => 100 })
+
+    described_class.perform_now(stored_file, revision)
+
+    expect(public_size(stored_file.reload)).to eq([ 300, 300 ])
+  end
+
+  it "makes no public variant for a file a document holds" do
+    document = create(:document)
+    stored_file, revision = processing_upload(holder: document, edits: { "crop" => { "x" => 0, "y" => 0, "w" => 10, "h" => 10 } })
+
+    described_class.perform_now(stored_file, revision)
+
+    expect(stored_file.reload.public_variant).to be_nil
+  end
 end

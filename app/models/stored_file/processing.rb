@@ -8,6 +8,8 @@ class StoredFile < ApplicationRecord
     STUCK_AFTER = 30.minutes
     # The srcset widths, made once by the job: the route serves only these and never transforms on request.
     SIZES = [ 320, 640, 1280, 2048 ].freeze
+    # Avatars and workspace logos: everyone sees them cropped.
+    CROPPED_HOLDERS = %w[User Workspace].freeze
 
     included do
       scope :stuck, -> { where(state: "processing", updated_at: ...STUCK_AFTER.ago) }
@@ -34,6 +36,14 @@ class StoredFile < ApplicationRecord
       file.variant(resize_to_limit: [ width, width ], saver: { strip: true })
     end
 
+    # The cleaned file cut to `edits["crop"]`, in the file's own pixels, or to a centred square when that crop does not fit.
+    def public_variant
+      return unless CROPPED_HOLDERS.include?(holder_type) && file.attached?
+
+      width, height = file.metadata.values_at(:width, :height)
+      file.variant(crop: crop_within(width, height), saver: { strip: true }) if width.is_a?(Integer) && height.is_a?(Integer)
+    end
+
     # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)
@@ -48,6 +58,7 @@ class StoredFile < ApplicationRecord
         found = Details.extract(rewound(source), filename: details&.dig("filename"))
         attach_made(cleaned, rewound(source).read)
         SIZES.each { |width| sized(width).processed }
+        public_variant&.processed
         return discard_made unless concluded?(revision, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
                                               original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
       end
@@ -65,6 +76,15 @@ class StoredFile < ApplicationRecord
 
     def refuse(revision, reason)
       upload.purge if concluded?(revision, state: "failed", failure: reason)
+    end
+
+    def crop_within(width, height)
+      crop = edits.to_h["crop"]
+      x, y, w, h = crop.values_at("x", "y", "w", "h").map { |value| Integer(value, exception: false) } if crop.is_a?(Hash)
+      return [ x, y, w, h ] if [ x, y, w, h ].all?(Integer) && x >= 0 && y >= 0 && w.positive? && h.positive? && x + w <= width && y + h <= height
+
+      side = [ width, height ].min
+      [ (width - side) / 2, (height - side) / 2, side, side ]
     end
 
     def discard_made
