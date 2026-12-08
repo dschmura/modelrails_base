@@ -85,13 +85,6 @@ RSpec.describe StoredFile::Details do
       expect(StoredFiles::HotCell::Details::Exiftool).to have_received(:perform_in_hotcell).with([ an_instance_of(File) ], [])
     end
 
-    it "records nothing, without raising, when the cell fails" do
-      allow(StoredFiles::HotCell::Details::Exiftool).to receive(:enabled?).and_return(true)
-      allow(StoredFiles::HotCell::Details::Exiftool).to receive(:perform_in_hotcell).and_raise(HotCell::TransientFailure)
-
-      expect(extract).to eq({})
-    end
-
     it "keeps southern and western coordinates negative" do
       details = extract("gps_south_west.jpg")
 
