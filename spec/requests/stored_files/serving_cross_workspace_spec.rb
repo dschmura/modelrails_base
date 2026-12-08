@@ -50,6 +50,17 @@ RSpec.describe "Serving a stored file across workspaces", type: :request do
     expect(response).to have_http_status(:not_found)
   end
 
+  it "refuses an avatar's file to an owner of another workspace" do
+    user = create(:user)
+    add_member(create(:workspace), user:)
+    avatar = ready_stored_file(holder: user, uploader: user)
+    signed_in_owner_of_another_workspace
+
+    get served_path(avatar)
+
+    expect(response).to have_http_status(:not_found)
+  end
+
   it "serves the same document figure to a member of its project, so the refusals are not every request failing" do
     project = create(:project)
     document = create(:resource, project:, status: "published").resourceable
