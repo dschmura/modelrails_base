@@ -92,6 +92,12 @@ RSpec.describe StoredFile::Details do
       expect(extract).to eq({})
     end
 
+    it "keeps southern and western coordinates negative" do
+      details = extract("gps_south_west.jpg")
+
+      expect(details).to include("gps_latitude" => -12.5, "gps_longitude" => -34.5)
+    end
+
     it "gives up on a slow exiftool at the deadline, kills it and records nothing" do
       stub_const("StoredFile::Details::DEADLINE", 0.3)
       with_exiftool("echo $$ > \"$(dirname \"$0\")/pid\"\nexec sleep 30") do |directory|

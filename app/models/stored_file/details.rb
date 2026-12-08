@@ -78,7 +78,8 @@ class StoredFile < ApplicationRecord
     end
 
     def normalized(tags)
-      values = tags.to_h { |key, value| [ key.to_s.split(":", 2).last, value ] }
+      composite, plain = tags.partition { |key, _| key.to_s.start_with?("Composite:") }
+      values = (plain + composite).to_h { |key, value| [ key.to_s.split(":", 2).last, value ] }
       SOURCES.to_h { |field, names| [ field, value_for(field, names, values) ] }.compact
     end
 
