@@ -12,10 +12,19 @@ class StoredFilesController < ApplicationController
   def show
     authorize @stored_file
 
-    send_ranged(@stored_file.file.blob)
+    blob = served_blob
+    blob ? send_ranged(blob) : not_found
   end
 
   private
+
+  # A sized copy only as the job made it: a width it never made, or a copy since lost, is not found rather than made now.
+  def served_blob
+    return @stored_file.file.blob unless params.key?(:size)
+
+    width = StoredFile::SIZES.find { |size| size.to_s == params[:size] }
+    width && @stored_file.sized(width).image&.blob
+  end
 
   # One range gets 206 and its bytes; several get the whole file, as HTTP allows.
   def send_ranged(blob)

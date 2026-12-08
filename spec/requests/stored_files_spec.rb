@@ -27,7 +27,7 @@ RSpec.describe "Stored files", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq("image/jpeg")
-      expect(response.body.b).to eq(stored_file.file.download)
+      expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.hexdigest(stored_file.file.download))
     end
 
     it "keeps the file out of every cache, refuses sniffing and names it neutrally" do
@@ -72,6 +72,37 @@ RSpec.describe "Stored files", type: :request do
 
       expect(response).to have_http_status(:range_not_satisfiable)
       expect(response.headers["Content-Range"]).to eq("bytes */#{stored_file.file.byte_size}")
+    end
+
+    it "serves the sized copy the job made" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get file_path_for(stored_file, size: 640)
+
+      expect(response).to have_http_status(:ok)
+      expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.hexdigest(stored_file.sized(640).image.download))
+      expect(response.headers["Content-Disposition"]).to start_with(%(inline; filename="file.jpg"))
+    end
+
+    it "serves only the four stored widths" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get file_path_for(stored_file, size: 500)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "never makes a sized copy on request" do
+      stored_file, member = logo_with_member
+      stored_file.sized(640).image.record.destroy!
+      sign_in(member)
+
+      get file_path_for(stored_file, size: 640)
+
+      expect(response).to have_http_status(:not_found)
+      expect(stored_file.file.blob.variant_records.where(variation_digest: stored_file.sized(640).variation.digest)).to be_empty
     end
 
     it "answers not found to someone the holder does not let see it" do
