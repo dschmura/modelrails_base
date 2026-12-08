@@ -143,4 +143,14 @@ RSpec.describe StoredFile::ProcessJob do
 
     expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "no_upload" ])
   end
+
+  it "stores the four sized copies" do
+    stored_file, revision = processing_upload
+
+    described_class.perform_now(stored_file, revision)
+
+    stored_file.reload
+    expect(StoredFile::SIZES.map { |width| stored_file.sized(width).processed? }).to all(be(true))
+    expect(stored_file.file.blob.variant_records.count).to eq(StoredFile::SIZES.size)
+  end
 end

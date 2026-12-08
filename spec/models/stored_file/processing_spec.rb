@@ -75,4 +75,27 @@ RSpec.describe StoredFile do
       expect(described_class.stuck).to contain_exactly(stuck)
     end
   end
+
+  describe "#sized" do
+    def ready_file(width, height)
+      stored_file = create(:stored_file, state: "ready")
+      bytes = Vips::Image.black(width, height).write_to_buffer(".jpg")
+      stored_file.file.attach(io: StringIO.new(bytes), filename: "file.jpg", content_type: "image/jpeg")
+      stored_file
+    end
+
+    it "fits the file within the width asked for, on both sides" do
+      stored_file = ready_file(400, 900)
+
+      image = stored_file.sized(320).processed.image
+
+      expect(image.blob.open { |file| Vips::Image.new_from_file(file.path).then { |vips| [ vips.width, vips.height ] } }).to eq([ 142, 320 ])
+    end
+
+    it "refuses a width that is not one of the stored sizes" do
+      stored_file = ready_file(400, 900)
+
+      expect { stored_file.sized(300) }.to raise_error(ArgumentError)
+    end
+  end
 end

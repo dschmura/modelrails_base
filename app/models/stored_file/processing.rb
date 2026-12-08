@@ -6,6 +6,8 @@ class StoredFile < ApplicationRecord
     class NotWaiting < StandardError; end
 
     STUCK_AFTER = 30.minutes
+    # The srcset widths, made once by the job: the route serves only these and never transforms on request.
+    SIZES = [ 320, 640, 1280, 2048 ].freeze
 
     included do
       scope :stuck, -> { where(state: "processing", updated_at: ...STUCK_AFTER.ago) }
@@ -26,6 +28,12 @@ class StoredFile < ApplicationRecord
       [ StoredFiles.config[kind.to_sym][key], holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
     end
 
+    def sized(width)
+      raise ArgumentError, "#{width} is not one of #{SIZES}" unless SIZES.include?(width)
+
+      file.variant(resize_to_limit: [ width, width ], saver: { strip: true })
+    end
+
     # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)
@@ -39,6 +47,7 @@ class StoredFile < ApplicationRecord
         cleaned = Cleaning.clean_image(rewound(source), filename: "upload")
         found = Details.extract(rewound(source), filename: details&.dig("filename"))
         attach_made(cleaned, rewound(source).read)
+        SIZES.each { |width| sized(width).processed }
         return discard_made unless concluded?(revision, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
                                               original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
       end
