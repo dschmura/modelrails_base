@@ -54,3 +54,16 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Nothing left behind.** The output is checked by reading segments, never pixels. A JPEG with an APP1 or APP13 segment fails, and so does a PNG with an `eXIf`, `tEXt`, `zTXt` or `iTXt` chunk, or an `iCCP` chunk that is not an sRGB profile. A failing output is refused as `:not_cleaned`, never stored.
 - **Only a stripping transformer.** Under any processor other than libvips, `strip: true` does nothing, so the upload is refused as `:not_cleaned` rather than kept raw.
 - **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: the caller checks size on the stored blob. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.
+
+## Details
+
+`StoredFile::Details` (`app/models/stored_file/details.rb`) reads what a file says about itself. Nothing calls it yet; the part that stores uploads arrives in a later change.
+
+- **Entry point.** `StoredFile::Details.extract(io, filename:)` returns a Hash keyed by `StoredFile::Details::FIELDS`: `taken_at`, `gps_latitude`, `gps_longitude`, `orientation`, `title`, `description`, `keywords`, `alt`, `author`, `copyright`, `location`, `event`, `width`, `height` and `filename`. A field the file lacks is left out.
+- **Never kept.** Camera make and model, serial numbers (body or lens), owner names and every other tag outside those fields are never read into the result. The original file name is the one passed in, not read from the bytes.
+- **Placeholders.** A description that is only a camera's placeholder (such as `OLYMPUS DIGITAL CAMERA` or `SONY DSC`) is dropped.
+- **The date.** `taken_at` is the capture time as ISO 8601, with the file's UTC offset when it records one.
+- **Only allowed types.** Bytes that exiftool does not identify as one of `StoredFile::UPLOAD_CONTENT_TYPES` record nothing.
+- **Where it runs.** In the [Hot Cell](/docs/developer/hot-cell) when it is on, as the `stored_files.details.exiftool` operation, which takes no options and reads a fixed list of tags the cell owns (a spec keeps it equal to the app's). With the cell off it runs `exiftool` in the app process, killed after 10 seconds, with its warnings discarded.
+- **When it can't.** If `exiftool` is not installed, fails, or the cell is unreachable, `extract` returns `{}` and never raises; a cell failure or an unexpected error is logged as a warning. A missing exiftool records nothing rather than failing an upload.
+- **Encrypted, and hidden until shown.** A stored file's `details` are encrypted at rest. `shown_details_hash` holds only the fields its owner has chosen to show, and is `{}` until then. `show_detail!(field, by:)` and `hide_detail!(field, by:)` raise `StoredFile::NotOwner` unless `by` is the file's owner, and raise `ArgumentError` for a name that is not in `FIELDS`.
