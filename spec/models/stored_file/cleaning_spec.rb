@@ -169,16 +169,27 @@ RSpec.describe StoredFile::Cleaning do
       expect(ActiveStorage.variant_transformer).not_to have_received(:new)
     end
 
-    it "refuses when the cell's header read gives no size" do
+    def with_cell_header(answer)
       cell = Class.new { def self.name = "ActiveStorage::HotCell::Client::Transformers::Image::Vips" }
-      analyzer = ActiveStorage::HotCell::Client::Operations::Analyzers::Image::Vips
       allow(ActiveStorage).to receive(:variant_transformer).and_return(cell)
-      allow(analyzer).to receive(:perform_in_hotcell).and_return({})
+      allow(StoredFiles::HotCell::Images::Header).to receive(:perform_in_hotcell).and_return(answer)
+    end
+
+    it "refuses when the cell's header read gives no size" do
+      with_cell_header({})
 
       expect { clean_fixture("gps.jpg") }.to raise_error(described_class::Refused) { |error|
         expect(error.reason).to eq(:not_cleaned)
       }
-      expect(analyzer).to have_received(:perform_in_hotcell)
+      expect(StoredFiles::HotCell::Images::Header).to have_received(:perform_in_hotcell)
+    end
+
+    it "refuses when the cell's header read does not say whether there is alpha" do
+      with_cell_header({ width: 16, height: 16 })
+
+      expect { clean_fixture("gps.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_cleaned)
+      }
     end
 
     it "refuses rather than store raw under a transformer that cannot strip" do
