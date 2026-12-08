@@ -7,7 +7,28 @@ class StoredFile < ApplicationRecord
     PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
     PNG_METADATA_CHUNKS = %w[eXIf tEXt zTXt iTXt].freeze
 
+    Cleaned = Data.define(:bytes, :content_type, :extension, :width, :height)
+    FORMATS = { true => [ "png", "image/png" ], false => [ "jpg", "image/jpeg" ] }.freeze
+
     module_function
+
+    # Upright, sRGB, first frame only and no longer than the configured side, as a PNG when it has alpha and a JPEG
+    # when it hasn't. Goes through Active Storage's transformer, with `strip: true` dropping what the file carried.
+    def clean_image(io, filename:)
+      Tempfile.create([ "upload", File.extname(filename) ], binmode: true) do |source|
+        IO.copy_stream(io, source)
+        source.flush
+        extension, content_type = FORMATS.fetch(Vips::Image.new_from_file(source.path, access: :sequential).has_alpha?)
+        side = StoredFiles.config.image.longest_side
+        source.rewind
+        transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ side, side ], loader: { n: 1 }, saver: { strip: true })
+        transformer.transform(source, format: extension) do |output|
+          bytes = output.read
+          image = Vips::Image.new_from_buffer(bytes, "")
+          Cleaned.new(bytes:, content_type:, extension:, width: image.width, height: image.height)
+        end
+      end
+    end
 
     # Reads segment and chunk headers, never pixels, so checking decodes nothing.
     def metadata_free?(bytes, content_type)
