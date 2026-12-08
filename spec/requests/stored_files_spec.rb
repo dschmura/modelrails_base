@@ -30,6 +30,18 @@ RSpec.describe "Stored files", type: :request do
       expect(response.body.b).to eq(stored_file.file.download)
     end
 
+    it "keeps the file out of every cache, refuses sniffing and names it neutrally" do
+      stored_file, member = logo_with_member
+      stored_file.file.blob.update!(filename: "holiday-at-home.jpg")
+      sign_in(member)
+
+      get file_path_for(stored_file)
+
+      expect(response.headers["Cache-Control"]).to include("private", "no-store")
+      expect(response.headers["X-Content-Type-Options"]).to eq("nosniff")
+      expect(response.headers["Content-Disposition"]).to eq(%(inline; filename="file.jpg"; filename*=UTF-8''file.jpg))
+    end
+
     it "answers not found to someone the holder does not let see it" do
       stored_file, _member = logo_with_member
       sign_in(create(:user))
