@@ -5,6 +5,8 @@ class StoredFile < ApplicationRecord
   # Room over the 50 MB cap for the nonce and tag the sealer adds.
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
 
+  include Processing
+
   class NotOwner < StandardError; end
 
   belongs_to :workspace, optional: true
