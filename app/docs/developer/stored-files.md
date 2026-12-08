@@ -1,7 +1,7 @@
 ---
 title: Stored Files
 description: Every uploaded file gets one record, with its original kept encrypted and bound to that record, and the holding record says who may see it
-keywords: stored files upload original encrypted sealed aes gcm nonce key rotation active record encryption
+keywords: stored files upload original encrypted sealed aes gcm nonce key rotation active record encryption processing revision sized copies crop queue
 ---
 
 # Stored Files
@@ -10,7 +10,7 @@ Stored files are being built: every uploaded file gets one record, with its orig
 
 ## Sealed originals
 
-`StoredFile::Original` (`app/models/stored_file/original.rb`) encrypts an original's bytes and decrypts them again. Nothing calls it yet; the parts that store and serve originals arrive in later changes.
+`StoredFile::Original` (`app/models/stored_file/original.rb`) encrypts an original's bytes and decrypts them again. [Processing](#processing) seals each upload's raw bytes with it; serving originals arrives in a later change.
 
 - **Cipher.** AES-256-GCM. Each encryption uses a fresh random 12-byte nonce, and the sealed bytes are the nonce, then the 16-byte authentication tag, then the ciphertext.
 - **Key.** Derived from the app's Active Record encryption primary key, using the label `stored file originals`. The derived key is separate from anything Active Record encrypts itself.
@@ -45,19 +45,20 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 
 ## Cleaning images
 
-`StoredFile::Cleaning` (`app/models/stored_file/cleaning.rb`) turns an uploaded image into a clean copy. Nothing calls it yet; the part that stores uploads arrives in a later change.
+`StoredFile::Cleaning` (`app/models/stored_file/cleaning.rb`) turns an uploaded image into a clean copy. [Processing](#processing) calls it.
 
 - **Entry point.** `StoredFile::Cleaning.clean_image(io, filename:)` returns a `Cleaned` value (`bytes`, `content_type`, `extension`, `width`, `height`) or raises `StoredFile::Cleaning::Refused`, whose `reason` is `:not_allowed`, `:too_many_pixels` or `:not_cleaned`.
 - **What the bytes are.** The type is sniffed from the bytes alone, and the name is never consulted. Anything outside `ApplicationRecord::IMAGE_CONTENT_TYPES` (PNG, JPEG, GIF, WebP, HEIC, HEIF, AVIF) is refused as `:not_allowed`, so a PDF named `.jpg` is refused.
 - **Pixel cap first.** The width and height come from the header, and an image over 100 megapixels is refused as `:too_many_pixels` before anything decodes it. libvips has no decode-time pixel limit to set, so the header read is the ceiling. A PNG whose header understates its data is not a way round it: libvips decodes only the declared size and ignores the rest.
 - **The clean.** Active Storage's configured transformer (`ActiveStorage.variant_transformer`) turns the image upright, converts it to sRGB, keeps the first frame only, fits it within 4096 pixels on the longest side and strips all metadata. The result is a PNG when the image has an alpha channel and a JPEG when it has none.
 - **Nothing left behind.** The output is checked by reading segments, never pixels. A JPEG with an APP1 or APP13 segment fails, and so does a PNG with an `eXIf`, `tEXt`, `zTXt` or `iTXt` chunk, or an `iCCP` chunk that is not an sRGB profile. A failing output is refused as `:not_cleaned`, never stored.
+- **Where the header is read.** With the [Hot Cell](/docs/developer/hot-cell) on, the width, height and whether there is alpha come from the cell's `stored_files.images.header` operation, which loads the header with libvips and decodes no pixels. An answer without a size, or without saying whether there is alpha, is refused as `:not_cleaned`. With the cell off, libvips reads the header in the app process. Either way, a photo without alpha becomes a JPEG.
 - **Only a stripping transformer.** Under any processor other than libvips, `strip: true` does nothing, so the upload is refused as `:not_cleaned` rather than kept raw.
-- **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: the caller checks size on the stored blob. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.
+- **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: processing checks the stored bytes against them. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.
 
 ## Details
 
-`StoredFile::Details` (`app/models/stored_file/details.rb`) reads what a file says about itself. Nothing calls it yet; the part that stores uploads arrives in a later change.
+`StoredFile::Details` (`app/models/stored_file/details.rb`) reads what a file says about itself. [Processing](#processing) calls it.
 
 - **Entry point.** `StoredFile::Details.extract(io, filename:)` returns a Hash keyed by `StoredFile::Details::FIELDS`: `taken_at`, `gps_latitude`, `gps_longitude`, `orientation`, `title`, `description`, `keywords`, `alt`, `author`, `copyright`, `location`, `event`, `width`, `height` and `filename`. A field the file lacks is left out.
 - **Never kept.** Camera make and model, serial numbers (body or lens), owner names and every other tag outside those fields are never read into the result. The original file name is the one passed in, not read from the bytes.
@@ -67,3 +68,26 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Where it runs.** In the [Hot Cell](/docs/developer/hot-cell) when it is on, as the `stored_files.details.exiftool` operation, which takes no options and reads a fixed list of tags the cell owns (a spec keeps it equal to the app's). With the cell off it runs `exiftool` in the app process, killed after 10 seconds, with its warnings discarded.
 - **When it can't.** If `exiftool` is not installed, fails, or the cell is unreachable, `extract` returns `{}` and never raises; a cell failure or an unexpected error is logged as a warning. A missing exiftool records nothing rather than failing an upload.
 - **Encrypted, and hidden until shown.** A stored file's `details` are encrypted at rest. `shown_details_hash` holds only the fields its owner has chosen to show, and is `{}` until then. `show_detail!(field, by:)` and `hide_detail!(field, by:)` raise `StoredFile::NotOwner` unless `by` is the file's owner, and raise `ArgumentError` for a name that is not in `FIELDS`.
+
+## Processing
+
+`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
+
+- **Starting.** `begin_processing!` moves a `waiting` file to `processing` and answers its revision, and raises `StoredFile::NotWaiting` for a file in any other state. The caller then enqueues `StoredFile::ProcessJob.perform_later(stored_file, revision)`. `bump_revision!` moves the revision on, for an edit to call.
+- **The order.** The job:
+  1. Takes the row first. Unless the row is still `processing` at the job's revision, the job exits before reading any bytes, so a retry that finds it `ready` does nothing. A row still `processing` with no upload fails as `no_upload`.
+  2. Fails a PDF as `not_allowed`: only images are processed so far.
+  3. Copies the upload's bytes from storage, counting them, and refuses past `limit_for(:size)` as `too_large`. That is the size storage holds, not the size the browser declared.
+  4. Cleans it (see [Cleaning images](#cleaning-images)) and reads its [details](#details), adding them to the details the record already holds, so a name set at upload stays.
+  5. Seals the raw bytes as `original`.
+  6. Attaches the cleaned copy as `file`, named `file.jpg` or `file.png`, then makes its sized copies and, for an avatar or logo, its public copy.
+  7. Commits `ready`, with the details, `width` and `height` of the cleaned copy, `original_content_type` (sniffed from the bytes) and `original_key_fingerprint`.
+  8. Purges `upload`, only after the commit.
+- **A later edit always wins.** The commit, and every refusal, writes only `WHERE state = 'processing' AND revision = ?`. When an edit has moved the revision on, the job purges the `file` and `original` it attached, writes nothing, and leaves `upload` for the newer run.
+- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned` or `no_upload`. Its upload is purged once that commits.
+- **Limits.** `limit_for(key)` is the lower of the kind's value in `config/stored_files.yml` and the holder's `stored_file_limits` for that kind.
+- **Sized copies.** `StoredFile::SIZES` is `[320, 640, 1280, 2048]`. `sized(width)` is the variant of `file` fitted within that width on both sides, with metadata stripped, and raises `ArgumentError` for any other width. All four are made once, through Active Storage's configured transformer, so in the cell when it is on.
+- **The public copy.** For a file a `User` or `Workspace` holds, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
+- **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to its default three minutes. A job whose stored file is gone is discarded.
+- **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
+- **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. Nothing sweeps them yet.
