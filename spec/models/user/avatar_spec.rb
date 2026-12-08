@@ -115,11 +115,8 @@ RSpec.describe User, type: :model do
   end
 
   describe "avatar Active Storage validations" do
-    # HEIC/HEIF included: it is the iPhone camera default, so rejecting it
-    # bounces the most common source of an avatar upload. Safe to accept — the
-    # active_storage initializer records that both load and transform under
-    # Vips.block_untrusted(true) after CVE-2026-66066, and Rails converts the
-    # variant to PNG automatically because they are not web_image_content_types.
+    # HEIC/HEIF (the iPhone default) and AVIF are accepted: they load under Vips.block_untrusted(true),
+    # and Rails converts their variants to PNG. See the active_storage initializer.
     it "accepts valid image content types" do
       user = create(:user)
       %w[image/png image/jpeg image/gif image/webp image/heic image/heif image/avif].each do |content_type|
