@@ -28,27 +28,37 @@ class StoredFile < ApplicationRecord
 
     # Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
-      return refuse("not_allowed") unless kind == "image"
+      return refuse(revision, "not_allowed") unless kind == "image"
 
       Tempfile.create("stored_file", binmode: true) do |source|
-        return refuse("too_large") unless copied_within(limit_for(:size), source)
+        return refuse(revision, "too_large") unless copied_within(limit_for(:size), source)
 
+        original_content_type = Marcel::MimeType.for(rewound(source))
         cleaned = Cleaning.clean_image(rewound(source), filename: "upload")
         found = Details.extract(rewound(source), filename: details&.dig("filename"))
         attach_made(cleaned, rewound(source).read)
-        update!(state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
-                original_content_type: Marcel::MimeType.for(rewound(source)), original_key_fingerprint: Original.fingerprint(Original.key))
+        return discard_made unless concluded?(revision, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
+                                              original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
       end
       upload.purge
     rescue Cleaning::Refused => refusal
-      refuse(refusal.reason.to_s)
+      refuse(revision, refusal.reason.to_s)
     end
 
     private
 
-    def refuse(reason)
-      update!(state: "failed", failure: reason)
-      upload.purge
+    # Writes only while the row is still processing at this revision: a later edit always wins.
+    def concluded?(revision, **changes)
+      StoredFile.where(id:, state: "processing", revision:).update_all(**changes, updated_at: Time.current) == 1
+    end
+
+    def refuse(revision, reason)
+      upload.purge if concluded?(revision, state: "failed", failure: reason)
+    end
+
+    def discard_made
+      file.purge
+      original.purge
     end
 
     # Counts the bytes storage holds, not the size the browser declared, and stops at the limit.

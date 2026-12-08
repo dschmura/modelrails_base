@@ -50,6 +50,7 @@ RSpec.describe StoredFile::ProcessJob do
     described_class.perform_now(stored_file, revision)
 
     expect(stored_file.reload.details).to include("filename" => "harbour.jpg", "title" => "Harbour at dusk")
+    expect(StoredFile.connection.select_value("SELECT details FROM stored_files WHERE id = #{stored_file.id}")).not_to include("Harbour")
   end
 
   it "fails a refused image with its reason, and still purges the upload" do
@@ -80,5 +81,35 @@ RSpec.describe StoredFile::ProcessJob do
 
     expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "not_allowed" ])
     expect(stored_file.upload).not_to be_attached
+  end
+
+  def editing_while_cleaning(stored_file)
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |clean, *arguments, **options|
+      StoredFile.find(stored_file.id).bump_revision!
+      clean.call(*arguments, **options)
+    end
+  end
+
+  it "discards its work when the revision moved" do
+    stored_file, revision = processing_upload
+    editing_while_cleaning(stored_file)
+
+    described_class.perform_now(stored_file, revision)
+
+    stored_file.reload
+    expect(stored_file.state).to eq("processing")
+    expect([ stored_file.file, stored_file.original ]).to all(satisfy { |attached| !attached.attached? })
+    expect(stored_file.upload).to be_attached
+  end
+
+  it "records no refusal once the revision moved, and keeps the upload for the newer run" do
+    stored_file, revision = processing_upload(fixture_bytes("gps.jpg").byteslice(0, 40))
+    editing_while_cleaning(stored_file)
+
+    described_class.perform_now(stored_file, revision)
+
+    stored_file.reload
+    expect([ stored_file.state, stored_file.failure ]).to eq([ "processing", nil ])
+    expect(stored_file.upload).to be_attached
   end
 end
