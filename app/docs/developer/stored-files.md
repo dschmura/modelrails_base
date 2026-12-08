@@ -1,7 +1,7 @@
 ---
 title: Stored Files
 description: Every uploaded file gets one record, with its original kept encrypted and bound to that record, and the holding record says who may see it
-keywords: stored files upload original encrypted sealed aes gcm nonce key rotation active record encryption processing revision sized copies crop queue
+keywords: stored files upload original encrypted sealed aes gcm nonce key rotation active record encryption processing revision sized copies crop queue serving byte range signed id stock routes refused rich text gps
 ---
 
 # Stored Files
@@ -10,7 +10,7 @@ Stored files are being built: every uploaded file gets one record, with its orig
 
 ## Sealed originals
 
-`StoredFile::Original` (`app/models/stored_file/original.rb`) encrypts an original's bytes and decrypts them again. [Processing](#processing) seals each upload's raw bytes with it; serving originals arrives in a later change.
+`StoredFile::Original` (`app/models/stored_file/original.rb`) encrypts an original's bytes and decrypts them again. [Processing](#processing) seals each upload's raw bytes with it, and [Serving](#serving) opens it again for the original's download.
 
 - **Cipher.** AES-256-GCM. Each encryption uses a fresh random 12-byte nonce, and the sealed bytes are the nonce, then the 16-byte authentication tag, then the ciphertext.
 - **Key.** Derived from the app's Active Record encryption primary key, using the label `stored file originals`. The derived key is separate from anything Active Record encrypts itself.
@@ -92,3 +92,23 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
 - **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. Nothing sweeps them yet.
+
+## Serving
+
+`StoredFilesController` serves a stored file at `GET /files/:id`, and `StoredFiles::OriginalsController` serves its original at `GET /files/:id/original`. The `:id` is the file's signed id for the purpose `:stored_file`: `stored_file_path(file.signed_id(purpose: :stored_file), size: 640)`.
+
+- **Signed in, and ready.** The routes need a signed-in user. Only a `ready` file is served; a file in any other state is not found, even when bytes are already attached to it.
+- **Who may see it.** `StoredFilePolicy#show?` asks `visible_to?`, and so the holder (see [The record and who may see a file](#the-record-and-who-may-see-a-file)). A signed-in user the holder does not let see it gets not found, never a redirect. A request spec covers a member of another workspace for each of the four holders, and a client with and without access to a document.
+- **Every answer.** `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`, on refusals too. The file goes out under a neutral name, `file.jpg` or `file.png`, never its uploaded one.
+- **Byte ranges.** `Accept-Ranges: bytes`. One range is answered with 206 and that range's bytes; several get the whole file with 200; a range past the end gets 416. The body is written by hand, not through `ActiveStorage::Streaming`, which would send the stored name and turn on `ActionController::Live`.
+- **Sizes only.** `?size=` takes one of `StoredFile::SIZES` and serves the sized copy [processing](#processing) made. Any other width, or a copy that no longer exists, is not found. Nothing is transformed on request.
+- **The original.** `StoredFilePolicy#original?` asks `original_for?`. The original is decrypted and always sent as an attachment named `original` with the extension of `original_content_type` (`original.bin` when unknown), in that type. An SVG original also gets `Content-Security-Policy: sandbox`. An original that does not open is not found, with a warning in the log.
+
+### Active Storage's stock routes
+
+`RefusesStoredFileBlobs`, included by `config/initializers/stored_file_blobs.rb` into the stock blob and representation controllers (redirect and proxy), answers not found:
+
+- for a blob attached to a `StoredFile` (`file`, `original` or `upload`), for any representation of it, and for a variant's own blob made from one. It refuses before the stock controller processes a variant, so a refused request never makes one.
+- on the blob routes, for an image a rich text embeds as a bare blob, from before stored files, and for a variant's own blob made from one. These can still carry GPS until they are re-homed.
+
+A representation of such an image is served only when its variation strips metadata (`saver: { strip: true }`), and under the neutral name `file` with the variant's extension. `app/views/active_storage/blobs/_blob.html.erb` asks for exactly that representation, shows no file name or size (a writer's own caption stays), and `config/initializers/action_text_rendering.rb` keeps the `url` and `filename` attributes out of the rich text readers see. The editor still receives both. A rich-text attachment that is not an image is left to the stock routes.
