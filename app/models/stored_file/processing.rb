@@ -33,15 +33,13 @@ class StoredFile < ApplicationRecord
     def sized(width)
       raise ArgumentError, "#{width} is not one of #{SIZES}" unless SIZES.include?(width)
 
-      file.variant(resize_to_limit: [ width, width ], saver: { strip: true })
+      file.variant(sized_to(width))
     end
 
     # The cleaned file cut to `edits["crop"]`, in the file's own pixels, or to a centred square when that crop does not fit.
     def public_variant
-      return unless CROPPED_HOLDERS.include?(holder_type) && file.attached?
-
-      width, height = file.metadata.values_at(:width, :height)
-      file.variant(crop: crop_within(width, height), saver: { strip: true }) if width.is_a?(Integer) && height.is_a?(Integer)
+      cropping = cropped(file.blob) if file.attached?
+      file.variant(cropping) if cropping
     end
 
     # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
@@ -56,11 +54,9 @@ class StoredFile < ApplicationRecord
         original_content_type = Marcel::MimeType.for(rewound(source))
         cleaned = Cleaning.clean_image(rewound(source), filename: "upload")
         found = Details.extract(rewound(source), filename: details&.dig("filename"))
-        attach_made(cleaned, rewound(source).read)
-        SIZES.each { |width| sized(width).processed }
-        public_variant&.processed
-        return discard_made unless concluded?(revision, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
-                                              original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
+        made = made_blobs(cleaned, rewound(source).read)
+        return purge_made(made) unless committed?(revision, made, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
+                                                  original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
       end
       upload.purge
     rescue Cleaning::Refused => refusal
@@ -72,6 +68,18 @@ class StoredFile < ApplicationRecord
     # Writes only while the row is still processing at this revision: a later edit always wins.
     def concluded?(revision, **changes)
       StoredFile.where(id:, state: "processing", revision:).update_all(**changes, updated_at: Time.current) == 1
+    end
+
+    # Attaches this run's blobs only in the transaction that wins the row, so a losing run never touches the winner's.
+    def committed?(revision, made, **changes)
+      StoredFile.transaction do
+        next false unless concluded?(revision, **changes)
+
+        reload
+        file.attach!(made.fetch(:file))
+        original.attach!(made.fetch(:original))
+        true
+      end
     end
 
     def refuse(revision, reason)
@@ -87,9 +95,12 @@ class StoredFile < ApplicationRecord
       [ (width - side) / 2, (height - side) / 2, side, side ]
     end
 
-    def discard_made
-      file.purge
-      original.purge
+    # Never attached, so purging them leaves every attachment as it was.
+    def purge_made(made)
+      made.each_value do |blob|
+        blob.variant_records.each { |record| record.image.purge }
+        blob.purge
+      end
     end
 
     # Counts the bytes storage holds, not the size the browser declared, and stops at the limit.
@@ -110,11 +121,22 @@ class StoredFile < ApplicationRecord
     end
 
     # Under neutral names, and the cleaned copy's size is known, so nothing analyzes it again.
-    def attach_made(cleaned, raw)
-      self.original = { io: StringIO.new(Original.encrypt(raw, stored_file_id: id)), **Original::STORED_AS }
-      self.file = { io: StringIO.new(cleaned.bytes), filename: "file.#{cleaned.extension}", content_type: cleaned.content_type, identify: false,
-                    metadata: { analyzed: true, width: cleaned.width, height: cleaned.height } }
-      save!
+    def made_blobs(cleaned, raw)
+      original = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(Original.encrypt(raw, stored_file_id: id)), **Original::STORED_AS)
+      file = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(cleaned.bytes), filename: "file.#{cleaned.extension}", content_type: cleaned.content_type,
+                                                    identify: false, metadata: { analyzed: true, width: cleaned.width, height: cleaned.height })
+      SIZES.each { |width| file.variant(sized_to(width)).processed }
+      cropped(file)&.then { |cropping| file.variant(cropping).processed }
+      { file:, original: }
+    end
+
+    def sized_to(width) = { resize_to_limit: [ width, width ], saver: { strip: true } }
+
+    def cropped(blob)
+      width, height = blob.metadata.values_at(:width, :height)
+      return unless CROPPED_HOLDERS.include?(holder_type) && width.is_a?(Integer) && height.is_a?(Integer)
+
+      { crop: crop_within(width, height), saver: { strip: true } }
     end
   end
 end
