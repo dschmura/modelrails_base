@@ -131,7 +131,7 @@ class StoredFile < ApplicationRecord
       value.to_s.scrub("").gsub(/[[:cntrl:]]/, " ").strip.first(TEXT_LIMIT).presence
     end
 
-    private_class_method :tags_of, :tags_from_cell, :tags_here, :run_exiftool, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
-                         :orientation_from, :description_from, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
+    private_class_method :tags_of, :tags_from_cell, :tags_here, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
+                         :orientation_from, :description_from, :run_exiftool, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
   end
 end

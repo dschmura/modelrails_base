@@ -19,7 +19,10 @@ class StoredFilesDetailsExiftool < ::HotCell::Operation
     result = run_tool("exiftool", "-j", "-n", "-G1", *TAGS.map { |tag| "-#{tag}" }, source.fd_path, pass: [ source.to_io ])
     raise ::HotCell::UnreadableInput, "exiftool exited #{result.status.exitstatus}" unless result.ok?
 
-    JSON.parse(result.out).first.except("SourceFile")
+    tags = JSON.parse(result.out).first
+    raise ::HotCell::UnreadableInput, "exiftool answered no object" unless tags.is_a?(Hash)
+
+    tags.except("SourceFile")
   rescue JSON::ParserError
     raise ::HotCell::UnreadableInput, "exiftool said something that is not JSON"
   end
