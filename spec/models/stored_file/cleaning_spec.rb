@@ -138,6 +138,14 @@ RSpec.describe StoredFile::Cleaning do
       }
     end
 
+    it "refuses unrecognisable bytes even when the name says image" do
+      noise = StringIO.new(Random.new(1).bytes(64))
+
+      expect { described_class.clean_image(noise, filename: "photo.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_allowed)
+      }
+    end
+
     it "refuses an allowed type whose bytes will not decode" do
       truncated = StringIO.new(fixture_bytes("gps.jpg").byteslice(0, 40))
 

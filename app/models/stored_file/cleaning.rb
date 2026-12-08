@@ -30,10 +30,10 @@ class StoredFile < ApplicationRecord
     def clean_image(io, filename:)
       raise Refused.new(:not_cleaned) unless STRIPPING_TRANSFORMERS.include?(ActiveStorage.variant_transformer&.name)
 
-      Tempfile.create([ "upload", File.extname(filename) ], binmode: true) do |source|
+      Tempfile.create("upload", binmode: true) do |source|
         IO.copy_stream(io, source)
         source.flush
-        content_type = sniffed_type(source, filename)
+        content_type = sniffed_type(source)
         raise Refused.new(:not_allowed) unless ApplicationRecord::IMAGE_CONTENT_TYPES.include?(content_type)
 
         width, height, alpha = header_of(source.path, content_type)
@@ -59,10 +59,10 @@ class StoredFile < ApplicationRecord
       end
     end
 
-    # What the bytes are, whatever they were named; the name only breaks a tie. Marcel leaves the stream where it was.
-    def sniffed_type(source, filename)
+    # What the bytes are, whatever they were named: the name is never given to Marcel, which would fall back to it.
+    def sniffed_type(source)
       source.rewind
-      Marcel::MimeType.for(source, name: filename)
+      Marcel::MimeType.for(source)
     end
 
     # Width, height and whether there is alpha, from the header alone. In the Hot Cell when it is on, whose analyzer
