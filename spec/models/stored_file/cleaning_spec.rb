@@ -129,5 +129,58 @@ RSpec.describe StoredFile::Cleaning do
 
       expect([ cleaned.width, cleaned.height ]).to eq([ 4096, 33 ])
     end
+
+    it "refuses bytes that are not an allowed image, whatever their name" do
+      pdf = StringIO.new("%PDF-1.7\n1 0 obj\n<< >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n")
+
+      expect { described_class.clean_image(pdf, filename: "holiday.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_allowed)
+      }
+    end
+
+    it "refuses an allowed type whose bytes will not decode" do
+      truncated = StringIO.new(fixture_bytes("gps.jpg").byteslice(0, 40))
+
+      expect { described_class.clean_image(truncated, filename: "broken.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_cleaned)
+      }
+    end
+
+    it "refuses over 100 MP from the header before decoding" do
+      allow(ActiveStorage.variant_transformer).to receive(:new).and_call_original
+
+      expect { clean_fixture("big_header.png") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:too_many_pixels)
+      }
+      expect(ActiveStorage.variant_transformer).not_to have_received(:new)
+    end
+
+    it "refuses a file whose decode exceeds the ceiling" do
+      solid = Vips::Image.black(10_000, 10_001).write_to_buffer(".png")
+
+      expect { described_class.clean_image(StringIO.new(solid), filename: "solid.png") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:too_many_pixels)
+      }
+    end
+
+    it "refuses rather than store raw under a transformer that cannot strip" do
+      allow(ActiveStorage).to receive(:variant_transformer).and_return(Class.new)
+
+      expect { clean_fixture("gps.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_cleaned)
+      }
+    end
+
+    it "refuses output that still carries metadata" do
+      leaky = Class.new do
+        def self.name = "ActiveStorage::Transformers::Vips"
+        def self.new(*) = Object.new.tap { |transformer| transformer.define_singleton_method(:transform) { |_file, **, &block| File.open(Rails.root.join("spec/fixtures/files/stored_files/gps.jpg"), "rb", &block) } }
+      end
+      allow(ActiveStorage).to receive(:variant_transformer).and_return(leaky)
+
+      expect { clean_fixture("gps.jpg") }.to raise_error(described_class::Refused) { |error|
+        expect(error.reason).to eq(:not_cleaned)
+      }
+    end
   end
 end

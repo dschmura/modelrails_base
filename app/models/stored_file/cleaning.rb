@@ -7,26 +7,77 @@ class StoredFile < ApplicationRecord
     PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
     PNG_METADATA_CHUNKS = %w[eXIf tEXt zTXt iTXt].freeze
 
+    class Refused < StandardError
+      attr_reader :reason
+
+      def initialize(reason)
+        @reason = reason
+        super(reason.to_s)
+      end
+    end
+
     Cleaned = Data.define(:bytes, :content_type, :extension, :width, :height)
     FORMATS = { true => [ "png", "image/png" ], false => [ "jpg", "image/jpeg" ] }.freeze
+    # Only vips strips with `strip: true`; under any other processor an upload is refused, not stored raw.
+    STRIPPING_TRANSFORMERS = %w[ActiveStorage::Transformers::Vips ActiveStorage::HotCell::Client::Transformers::Image::Vips].freeze
+    HOT_CELL_TRANSFORMER = "ActiveStorage::HotCell::Client::Transformers::Image::Vips"
+    FAILURES = %w[Vips::Error ImageProcessing::Error HotCell::PermanentFailure HotCell::TransientFailure].freeze
 
     module_function
 
     # Upright, sRGB, first frame only and no longer than the configured side, as a PNG when it has alpha and a JPEG
     # when it hasn't. Goes through Active Storage's transformer, with `strip: true` dropping what the file carried.
     def clean_image(io, filename:)
+      raise Refused.new(:not_cleaned) unless STRIPPING_TRANSFORMERS.include?(ActiveStorage.variant_transformer&.name)
+
       Tempfile.create([ "upload", File.extname(filename) ], binmode: true) do |source|
         IO.copy_stream(io, source)
         source.flush
-        extension, content_type = FORMATS.fetch(Vips::Image.new_from_file(source.path, access: :sequential).has_alpha?)
-        side = StoredFiles.config.image.longest_side
-        source.rewind
-        transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ side, side ], loader: { n: 1 }, saver: { strip: true })
-        transformer.transform(source, format: extension) do |output|
-          bytes = output.read
-          image = Vips::Image.new_from_buffer(bytes, "")
-          Cleaned.new(bytes:, content_type:, extension:, width: image.width, height: image.height)
+        content_type = sniffed_type(source, filename)
+        raise Refused.new(:not_allowed) unless ApplicationRecord::IMAGE_CONTENT_TYPES.include?(content_type)
+
+        width, height, alpha = header_of(source.path, content_type)
+        raise Refused.new(:too_many_pixels) if width * height > StoredFiles.config.image.pixels
+
+        transform(source, alpha)
+      end
+    rescue *FAILURES.filter_map(&:safe_constantize)
+      raise Refused.new(:not_cleaned)
+    end
+
+    def transform(source, alpha)
+      extension, content_type = FORMATS.fetch(alpha)
+      side = StoredFiles.config.image.longest_side
+      source.rewind
+      transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ side, side ], loader: { n: 1 }, saver: { strip: true })
+      transformer.transform(source, format: extension) do |output|
+        bytes = output.read
+        raise Refused.new(:not_cleaned) unless metadata_free?(bytes, content_type)
+
+        image = Vips::Image.new_from_buffer(bytes, "")
+        Cleaned.new(bytes:, content_type:, extension:, width: image.width, height: image.height)
+      end
+    end
+
+    # What the bytes are, whatever they were named; the name only breaks a tie. Marcel leaves the stream where it was.
+    def sniffed_type(source, filename)
+      source.rewind
+      Marcel::MimeType.for(source, name: filename)
+    end
+
+    # Width, height and whether there is alpha, from the header alone. In the Hot Cell when it is on, whose analyzer
+    # reads only the header and says nothing of alpha, so any format that can carry it is kept as PNG.
+    def header_of(path, content_type)
+      if ActiveStorage.variant_transformer.name == HOT_CELL_TRANSFORMER
+        measured = File.open(path, "rb") do |file|
+          ActiveStorage::HotCell::Client::Operations::Analyzers::Image::Vips.perform_in_hotcell([ file ], [], {})
         end
+        raise Refused.new(:not_cleaned) unless measured.is_a?(Hash)
+
+        [ measured[:width].to_i, measured[:height].to_i, content_type != "image/jpeg" ]
+      else
+        image = Vips::Image.new_from_file(path, access: :sequential)
+        [ image.width, image.height, image.has_alpha? ]
       end
     end
 
@@ -78,6 +129,6 @@ class StoredFile < ApplicationRecord
       false
     end
 
-    private_class_method :jpeg_metadata_free?, :png_metadata_free?, :srgb_profile?
+    private_class_method :transform, :sniffed_type, :header_of, :jpeg_metadata_free?, :png_metadata_free?, :srgb_profile?
   end
 end
