@@ -55,6 +55,16 @@ RSpec.describe "Stored files", type: :request do
       expect(response.body.bytesize).to eq(stored_file.file.byte_size)
     end
 
+    it "answers several overlapping ranges with the whole file, not a refusal" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get served_path(stored_file), headers: { "Range" => "bytes=0-,0-" }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body.bytesize).to eq(stored_file.file.byte_size)
+    end
+
     it "refuses a range past the end of the file" do
       stored_file, member = logo_with_member
       sign_in(member)

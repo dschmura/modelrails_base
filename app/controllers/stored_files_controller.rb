@@ -30,6 +30,9 @@ class StoredFilesController < ApplicationController
   def send_ranged(blob)
     response.headers["Accept-Ranges"] = "bytes"
     disposition = blob.content_type == "application/pdf" ? "attachment" : "inline"
+    # Rack refuses overlapping ranges that add up past the size; asked for several, we send the whole file first.
+    return send_bytes(blob.download, blob.content_type, disposition:, name: "file") if request.headers["Range"].to_s.include?(",")
+
     case Rack::Utils.get_byte_ranges(request.headers["Range"], blob.byte_size)
     in [] then refuse_range(blob)
     in [ range ] then send_bytes(blob.download_chunk(range), blob.content_type, disposition:, name: "file", range:, of: blob.byte_size)
