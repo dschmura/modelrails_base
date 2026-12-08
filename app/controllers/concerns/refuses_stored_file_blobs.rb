@@ -17,10 +17,13 @@ module RefusesStoredFileBlobs
     sources = blob_and_sources
     return head(:not_found) if ActiveStorage::Attachment.exists?(blob_id: sources, record_type: "StoredFile")
     return unless embedded_image?(sources)
-    return head(:not_found) unless stripping_representation?
+    # The stock proxy caches forever and publicly, and the base app never links it, so only the redirect serves these.
+    return head(:not_found) if proxied? || !stripping_representation?
 
     @blob.filename = "file#{@blob.filename.extension_with_delimiter}"
   end
+
+  def proxied? = is_a?(ActiveStorage::Blobs::ProxyController) || is_a?(ActiveStorage::Representations::ProxyController)
 
   # The blob, and when it is a variant's image, the blob that variant was made from.
   def blob_and_sources

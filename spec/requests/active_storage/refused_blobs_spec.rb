@@ -119,11 +119,20 @@ RSpec.describe "Active Storage's stock routes", type: :request do
       blob = embedded_photo
       expect(gps_tags(fixture_bytes("gps.jpg"))).not_to be_empty
 
-      get rails_storage_proxy_path(stripping(blob))
+      get rails_storage_redirect_path(stripping(blob))
+      follow_redirect!
 
       expect(response).to have_http_status(:ok)
       expect(gps_tags(response.body)).to be_empty
       expect(response.headers["Content-Disposition"]).to eq(%(inline; filename="file.jpg"; filename*=UTF-8''file.jpg))
+    end
+
+    it "refuses even a stripping representation on the proxy route, which the stock controller caches publicly" do
+      blob = embedded_photo
+
+      get rails_storage_proxy_path(stripping(blob))
+
+      expect(response).to have_http_status(:not_found)
     end
 
     it "redirects a stripping representation to a neutrally named file" do
