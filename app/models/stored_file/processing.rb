@@ -26,9 +26,13 @@ class StoredFile < ApplicationRecord
       [ StoredFiles.config[kind.to_sym][key], holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
     end
 
+    # Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
+      return refuse("not_allowed") unless kind == "image"
+
       Tempfile.create("stored_file", binmode: true) do |source|
-        upload.download { |chunk| source.write(chunk) }
+        return refuse("too_large") unless copied_within(limit_for(:size), source)
+
         cleaned = Cleaning.clean_image(rewound(source), filename: "upload")
         found = Details.extract(rewound(source), filename: details&.dig("filename"))
         attach_made(cleaned, rewound(source).read)
@@ -36,9 +40,28 @@ class StoredFile < ApplicationRecord
                 original_content_type: Marcel::MimeType.for(rewound(source)), original_key_fingerprint: Original.fingerprint(Original.key))
       end
       upload.purge
+    rescue Cleaning::Refused => refusal
+      refuse(refusal.reason.to_s)
     end
 
     private
+
+    def refuse(reason)
+      update!(state: "failed", failure: reason)
+      upload.purge
+    end
+
+    # Counts the bytes storage holds, not the size the browser declared, and stops at the limit.
+    def copied_within(limit, source)
+      copied = 0
+      upload.download do |chunk|
+        copied += chunk.bytesize
+        return false if copied > limit
+
+        source.write(chunk)
+      end
+      true
+    end
 
     def rewound(source)
       source.flush

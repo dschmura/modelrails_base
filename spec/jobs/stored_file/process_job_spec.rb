@@ -1,11 +1,11 @@
 require "rails_helper"
 
 RSpec.describe StoredFile::ProcessJob do
-  def fixture_path(name) = Rails.root.join("spec/fixtures/files/stored_files", name)
+  def fixture_bytes(name) = File.binread(Rails.root.join("spec/fixtures/files/stored_files", name))
 
-  def processing_upload(name = "gps.jpg", content_type: "image/jpeg", **attributes)
+  def processing_upload(bytes = fixture_bytes("gps.jpg"), content_type: "image/jpeg", **attributes)
     stored_file = create(:stored_file, **attributes)
-    stored_file.upload.attach(io: File.open(fixture_path(name), "rb"), filename: "upload", content_type:)
+    stored_file.upload.attach(io: StringIO.new(bytes), filename: "upload", content_type:)
     [ stored_file, stored_file.begin_processing! ]
   end
 
@@ -19,7 +19,7 @@ RSpec.describe StoredFile::ProcessJob do
       expect(stored_file.state).to eq("ready")
       expect(stored_file.file.filename.to_s).to eq("file.jpg")
       expect(stored_file.original.filename.to_s).to eq("original")
-      expect(StoredFile::Original.decrypt(stored_file.original.download, stored_file_id: stored_file.id)).to eq(File.binread(fixture_path("gps.jpg")))
+      expect(StoredFile::Original.decrypt(stored_file.original.download, stored_file_id: stored_file.id)).to eq(fixture_bytes("gps.jpg"))
       expect(stored_file.upload).not_to be_attached
       expect(stored_file.details).to be_present
     end
@@ -37,7 +37,7 @@ RSpec.describe StoredFile::ProcessJob do
   end
 
   it "keeps a PNG with transparency as file.png" do
-    stored_file, revision = processing_upload("alpha.png", content_type: "image/png")
+    stored_file, revision = processing_upload(fixture_bytes("alpha.png"), content_type: "image/png")
 
     described_class.perform_now(stored_file, revision)
 
@@ -45,10 +45,40 @@ RSpec.describe StoredFile::ProcessJob do
   end
 
   it "adds what the file says to the original name its details already hold" do
-    stored_file, revision = processing_upload("details.jpg", details: { "filename" => "harbour.jpg" })
+    stored_file, revision = processing_upload(fixture_bytes("details.jpg"), details: { "filename" => "harbour.jpg" })
 
     described_class.perform_now(stored_file, revision)
 
     expect(stored_file.reload.details).to include("filename" => "harbour.jpg", "title" => "Harbour at dusk")
+  end
+
+  it "fails a refused image with its reason, and still purges the upload" do
+    stored_file, revision = processing_upload(fixture_bytes("gps.jpg").byteslice(0, 40))
+
+    described_class.perform_now(stored_file, revision)
+
+    stored_file.reload
+    expect([ stored_file.state, stored_file.failure ]).to eq([ "failed", "not_cleaned" ])
+    expect([ stored_file.upload, stored_file.file, stored_file.original ]).to all(satisfy { |attached| !attached.attached? })
+  end
+
+  it "refuses a stored file larger than its ceiling on the stored size, even when the declared size was smaller" do
+    stored_file, revision = processing_upload("\0" * (20.megabytes + 1))
+    stored_file.upload.blob.update_column(:byte_size, 1)
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
+
+    described_class.perform_now(stored_file, revision)
+
+    expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "too_large" ])
+    expect(StoredFile::Cleaning).not_to have_received(:clean_image)
+  end
+
+  it "fails a PDF closed, since only images are processed so far" do
+    stored_file, revision = processing_upload("%PDF-1.7\n%%EOF\n", content_type: "application/pdf", kind: "pdf")
+
+    described_class.perform_now(stored_file, revision)
+
+    expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "not_allowed" ])
+    expect(stored_file.upload).not_to be_attached
   end
 end
