@@ -154,6 +154,25 @@ RSpec.describe "Stored files", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
+    it "answers not found for the signed id of the file's own blob" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+
+      get stored_file_path(stored_file.file.blob.signed_id)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "answers not found for another model's signed id, even under the same purpose and id" do
+      stored_file, member = logo_with_member
+      sign_in(member)
+      other = build_stubbed(:user, id: stored_file.id)
+
+      get stored_file_path(other.signed_id(purpose: :stored_file))
+
+      expect(response).to have_http_status(:not_found)
+    end
+
     it "sends a visitor to sign in" do
       stored_file, _member = logo_with_member
 
