@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe StoredFile::ProcessJob do
+  include ActiveJob::TestHelper
+
   def fixture_bytes(name) = File.binread(Rails.root.join("spec/fixtures/files/stored_files", name))
 
   def processing_upload(bytes = fixture_bytes("gps.jpg"), content_type: "image/jpeg", **attributes)
@@ -186,5 +188,27 @@ RSpec.describe StoredFile::ProcessJob do
     described_class.perform_now(stored_file, revision)
 
     expect(stored_file.reload.public_variant).to be_nil
+  end
+
+  it "runs on the stored_files queue" do
+    expect(described_class.new.queue_name).to eq("stored_files")
+  end
+
+  it "runs one job at a time for each stored file" do
+    stored_file = create(:stored_file)
+
+    keys = [ described_class.new(stored_file, 1), described_class.new(stored_file, 2), described_class.new(create(:stored_file), 1) ].map(&:concurrency_key)
+
+    expect(described_class.concurrency_limit).to eq(1)
+    expect(keys.first).to eq(keys.second)
+    expect(keys.first).not_to eq(keys.third)
+  end
+
+  it "is discarded when its stored file is gone" do
+    stored_file = create(:stored_file)
+    described_class.perform_later(stored_file, 0)
+    stored_file.destroy!
+
+    expect { perform_enqueued_jobs(only: described_class) }.not_to raise_error
   end
 end
