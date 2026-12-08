@@ -118,4 +118,6 @@ A pre-stored-files image's stored `url` therefore has one of two shapes, and re-
 - the raw blob address it was uploaded with, `/rails/active_storage/blobs/redirect/<signed blob id>/<name>`, until the document is saved again from the editor;
 - `RichTextImage.path`'s address after that, `/rails/active_storage/representations/redirect/<signed blob id>/<variation key>/file.<ext>`, whose variation is `resize_to_limit: [1024, 768]` with `saver: { strip: true }`.
 
-Either way, the attachment's `sgid` names the blob. A rich-text attachment that is not an image is left to the stock routes.
+Either way, the attachment's `sgid` names the blob.
+
+Until such an image is re-homed, its stripping representation is cached publicly if it is fetched through Active Storage's proxy route. That only happens when a fork turns proxy mode on: the stock proxy controller marks every response cacheable forever. The base app resolves to the redirect route, which sends a short-lived signed address. A rich-text attachment that is not an image is left to the stock routes.
