@@ -4,6 +4,7 @@
 # giving documents a dedicated type in the resource hierarchy.
 class Document < ApplicationRecord
   include HoldsFiles
+  include Writing
 
   has_rich_text :body
   has_one :resource, as: :resourceable, dependent: :destroy
