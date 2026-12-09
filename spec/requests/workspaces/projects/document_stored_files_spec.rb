@@ -94,3 +94,37 @@ RSpec.describe "A document's stored files", type: :request do
     end
   end
 end
+
+RSpec.describe StoredFile, "as a document's attachable" do
+  include StoredFileFixtures
+
+  it "draws nothing of its own in the editor, so Lexxy keeps its image node" do
+    expect(create(:stored_file).to_editor_content_attachment_partial_path).to be_nil
+  end
+
+  it "hands the editor the ready file's largest sized copy, without its file name or size" do
+    stored_file = ready_stored_file(uploader: create(:user))
+
+    attributes = stored_file.to_rich_text_attributes
+
+    expect(attributes[:url]).to eq(Rails.application.routes.url_helpers.stored_file_path(stored_file.signed_id(purpose: :stored_file), size: 1280))
+    expect(attributes.keys).not_to include(:filename, :filesize)
+  end
+
+  it "hands the editor the uploader's preview while the file is waiting" do
+    stored_file = create(:stored_file)
+
+    attributes = stored_file.to_rich_text_attributes
+
+    expect(attributes[:url]).to eq(Rails.application.routes.url_helpers.stored_file_preview_path(stored_file.signed_id(purpose: :stored_file)))
+    expect(attributes.keys).not_to include(:filename, :filesize)
+  end
+
+  it "names the cleaned file's type when known, else the upload's, else any image" do
+    ready = ready_stored_file(uploader: create(:user))
+    waiting = create(:stored_file)
+    waiting.upload.attach(io: StringIO.new(fixture_bytes("alpha.png")), filename: "upload", content_type: "image/png")
+
+    expect([ ready.attachable_content_type, waiting.attachable_content_type, create(:stored_file).attachable_content_type ]).to eq(%w[image/jpeg image/png image/*])
+  end
+end

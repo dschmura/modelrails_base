@@ -38,7 +38,23 @@ class StoredFile < ApplicationRecord
 
   def hide_detail!(field, by:) = update!(shown_details: shown_details - [ known_detail!(field, by) ])
 
+  # Nil keeps Lexxy's own image node, which holds the alt text and caption; a partial here makes it opaque.
+  def to_editor_content_attachment_partial_path = nil
+
+  def attachable_content_type = (file.attached? && file.content_type) || (upload.attached? && upload.content_type) || "image/*"
+
+  # The editor draws from this url; the readers' sanitizer strips it, and no file name or size goes to the editor.
+  def to_rich_text_attributes(attributes = {})
+    super.merge(url: editor_url).except(:filename, :filesize)
+  end
+
   private
+
+  def editor_url
+    routes = Rails.application.routes.url_helpers
+    id = signed_id(purpose: :stored_file)
+    state == "ready" ? routes.stored_file_path(id, size: StoredFile::SIZES.third) : routes.stored_file_preview_path(id)
+  end
 
   def known_detail!(field, by)
     raise NotOwner unless by == owner
