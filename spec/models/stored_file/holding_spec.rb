@@ -80,5 +80,99 @@ RSpec.describe StoredFile do
         expect(ActiveStorage::Blob.where(id: blobs.map(&:id))).to be_empty
       end
     end
+
+    describe "#copy_for" do
+      def copyable(workspace)
+        ready_stored_file(workspace:, details: { "filename" => "figure.jpg" }, shown_details: [ "filename" ], edits: { "crop" => { "x" => 0, "y" => 0, "w" => 4, "h" => 4 } }, description: "A figure")
+      end
+
+      it "makes a new processing file for the holder, with what the source says about itself" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+        holder = create(:user)
+
+        copy = source.copy_for(holder:, workspace:)
+
+        expect(copy).to have_attributes(
+          uploader: source.uploader, holder:, workspace:, kind: source.kind, state: "processing",
+          details: source.details, shown_details: source.shown_details, edits: source.edits, description: "A figure", original_content_type: "image/jpeg"
+        )
+        expect(copy.id).not_to eq(source.id)
+      end
+
+      it "gives the copy the source's decrypted original as its upload" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+
+        copy = source.copy_for(holder: create(:user), workspace:)
+
+        expect(copy.upload.download).to eq(fixture_bytes("gps.jpg"))
+        expect(copy.upload.content_type).to eq("image/jpeg")
+      end
+
+      it "enqueues the job for the copy" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+
+        copy = source.copy_for(holder: create(:user), workspace:)
+
+        expect(StoredFile::ProcessJob).to have_been_enqueued.with(copy, copy.revision)
+      end
+
+      it "leaves the source as it was" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+        before = source.attributes
+
+        source.copy_for(holder: create(:user), workspace:)
+
+        expect(source.reload.attributes).to eq(before)
+        expect(StoredFile::Original.decrypt(source.original.download, stored_file_id: source.id)).to eq(fixture_bytes("gps.jpg"))
+      end
+
+      it "is ready once the job has run, with the original sealed again under the copy's id" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+
+        copy = source.copy_for(holder: create(:user), workspace:)
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+        copy.reload
+
+        expect(copy.state).to eq("ready")
+        expect(StoredFile::Original.decrypt(copy.original.download, stored_file_id: copy.id)).to eq(fixture_bytes("gps.jpg"))
+      end
+
+      it "seals the copy's original so that it does not open with the source's id" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+
+        copy = source.copy_for(holder: create(:user), workspace:)
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+
+        expect { StoredFile::Original.decrypt(copy.reload.original.download, stored_file_id: source.id) }.to raise_error(StoredFile::Original::Unreadable)
+      end
+
+      it "refuses a file that is not ready, creating nothing" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+        source.update_column(:state, "processing")
+
+        expect { source.copy_for(holder: create(:user), workspace:) }.to raise_error(StoredFile::Holding::NotCopyable).and(change(StoredFile, :count).by(0))
+      end
+
+      it "refuses a file with no original, creating nothing" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+        source.original.purge
+
+        expect { source.reload.copy_for(holder: create(:user), workspace:) }.to raise_error(StoredFile::Holding::NotCopyable).and(change(StoredFile, :count).by(0))
+      end
+
+      it "refuses another workspace, creating nothing" do
+        source = copyable(create(:workspace))
+
+        expect { source.copy_for(holder: create(:user), workspace: create(:workspace)) }.to raise_error(StoredFile::Holding::NotCopyable).and(change(StoredFile, :count).by(0))
+      end
+    end
   end
 end

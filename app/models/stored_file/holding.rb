@@ -4,6 +4,7 @@ class StoredFile < ApplicationRecord
     extend ActiveSupport::Concern
 
     class NotClaimable < StandardError; end
+    class NotCopyable < StandardError; end
 
     # One guarded write, so two saves can never both claim it; the job is enqueued once the surrounding transaction commits.
     def claim!(holder:)
@@ -17,5 +18,18 @@ class StoredFile < ApplicationRecord
 
     # Nothing holds it any more. Active Storage purges the blobs later, in its own jobs.
     def release! = destroy!
+
+    # For another holder in this file's own workspace, from its original, which the job seals again under the copy's id.
+    def copy_for(holder:, workspace:)
+      raise NotCopyable, "stored file #{id} is not ready with an original" unless state == "ready" && original.attached?
+      raise NotCopyable, "stored file #{id} is another workspace's" unless workspace && workspace_id == workspace.id
+
+      StoredFile.transaction do
+        copy = StoredFile.create!(uploader:, workspace:, holder:, kind:, state: "processing", details:, shown_details:, edits:, description:, original_content_type:,
+                           upload: { io: StringIO.new(Original.decrypt(original.download, stored_file_id: id)), filename: "upload", content_type: original_content_type })
+        ProcessJob.perform_later(copy, copy.revision)
+        copy
+      end
+    end
   end
 end
