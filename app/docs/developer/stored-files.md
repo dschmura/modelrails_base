@@ -121,6 +121,7 @@ Each `action-text-attachment` node whose sgid names a `StoredFile` is decided be
 - **A file the document already holds** is kept.
 - **A file another document holds**, in this workspace, that the writer may see (`visible_to?`) is copied for the document with `copy_for`, and the node is changed to name the copy. A pasted figure is always a copy.
 - **Another writer's unclaimed upload** is dropped from the body without a word: only a stale draft or a forged sgid names one.
+- **A stored file that no longer exists** (released since the draft was opened) is dropped from the body too, so nothing the editor sent is stored for it.
 
 Every node kept, claimed or copied loses `url`, `filename` and `filesize` (`Document::Writing::NODE_ATTRIBUTES_STRIPPED`); its alt text, caption, size and content type stay. Afterwards, any file the document held that no node names any more is released. The same file named by two nodes stays while either node remains.
 

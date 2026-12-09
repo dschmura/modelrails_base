@@ -180,6 +180,18 @@ RSpec.describe Document do
       end
     end
 
+    it "drops a node naming a stored file that no longer exists" do
+      project = create(:project)
+      document = document_in(project)
+      released = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+      released.release!
+
+      document.write("<p>Our results</p>#{figure(released.attachable_sgid)}", by: project.created_by, workspace: project.workspace)
+
+      expect(stored_nodes(document)).to be_empty
+      expect(document.body.to_plain_text).to eq("Our results")
+    end
+
     describe "refusing" do
       def body_message(key) = I18n.t("activerecord.errors.models.document.attributes.body.#{key}")
 
