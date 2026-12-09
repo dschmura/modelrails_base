@@ -95,6 +95,18 @@ RSpec.describe Document do
       expect(theirs.reload).to have_attributes(holder: nil, state: "waiting")
     end
 
+    it "leaves legacy image and PDF blob nodes exactly as they are" do
+      project = create(:project)
+      document = document_in(project)
+      image = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "chart.jpg", content_type: "image/jpeg")
+      pdf = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("%PDF-1.4"), filename: "report.pdf", content_type: "application/pdf")
+      nodes = [ image, pdf ].map { |blob| ActionText::Attachment.from_attachable(blob, caption: "From before", url: "/legacy", filename: blob.filename.to_s) }
+
+      document.write(nodes.map(&:to_html).join, by: project.created_by, workspace: project.workspace)
+
+      expect(stored_nodes(document).map(&:to_h)).to eq(nodes.map { |node| node.node.to_h })
+    end
+
     describe "releasing" do
       it "releases a file this document held that no node names any more" do
         project = create(:project)
