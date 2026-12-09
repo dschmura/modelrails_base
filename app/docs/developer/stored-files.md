@@ -136,6 +136,17 @@ The save, the claims, the releases and the copies run in one transaction, so a r
 
 **Not yet.** Nodes whose sgid names anything else (legacy Active Storage image blobs, PDFs, mentions) are left exactly as they are until their own tasks.
 
+## Drawing a file in a document
+
+A stored file is an `ActionText::Attachable`, so Action Text draws it with `app/views/stored_files/_stored_file.html.erb`. The partial's `stored_file` local is the document's attachment: its `alt` and `caption` come from the node the writer saved, and everything else delegates to the stored file. The markup carries no file name, `url` or file size, and the readers' sanitizer strips `url` and `filename` as well.
+
+- **`ready`.** A figure with an image from the serving route: `src` is the 1280 copy, `srcset` names all four sized copies, with the row's width and height and `loading="lazy"`. The alt text is the writer's, empty when they gave none, never the file name.
+- **`waiting` or `processing`.** A figure saying the image is being prepared, and no image request. It is drawn as it is when the page renders; nothing swaps it live yet.
+- **`failed`.** A figure saying the image could not be kept, never the `failure` code, and no image request.
+- **Every state.** The caption, if any, as a `figcaption`.
+
+The editor draws from something else. `to_editor_content_attachment_partial_path` is nil, so Lexxy keeps its own image node (with the alt text and caption) rather than an opaque figure. `to_rich_text_attributes` gives it a `url`: the 1280 copy when `ready`, the uploader's preview while `waiting` or `processing`, and never a file name or size. `attachable_content_type` is the cleaned file's type, else the upload's, else `image/*`.
+
 ## Serving
 
 `StoredFilesController` serves a stored file at `GET /files/:id`, and `StoredFiles::OriginalsController` serves its original at `GET /files/:id/original`. The `:id` is the file's signed id for the purpose `:stored_file`: `stored_file_path(file.signed_id(purpose: :stored_file), size: 640)`.
