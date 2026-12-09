@@ -11,5 +11,5 @@ en:
               file_changed: "A file you added changed while you were saving. Reload the page and save again."
   stored_files:
     stored_file:
-      failed: "This image could not be kept."
+      failed: "This file could not be kept."
       preparing: "This image is being prepared."
