@@ -1,0 +1,10 @@
+en:
+  activerecord:
+    errors:
+      models:
+        document:
+          attributes:
+            body:
+              file_from_another_workspace: "An image you pasted belongs to another %{workspace}. Remove it, or upload the image here, then save again."
+              file_not_visible: "An image you pasted comes from a document you can't open. Remove it, or upload the image yourself, then save again."
+              file_not_ready: "An image you pasted is still being prepared. Wait a moment and save again."

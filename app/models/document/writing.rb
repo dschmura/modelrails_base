@@ -3,10 +3,13 @@ class Document < ApplicationRecord
   module Writing
     extend ActiveSupport::Concern
 
+    REFUSALS = %i[file_from_another_workspace file_not_visible].freeze
+
     def write(html, by:, workspace:)
       fragment = ActionText::Fragment.wrap(html)
       named = stored_files_named(fragment)
-      decided = named.values.uniq.index_with { |stored_file| decision(stored_file) }
+      decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
+      return refuse(decided.values & REFUSALS) if decided.values.intersect?(REFUSALS)
 
       save! if new_record?
       decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
@@ -18,6 +21,8 @@ class Document < ApplicationRecord
       self.body = fragment.to_html
       save!
       self
+    rescue StoredFile::Holding::NotCopyable
+      refuse([ :file_not_ready ])
     end
 
     private
@@ -33,12 +38,16 @@ class Document < ApplicationRecord
       global_id.model_id.to_i if global_id&.model_name == StoredFile.name
     end
 
-    def decision(stored_file)
+    def decision(stored_file, by:, workspace:)
       if held?(stored_file) then :keep
+      elsif stored_file.workspace_id != workspace.id then :file_from_another_workspace
       elsif stored_file.holder_id.nil? then :claim
-      else :copy
+      elsif stored_file.visible_to?(by) then :copy
+      else :file_not_visible
       end
     end
+
+    def refuse(reasons) = tap { reasons.each { |reason| errors.add(:body, reason) } }
 
     def held?(stored_file) = stored_file.holder_type == Document.polymorphic_name && stored_file.holder_id == id
 

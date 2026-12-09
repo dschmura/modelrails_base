@@ -82,5 +82,56 @@ RSpec.describe Document do
         "sgid" => copy.attachable_sgid, "content-type" => "image/jpeg", "alt" => "A bar chart", "caption" => "Sales by quarter"
       )
     end
+
+    describe "refusing" do
+      def body_message(key) = I18n.t("activerecord.errors.models.document.attributes.body.#{key}")
+
+      it "refuses a file from another workspace, saving, claiming and copying nothing" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        elsewhere = ready_stored_file(uploader: project.created_by, workspace: create(:workspace), holder: create(:document))
+
+        document.write(figure(upload.attachable_sgid) + figure(elsewhere.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to include({ error: :file_from_another_workspace })
+        expect(document.errors.messages_for(:body)).to eq([ body_message(:file_from_another_workspace) ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(upload.reload).to have_attributes(holder: nil, state: "waiting")
+        expect(document.stored_files).to be_empty
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      it "refuses a file the writer may not see, saving, claiming and copying nothing" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        unseen = ready_stored_file(workspace: project.workspace, holder: document_in(create(:project, workspace: project.workspace)))
+
+        document.write(figure(upload.attachable_sgid) + figure(unseen.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to include({ error: :file_not_visible })
+        expect(document.errors.messages_for(:body)).to eq([ body_message(:file_not_visible) ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(upload.reload).to have_attributes(holder: nil, state: "waiting")
+        expect(document.stored_files).to be_empty
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      it "refuses a file another document holds that is not ready to copy, saving and copying nothing" do
+        project = create(:project)
+        document = document_in(project)
+        processing = ready_stored_file(workspace: project.workspace, holder: document_in(project))
+        processing.update_column(:state, "processing")
+
+        document.write(figure(processing.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to include({ error: :file_not_ready })
+        expect(document.errors.messages_for(:body)).to eq([ body_message(:file_not_ready) ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(document.stored_files).to be_empty
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+    end
   end
 end
