@@ -83,6 +83,18 @@ RSpec.describe Document do
       )
     end
 
+    it "drops another writer's unclaimed file, saving the rest without its node" do
+      project = create(:project)
+      document = document_in(project)
+      theirs = waiting_upload(uploader: create(:user), workspace: project.workspace)
+
+      document.write("<p>Our results</p>#{figure(theirs.attachable_sgid)}", by: project.created_by, workspace: project.workspace)
+
+      expect(stored_nodes(document)).to be_empty
+      expect(document.body.to_plain_text).to eq("Our results")
+      expect(theirs.reload).to have_attributes(holder: nil, state: "waiting")
+    end
+
     describe "refusing" do
       def body_message(key) = I18n.t("activerecord.errors.models.document.attributes.body.#{key}")
 

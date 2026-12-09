@@ -15,6 +15,8 @@ class Document < ApplicationRecord
       decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
       copies = decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
       named.each do |node, stored_file|
+        next node.remove if decided[stored_file] == :drop
+
         node["sgid"] = copies[stored_file].attachable_sgid if copies.key?(stored_file)
         strip(node)
       end
@@ -41,11 +43,14 @@ class Document < ApplicationRecord
     def decision(stored_file, by:, workspace:)
       if held?(stored_file) then :keep
       elsif stored_file.workspace_id != workspace.id then :file_from_another_workspace
-      elsif stored_file.holder_id.nil? then :claim
+      elsif stored_file.holder_id.nil? then claimable?(stored_file, by) ? :claim : :drop
       elsif stored_file.visible_to?(by) then :copy
       else :file_not_visible
       end
     end
+
+    # Only a stale draft or a forged sgid names someone else's unclaimed upload, so it goes without a word.
+    def claimable?(stored_file, by) = stored_file.state == "waiting" && stored_file.uploader_id == by.id
 
     def refuse(reasons) = tap { reasons.each { |reason| errors.add(:body, reason) } }
 
