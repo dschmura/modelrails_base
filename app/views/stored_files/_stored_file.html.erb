@@ -1,0 +1,19 @@
+<%# The local is the document's attachment: alt and caption come from its node, the rest from the stored file. No file name, url or size. %>
+<% signed_id = stored_file.signed_id(purpose: :stored_file) %>
+<figure class="attachment attachment--<%= stored_file.state == "ready" ? "preview" : "file" %>">
+  <% case stored_file.state %>
+  <% when "ready" %>
+    <%= image_tag stored_file_path(signed_id, size: 1280),
+          srcset: StoredFile::SIZES.map { |width| "#{stored_file_path(signed_id, size: width)} #{width}w" }.join(", "),
+          sizes: "(min-width: 48rem) 42rem, 100vw",
+          width: stored_file.width, height: stored_file.height, loading: "lazy", alt: stored_file.alt.to_s %>
+  <% when "failed" %>
+    <span class="attachment__label text-text-body"><%= t(".failed") %></span>
+  <% else %>
+    <span class="attachment__label text-text-body"><%= t(".preparing") %></span>
+  <% end %>
+
+  <% if (caption = stored_file.caption).present? %>
+    <figcaption class="attachment__caption"><%= caption %></figcaption>
+  <% end %>
+</figure>
