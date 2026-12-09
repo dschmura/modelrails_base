@@ -6,6 +6,7 @@ class StoredFile < ApplicationRecord
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
 
   include Processing
+  include Holding
   include ActionText::Attachable
 
   class NotOwner < StandardError; end
