@@ -3,6 +3,8 @@ class StoredFile < ApplicationRecord
   UPLOAD_CONTENT_TYPES = (ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf image/svg+xml]).freeze
   FILE_CONTENT_TYPES = %w[image/jpeg image/png application/pdf].freeze
   # Room over the 50 MB cap for the nonce and tag the sealer adds.
+  # The sized copy a document draws, and the editor with it.
+  DOCUMENT_SIZE = 1280
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
 
   include Processing
@@ -53,7 +55,7 @@ class StoredFile < ApplicationRecord
   def editor_url
     routes = Rails.application.routes.url_helpers
     id = signed_id(purpose: :stored_file)
-    state == "ready" ? routes.stored_file_path(id, size: StoredFile::SIZES.third) : routes.stored_file_preview_path(id)
+    state == "ready" ? routes.stored_file_path(id, size: DOCUMENT_SIZE) : routes.stored_file_preview_path(id)
   end
 
   def known_detail!(field, by)
