@@ -12,9 +12,9 @@ RSpec.describe Document do
     stored_file
   end
 
-  # The node as Lexxy posts it, with the editor's own url, filename and size.
+  # The node as Lexxy posts it, with the editor's own url, filename, size and dimensions.
   def figure(sgid, alt: "A bar chart", caption: "Sales by quarter")
-    %(<action-text-attachment sgid="#{sgid}" content-type="image/jpeg" url="/files/preview" filename="chart.jpg" filesize="2048" alt="#{alt}" caption="#{caption}"></action-text-attachment>)
+    %(<action-text-attachment sgid="#{sgid}" content-type="image/jpeg" url="/files/preview" filename="chart.jpg" filesize="2048" width="800" height="600" alt="#{alt}" caption="#{caption}"></action-text-attachment>)
   end
 
   def stored_nodes(document) = document.reload.body.body.fragment.find_all("action-text-attachment")
@@ -39,7 +39,7 @@ RSpec.describe Document do
       document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
 
       expect(stored_nodes(document).sole.to_h).to eq(
-        "sgid" => upload.attachable_sgid, "content-type" => "image/jpeg", "alt" => "A bar chart", "caption" => "Sales by quarter"
+        "sgid" => upload.attachable_sgid, "content-type" => "image/jpeg", "width" => "800", "height" => "600", "alt" => "A bar chart", "caption" => "Sales by quarter"
       )
     end
 
@@ -79,7 +79,7 @@ RSpec.describe Document do
       expect(copy).to have_attributes(uploader: source.uploader, workspace: project.workspace, state: "processing")
       expect(source.reload.holder).not_to eq(document)
       expect(stored_nodes(document).sole.to_h).to eq(
-        "sgid" => copy.attachable_sgid, "content-type" => "image/jpeg", "alt" => "A bar chart", "caption" => "Sales by quarter"
+        "sgid" => copy.attachable_sgid, "content-type" => "image/jpeg", "width" => "800", "height" => "600", "alt" => "A bar chart", "caption" => "Sales by quarter"
       )
     end
 
