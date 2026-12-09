@@ -4,8 +4,6 @@ class StoredFile < ApplicationRecord
   FILE_CONTENT_TYPES = %w[image/jpeg image/png application/pdf].freeze
   # Room over the 50 MB cap for the nonce and tag the sealer adds.
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
-  # What an editor node of a stored file never keeps: the file says these itself, to whoever may see it.
-  NODE_ATTRIBUTES_STRIPPED = %w[url filename filesize].freeze
 
   include Processing
   include Holding

@@ -4,6 +4,8 @@ class Document < ApplicationRecord
     extend ActiveSupport::Concern
 
     REFUSALS = %i[file_from_another_workspace file_not_visible].freeze
+    # What a stored file's node never keeps: the file says these itself, to whoever may see it.
+    NODE_ATTRIBUTES_STRIPPED = %w[url filename filesize].freeze
 
     def write(html, by:, workspace:)
       fragment = ActionText::Fragment.wrap(html)
@@ -68,6 +70,6 @@ class Document < ApplicationRecord
 
     def held?(stored_file) = stored_file.holder_type == Document.polymorphic_name && stored_file.holder_id == id
 
-    def strip(node) = StoredFile::NODE_ATTRIBUTES_STRIPPED.each { |name| node.remove_attribute(name) }
+    def strip(node) = NODE_ATTRIBUTES_STRIPPED.each { |name| node.remove_attribute(name) }
   end
 end
