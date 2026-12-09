@@ -11,24 +11,35 @@ class Document < ApplicationRecord
       decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
       return refuse(decided.values & REFUSALS) if decided.values.intersect?(REFUSALS)
 
-      save! if new_record?
-      decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
-      stored_files.where.not(id: decided.filter_map { |stored_file, verb| stored_file.id if verb.in?(%i[keep claim]) }).find_each(&:release!)
-      copies = decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
-      named.each do |node, stored_file|
-        next node.remove if decided[stored_file] == :drop
-
-        node["sgid"] = copies[stored_file].attachable_sgid if copies.key?(stored_file)
-        strip(node)
+      transaction do
+        save! if new_record?
+        copies = take_up(decided, workspace:)
+        rewrite(named, decided, copies)
+        self.body = fragment.to_html
+        save!
       end
-      self.body = fragment.to_html
-      save!
       self
     rescue StoredFile::Holding::NotCopyable
       refuse([ :file_not_ready ])
     end
 
     private
+
+    # Claims, releases and copies, answering each copy by the file it came from.
+    def take_up(decided, workspace:)
+      decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
+      stored_files.where.not(id: decided.filter_map { |stored_file, verb| stored_file.id if verb.in?(%i[keep claim]) }).find_each(&:release!)
+      decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
+    end
+
+    def rewrite(named, decided, copies)
+      named.each do |node, stored_file|
+        next node.remove if decided[stored_file] == :drop
+
+        node["sgid"] = copies[stored_file].attachable_sgid if copies.key?(stored_file)
+        strip(node)
+      end
+    end
 
     def stored_files_named(fragment)
       ids = fragment.find_all(ActionText::Attachment.tag_name).to_h { |node| [ node, stored_file_id(node["sgid"]) ] }.compact

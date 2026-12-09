@@ -107,6 +107,27 @@ RSpec.describe Document do
       expect(stored_nodes(document).map(&:to_h)).to eq(nodes.map { |node| node.node.to_h })
     end
 
+    it "claims, copies and releases nothing, and enqueues no job, when a copy fails part way through the write" do
+      project = create(:project)
+      document = document_in(project)
+      gone = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+      upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+      copyable = ready_stored_file(workspace: project.workspace, holder: document_in(project))
+      unopenable = ready_stored_file(workspace: project.workspace, holder: document_in(project))
+      unopenable.original.attach(io: StringIO.new(StoredFile::Original.encrypt("bytes", stored_file_id: unopenable.id + 1)), **StoredFile::Original::STORED_AS)
+      html = [ upload, copyable, unopenable ].map { |stored_file| figure(stored_file.attachable_sgid) }.join
+      clear_enqueued_jobs
+
+      document.write(html, by: project.created_by, workspace: project.workspace)
+
+      expect(document.errors.details[:body]).to include({ error: :file_not_ready })
+      expect(upload.reload).to have_attributes(holder: nil, state: "waiting")
+      expect(document.stored_files.reload).to eq([ gone ])
+      expect(document.reload.body.to_plain_text).to eq("Default content")
+      expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      expect(ActiveStorage::PurgeJob).not_to have_been_enqueued
+    end
+
     describe "releasing" do
       it "releases a file this document held that no node names any more" do
         project = create(:project)
