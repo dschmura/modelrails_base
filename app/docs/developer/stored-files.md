@@ -113,7 +113,9 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 
 ## Writing a document
 
-`Document#write(html, by:, workspace:)` (`Document::Writing`, `app/models/document/writing.rb`) sets a document's body and takes up the stored files it names. The caller passes the writer and the workspace (a document's workspace is its resource's project's); the model never reads `Current`. Nothing calls it yet.
+`Document#write(html, by:, workspace:)` (`Document::Writing`, `app/models/document/writing.rb`) sets a document's body and takes up the stored files it names. The caller passes the writer and the workspace (a document's workspace is its resource's project's); the model never reads `Current`.
+
+`Workspaces::Projects::ResourcesController` writes a document's body through `write` on create and update, inside its transaction, so a refused save creates no resource and changes nothing. It re-renders the form with the body the writer submitted and the refusal's message, once in the summary and once under the editor. The editor's `data-direct-upload-url` is the project route (`workspace_project_stored_file_uploads_path`); Lexxy reads it from the element's `data-direct-upload-url` and falls back to the global direct-uploads URL only when none is set.
 
 Each `action-text-attachment` node whose sgid names a `StoredFile` is decided before anything is written:
 

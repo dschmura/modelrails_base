@@ -115,4 +115,17 @@ RSpec.describe "Writing a document in a project", type: :request do
     expect(resource.reload.title).to eq("Renamed notes")
     expect(resource.resourceable.body.to_plain_text).to eq("Stored words")
   end
+
+  it "points the new and edit editors at the project's upload route" do
+    project = signed_in_project
+    resource = create(:resource, project:, resourceable: create(:document))
+    upload_path = workspace_project_stored_file_uploads_path(project.workspace, project)
+
+    get new_workspace_project_resource_path(project.workspace, project)
+    new_url = Capybara.string(response.body).find("lexxy-editor", visible: :all)["data-direct-upload-url"]
+    get edit_workspace_project_resource_path(project.workspace, project, resource)
+    edit_url = Capybara.string(response.body).find("lexxy-editor", visible: :all)["data-direct-upload-url"]
+
+    expect([ new_url, edit_url ]).to eq([ upload_path, upload_path ])
+  end
 end
