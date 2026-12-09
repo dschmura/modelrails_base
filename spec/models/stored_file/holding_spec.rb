@@ -168,6 +168,15 @@ RSpec.describe StoredFile do
         expect { source.reload.copy_for(holder: create(:user), workspace:) }.to raise_error(StoredFile::Holding::NotCopyable).and(change(StoredFile, :count).by(0))
       end
 
+      it "refuses a file whose original does not open, creating nothing" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+        sealed_elsewhere = StoredFile::Original.encrypt("bytes", stored_file_id: source.id + 1)
+        source.original.attach(io: StringIO.new(sealed_elsewhere), **StoredFile::Original::STORED_AS)
+
+        expect { source.copy_for(holder: create(:user), workspace:) }.to raise_error(StoredFile::Holding::NotCopyable).and(change(StoredFile, :count).by(0))
+      end
+
       it "refuses another workspace, creating nothing" do
         source = copyable(create(:workspace))
 

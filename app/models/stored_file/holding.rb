@@ -24,12 +24,21 @@ class StoredFile < ApplicationRecord
       raise NotCopyable, "stored file #{id} is not ready with an original" unless state == "ready" && original.attached?
       raise NotCopyable, "stored file #{id} is another workspace's" unless workspace && workspace_id == workspace.id
 
+      bytes = opened_original
       StoredFile.transaction do
         copy = StoredFile.create!(uploader:, workspace:, holder:, kind:, state: "processing", details:, shown_details:, edits:, description:, original_content_type:,
-                           upload: { io: StringIO.new(Original.decrypt(original.download, stored_file_id: id)), filename: "upload", content_type: original_content_type })
+                           upload: { io: StringIO.new(bytes), filename: "upload", content_type: original_content_type })
         ProcessJob.perform_later(copy, copy.revision)
         copy
       end
+    end
+
+    private
+
+    def opened_original
+      Original.decrypt(original.download, stored_file_id: id)
+    rescue Original::Unreadable
+      raise NotCopyable, "stored file #{id} has an original that does not open"
     end
   end
 end
