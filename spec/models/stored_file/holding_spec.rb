@@ -45,8 +45,7 @@ RSpec.describe StoredFile do
       it "refuses a file another record already holds" do
         stored_file = waiting_upload
         first = create(:user)
-        stored_file.claim!(holder: first)
-        stored_file.update_column(:state, "waiting")
+        stored_file.update_columns(holder_type: "User", holder_id: first.id)
 
         expect { stored_file.claim!(holder: create(:user)) }.to raise_error(StoredFile::Holding::NotClaimable)
         expect(stored_file.reload.holder).to eq(first)
