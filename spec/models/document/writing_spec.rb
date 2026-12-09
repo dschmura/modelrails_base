@@ -53,5 +53,18 @@ RSpec.describe Document do
       expect(document).to be_persisted
       expect(upload.reload.holder).to eq(document)
     end
+
+    it "keeps a file this document already holds, without claiming it again" do
+      project = create(:project)
+      document = document_in(project)
+      held = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+
+      document.write(figure(held.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+      expect(document.stored_files).to eq([ held ])
+      expect(held.reload).to have_attributes(holder: document, state: "ready")
+      expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      expect(stored_nodes(document).sole["sgid"]).to eq(held.attachable_sgid)
+    end
   end
 end

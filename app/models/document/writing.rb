@@ -8,7 +8,7 @@ class Document < ApplicationRecord
       named = stored_files_named(fragment)
 
       save! if new_record?
-      named.values.uniq.each { |stored_file| stored_file.claim!(holder: self) }
+      named.values.uniq.reject { |stored_file| held?(stored_file) }.each { |stored_file| stored_file.claim!(holder: self) }
       named.each_key { |node| strip(node) }
       self.body = fragment.to_html
       save!
@@ -27,6 +27,8 @@ class Document < ApplicationRecord
       global_id = SignedGlobalID.parse(sgid, for: ActionText::Attachable::LOCATOR_NAME)
       global_id.model_id.to_i if global_id&.model_name == StoredFile.name
     end
+
+    def held?(stored_file) = stored_file.holder_type == Document.polymorphic_name && stored_file.holder_id == id
 
     def strip(node) = StoredFile::NODE_ATTRIBUTES_STRIPPED.each { |name| node.remove_attribute(name) }
   end
