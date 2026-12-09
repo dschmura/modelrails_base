@@ -60,5 +60,25 @@ RSpec.describe StoredFile do
         expect(stored_file.reload).to have_attributes(holder: nil, state: "failed")
       end
     end
+
+    describe "#release!" do
+      it "destroys the row" do
+        stored_file = ready_stored_file
+
+        stored_file.release!
+
+        expect(StoredFile).not_to exist(stored_file.id)
+      end
+
+      it "purges its blobs, by the jobs Active Storage enqueues" do
+        stored_file = ready_stored_file
+        blobs = [ stored_file.file.blob, stored_file.original.blob ]
+
+        stored_file.release!
+        perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
+
+        expect(ActiveStorage::Blob.where(id: blobs.map(&:id))).to be_empty
+      end
+    end
   end
 end

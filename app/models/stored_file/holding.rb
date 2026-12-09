@@ -14,5 +14,8 @@ class StoredFile < ApplicationRecord
       reload
       ProcessJob.perform_later(self, revision)
     end
+
+    # Nothing holds it any more. Active Storage purges the blobs later, in its own jobs.
+    def release! = destroy!
   end
 end
