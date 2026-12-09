@@ -66,5 +66,21 @@ RSpec.describe Document do
       expect(StoredFile::ProcessJob).not_to have_been_enqueued
       expect(stored_nodes(document).sole["sgid"]).to eq(held.attachable_sgid)
     end
+
+    it "copies a file another document holds when the writer may see it, and the node names the copy" do
+      project = create(:project)
+      document = document_in(project)
+      source = ready_stored_file(uploader: create(:user), workspace: project.workspace, holder: document_in(project))
+
+      document.write(figure(source.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+      copy = document.stored_files.sole
+      expect(copy.id).not_to eq(source.id)
+      expect(copy).to have_attributes(uploader: source.uploader, workspace: project.workspace, state: "processing")
+      expect(source.reload.holder).not_to eq(document)
+      expect(stored_nodes(document).sole.to_h).to eq(
+        "sgid" => copy.attachable_sgid, "content-type" => "image/jpeg", "alt" => "A bar chart", "caption" => "Sales by quarter"
+      )
+    end
   end
 end

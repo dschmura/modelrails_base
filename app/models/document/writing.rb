@@ -6,10 +6,15 @@ class Document < ApplicationRecord
     def write(html, by:, workspace:)
       fragment = ActionText::Fragment.wrap(html)
       named = stored_files_named(fragment)
+      decided = named.values.uniq.index_with { |stored_file| decision(stored_file) }
 
       save! if new_record?
-      named.values.uniq.reject { |stored_file| held?(stored_file) }.each { |stored_file| stored_file.claim!(holder: self) }
-      named.each_key { |node| strip(node) }
+      decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
+      copies = decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
+      named.each do |node, stored_file|
+        node["sgid"] = copies[stored_file].attachable_sgid if copies.key?(stored_file)
+        strip(node)
+      end
       self.body = fragment.to_html
       save!
       self
@@ -26,6 +31,13 @@ class Document < ApplicationRecord
     def stored_file_id(sgid)
       global_id = SignedGlobalID.parse(sgid, for: ActionText::Attachable::LOCATOR_NAME)
       global_id.model_id.to_i if global_id&.model_name == StoredFile.name
+    end
+
+    def decision(stored_file)
+      if held?(stored_file) then :keep
+      elsif stored_file.holder_id.nil? then :claim
+      else :copy
+      end
     end
 
     def held?(stored_file) = stored_file.holder_type == Document.polymorphic_name && stored_file.holder_id == id
