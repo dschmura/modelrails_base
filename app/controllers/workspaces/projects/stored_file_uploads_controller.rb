@@ -12,16 +12,23 @@ module Workspaces
 
       private
 
-      def allowed_content_types = ApplicationRecord::IMAGE_CONTENT_TYPES
+      # PDFs take the parent's plain blob path until PDFs are cleaned.
+      def allowed_content_types = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
 
-      def max_byte_size = StoredFiles.config.image[:size]
+      def max_byte_size = pdf? ? super : StoredFiles.config.image[:size]
+
+      def pdf? = params.dig(:blob, :content_type) == "application/pdf"
 
       # The blob is identified and analyzed up front: attaching would otherwise read bytes the browser has not PUT yet.
       def blob_args
+        return super if pdf?
+
         @stored_file_blob_args ||= super.merge(filename: "upload", metadata: { identified: true, analyzed: true })
       end
 
       def direct_upload_json(blob)
+        return super if pdf?
+
         stored_file = StoredFile.create!(state: "waiting", kind: "image", uploader: Current.user, workspace: @workspace, upload: blob)
         signed_id = stored_file.signed_id(purpose: :stored_file)
         super.merge("attachable_sgid" => stored_file.attachable_sgid, "signed_id" => signed_id,

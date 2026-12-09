@@ -79,14 +79,36 @@ RSpec.describe "Project stored file uploads", type: :request do
     )
   end
 
-  it "refuses a PDF, creating nothing" do
+  it "answers a PDF with the plain blob's own sgid and filename, creating no stored file" do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect_nothing_created { upload(project, filename: "a.pdf", content_type: "application/pdf") }
+    expect { upload(project, filename: "a.pdf", content_type: "application/pdf") }.not_to change { StoredFile.count }
+
+    blob = ActiveStorage::Blob.last
+    expect(blob.filename.to_s).to eq("a.pdf")
+    expect(response.parsed_body["attachable_sgid"]).to eq(blob.attachable_sgid)
+    expect(response.parsed_body["signed_id"]).to eq(blob.signed_id)
+    expect(response.parsed_body.dig("direct_upload", "url")).to be_present
+  end
+
+  it "accepts a PDF declared at 10 MB" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: 10.megabytes)
+
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "refuses a PDF over 10 MB, creating nothing" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    expect_nothing_created { upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: 10.megabytes + 1) }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.type_not_allowed"))
+    expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.too_large", max: "10 MB"))
   end
 
   it "refuses an SVG, creating nothing" do
