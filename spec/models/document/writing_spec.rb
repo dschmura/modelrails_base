@@ -215,6 +215,19 @@ RSpec.describe Document do
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
 
+      it "refuses a file held by anything but a document, such as the workspace's logo, copying nothing" do
+        project = create(:project)
+        document = document_in(project)
+        logo = ready_stored_file(workspace: project.workspace, holder: project.workspace)
+
+        document.write(figure(logo.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to include({ error: :file_not_visible })
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(document.stored_files).to be_empty
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
       it "refuses a file another document holds that is not ready to copy, saving and copying nothing" do
         project = create(:project)
         document = document_in(project)

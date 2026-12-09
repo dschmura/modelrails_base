@@ -119,7 +119,7 @@ Each `action-text-attachment` node whose sgid names a `StoredFile` is decided be
 
 - **The writer's own unclaimed upload** (nobody holds it, `waiting`, uploaded by the writer, in this workspace) is claimed by the document.
 - **A file the document already holds** is kept.
-- **A file another holder holds**, in this workspace, that the writer may see (`visible_to?`) is copied for the document with `copy_for`, and the node is changed to name the copy. A pasted figure is always a copy.
+- **A file another document holds**, in this workspace, that the writer may see (`visible_to?`) is copied for the document with `copy_for`, and the node is changed to name the copy. A pasted figure is always a copy.
 - **Another writer's unclaimed upload** is dropped from the body without a word: only a stale draft or a forged sgid names one.
 
 Every node kept, claimed or copied loses `url`, `filename` and `filesize` (`Document::Writing::NODE_ATTRIBUTES_STRIPPED`); its alt text, caption, size and content type stay. Afterwards, any file the document held that no node names any more is released. The same file named by two nodes stays while either node remains.
@@ -129,8 +129,8 @@ The save, the claims, the releases and the copies run in one transaction, so a r
 **Refusals.** The document is not saved, nothing is claimed, copied or released, and `errors.details[:body]` names why. The messages, in `config/locales/en/stored_files.en.yml`, tell the writer what to do:
 
 - `:file_from_another_workspace`: a file from another workspace, even the writer's own.
-- `:file_not_visible`: a file another holder holds that the writer may not see.
-- `:file_not_ready`: a file another holder holds that cannot be copied (`NotCopyable`): still processing, with no original, or one that does not open.
+- `:file_not_visible`: a file another document holds that the writer may not see, or a file held by anything but a document (an avatar, a workspace or project logo).
+- `:file_not_ready`: a file another document holds that cannot be copied (`NotCopyable`): still processing, with no original, or one that does not open.
 
 **Not yet.** Nodes whose sgid names anything else (legacy Active Storage image blobs, PDFs, mentions) are left exactly as they are until their own tasks.
 

@@ -61,11 +61,12 @@ class Document < ApplicationRecord
       global_id.model_id.to_i if global_id&.model_name == StoredFile.name
     end
 
+    # Only another document's figure is copied; an avatar or a logo is refused as not the writer's to reuse.
     def decision(stored_file, by:, workspace:)
       if held?(stored_file) then :keep
       elsif stored_file.workspace_id != workspace.id then :file_from_another_workspace
       elsif stored_file.holder_id.nil? then claimable?(stored_file, by) ? :claim : :drop
-      elsif stored_file.visible_to?(by) then :copy
+      elsif stored_file.holder_type == Document.polymorphic_name && stored_file.visible_to?(by) then :copy
       else :file_not_visible
       end
     end
