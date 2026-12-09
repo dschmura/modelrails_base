@@ -177,10 +177,9 @@ RSpec.describe "Project Resources", type: :request do
     describe "POST create when the resourceable is invalid" do
       it "renders the resourceable's errors in the summary" do
         project = project_with_signed_in_creator
-        allow(Document).to receive(:create!) do
-          doc = Document.new
+        allow_any_instance_of(Document).to receive(:write) do |doc|
           doc.errors.add(:body, "is too plain")
-          raise ActiveRecord::RecordInvalid.new(doc)
+          doc
         end
 
         post workspace_project_resources_path(project.workspace, project), params: {
@@ -188,7 +187,8 @@ RSpec.describe "Project Resources", type: :request do
         }
 
         expect(response).to have_http_status(:unprocessable_entity)
-        expect(Capybara.string(response.body).find("[role='alert']")).to have_text("Body is too plain")
+        expect(Capybara.string(response.body).find("[role='alert']")).to have_text("is too plain")
+        expect(Capybara.string(response.body)).to have_no_text("Body is too plain")
       end
     end
 
