@@ -17,8 +17,6 @@ RSpec.describe Document do
     %(<action-text-attachment sgid="#{sgid}" content-type="image/jpeg" url="/files/preview" filename="chart.jpg" filesize="2048" width="800" height="600" alt="#{alt}" caption="#{caption}"></action-text-attachment>)
   end
 
-  def stored_nodes(document) = document.reload.body.body.fragment.find_all("action-text-attachment")
-
   describe "#write" do
     it "claims the writer's own unclaimed file" do
       project = create(:project)

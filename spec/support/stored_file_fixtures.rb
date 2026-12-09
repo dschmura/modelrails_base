@@ -12,6 +12,8 @@ module StoredFileFixtures
     stored_file.reload
   end
 
+  def stored_nodes(document) = document.reload.body.body.fragment.find_all("action-text-attachment")
+
   # Request specs: the serving route for a stored file, by its signed id.
   def served_path(stored_file, **params) = stored_file_path(stored_file.signed_id(purpose: :stored_file), **params)
 end
