@@ -3,4 +3,6 @@ class StoredFilePolicy < ApplicationPolicy
   def show? = record.visible_to?(user)
 
   def original? = record.original_for?(user)
+
+  def preview? = record.uploader_id == user&.id
 end

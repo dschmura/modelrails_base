@@ -165,6 +165,7 @@ Rails.application.routes.draw do
   # A stored file by its signed id; who may see it is its holder's answer. See /docs/developer/stored-files.
   resources :stored_files, path: "files", only: :show do
     resource :original, only: :show, module: :stored_files
+    resource :preview, only: :show, module: :stored_files
   end
 
   resource :onboarding, only: %i[show update]

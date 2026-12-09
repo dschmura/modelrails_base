@@ -23,6 +23,17 @@ class StoredFile < ApplicationRecord
 
     def bump_revision! = increment!(:revision, touch: true)
 
+    # The raw upload and the type its bytes are, for an image still waiting or processing; else nil.
+    def preview_upload
+      return unless upload.attached? && state.in?(%w[waiting processing])
+
+      bytes = upload.download
+      type = Marcel::MimeType.for(StringIO.new(bytes))
+      [ bytes, type ] if ApplicationRecord::IMAGE_CONTENT_TYPES.include?(type)
+    rescue ActiveStorage::FileNotFoundError
+      nil
+    end
+
     # The lowest of the kind's ceiling in config/stored_files.yml and the holder's own limit.
     def limit_for(key)
       [ StoredFiles.config[kind.to_sym][key], holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
