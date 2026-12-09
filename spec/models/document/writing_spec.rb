@@ -95,6 +95,44 @@ RSpec.describe Document do
       expect(theirs.reload).to have_attributes(holder: nil, state: "waiting")
     end
 
+    describe "releasing" do
+      it "releases a file this document held that no node names any more" do
+        project = create(:project)
+        document = document_in(project)
+        kept = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+        gone = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+
+        document.write(figure(kept.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(StoredFile).not_to exist(gone.id)
+        expect(document.stored_files).to eq([ kept ])
+      end
+
+      it "keeps a file while any node still names it, when one of two nodes naming it goes" do
+        project = create(:project)
+        document = document_in(project)
+        twice = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+        document.update!(body: figure(twice.attachable_sgid) + figure(twice.attachable_sgid))
+
+        document.write(figure(twice.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(twice.reload.holder).to eq(document)
+      end
+
+      it "releases its own copy and leaves the file another document holds untouched" do
+        project = create(:project)
+        document = document_in(project)
+        other = document_in(project)
+        source = ready_stored_file(workspace: project.workspace, holder: other)
+        copy = source.copy_for(holder: document, workspace: project.workspace)
+
+        document.write("<p>No figure</p>", by: project.created_by, workspace: project.workspace)
+
+        expect(StoredFile).not_to exist(copy.id)
+        expect(source.reload).to have_attributes(holder: other, state: "ready")
+      end
+    end
+
     describe "refusing" do
       def body_message(key) = I18n.t("activerecord.errors.models.document.attributes.body.#{key}")
 

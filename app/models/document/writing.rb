@@ -13,6 +13,7 @@ class Document < ApplicationRecord
 
       save! if new_record?
       decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
+      stored_files.where.not(id: decided.filter_map { |stored_file, verb| stored_file.id if verb.in?(%i[keep claim]) }).find_each(&:release!)
       copies = decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
       named.each do |node, stored_file|
         next node.remove if decided[stored_file] == :drop
