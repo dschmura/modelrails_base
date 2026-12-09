@@ -137,6 +137,17 @@ RSpec.describe "Stored file previews", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
+    it "is not found when the upload is purged while it is being read" do
+      uploader = create(:user)
+      stored_file = waiting_stored_file(uploader:)
+      sign_in(uploader)
+      allow_any_instance_of(ActiveStorage::Blob).to receive(:download).and_raise(ActiveStorage::FileNotFoundError)
+
+      get preview_path_for(stored_file)
+
+      expect(response).to have_http_status(:not_found)
+    end
+
     it "is not found for a blob's signed id" do
       uploader = create(:user)
       stored_file = waiting_stored_file(uploader:)

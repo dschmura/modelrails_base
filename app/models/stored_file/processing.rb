@@ -29,7 +29,9 @@ class StoredFile < ApplicationRecord
 
       bytes = upload.download
       type = Marcel::MimeType.for(StringIO.new(bytes))
-      [ bytes, type ] if ApplicationRecord::IMAGE_CONTENT_TYPES.include?(type) && type != "image/svg+xml"
+      [ bytes, type ] if ApplicationRecord::IMAGE_CONTENT_TYPES.include?(type)
+    rescue ActiveStorage::FileNotFoundError
+      nil
     end
 
     # The lowest of the kind's ceiling in config/stored_files.yml and the holder's own limit.
