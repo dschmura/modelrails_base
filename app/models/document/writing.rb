@@ -3,7 +3,7 @@ class Document < ApplicationRecord
   module Writing
     extend ActiveSupport::Concern
 
-    REFUSALS = %i[file_from_another_workspace file_not_visible].freeze
+    REFUSED_BEFORE_WRITING = %i[file_from_another_workspace file_not_visible].freeze
     # What a stored file's node never keeps: the file says these itself, to whoever may see it.
     NODE_ATTRIBUTES_STRIPPED = %w[url filename filesize].freeze
 
@@ -11,11 +11,13 @@ class Document < ApplicationRecord
       fragment = ActionText::Fragment.wrap(html)
       named = stored_files_named(fragment)
       decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
-      return refuse(decided.values & REFUSALS) if decided.values.intersect?(REFUSALS)
+      return refuse(decided.values & REFUSED_BEFORE_WRITING) if decided.values.intersect?(REFUSED_BEFORE_WRITING)
 
       transaction do
         save! if new_record?
-        copies = take_up(decided, workspace:)
+        claim_waiting(decided)
+        release_unnamed(decided)
+        copies = copy_held_elsewhere(decided, workspace:)
         rewrite(named, decided, copies)
         self.body = fragment.to_html
         save!
@@ -27,10 +29,15 @@ class Document < ApplicationRecord
 
     private
 
-    # Claims, releases and copies, answering each copy by the file it came from.
-    def take_up(decided, workspace:)
-      decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
-      stored_files.where.not(id: decided.filter_map { |stored_file, verb| stored_file.id if verb.in?(%i[keep claim]) }).find_each(&:release!)
+    def claim_waiting(decided) = decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
+
+    def release_unnamed(decided)
+      named_ids = decided.filter_map { |stored_file, verb| stored_file.id if verb.in?(%i[keep claim]) }
+      stored_files.where.not(id: named_ids).find_each(&:release!)
+    end
+
+    # Each copy, by the file it came from, so the node naming that file can name the copy.
+    def copy_held_elsewhere(decided, workspace:)
       decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
     end
 
