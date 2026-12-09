@@ -103,6 +103,14 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
 - **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. Nothing sweeps them yet.
 
+## Holding
+
+`StoredFile::Holding` gives a stored file three verbs. Each is safe on its own, and in each the caller, the holder's write, decides who may use it: these methods check the file's state, never the user.
+
+- **`claim!(holder:)`.** A `waiting` file nobody holds becomes the holder's and `processing` in one guarded `UPDATE ... WHERE holder_id IS NULL AND state = 'waiting'`, so two saves cannot both claim it. `StoredFile::ProcessJob` is enqueued with the resulting revision once the surrounding transaction commits: Rails defers `perform_later` to the commit, so a rolled-back save enqueues nothing. A file already held, or not waiting, raises `StoredFile::Holding::NotClaimable` and is left as it was.
+- **`release!`.** The file is held by nothing now, so its row is destroyed. Active Storage purges its blobs afterwards, in its own `purge_later` jobs.
+- **`copy_for(holder:, workspace:)`.** A new `processing` stored file for another holder, with the same uploader, kind, details, shown details, edits and description. Its `upload` is this file's original, decrypted. The job then cleans it, makes its sized copies and seals the original again under the copy's id, so it does not open under the source's. It raises `StoredFile::Holding::NotCopyable`, creating nothing, when the file is not `ready`, has no original, or `workspace` is not the file's own: a figure is never copied across workspaces.
+
 ## Serving
 
 `StoredFilesController` serves a stored file at `GET /files/:id`, and `StoredFiles::OriginalsController` serves its original at `GET /files/:id/original`. The `:id` is the file's signed id for the purpose `:stored_file`: `stored_file_path(file.signed_id(purpose: :stored_file), size: 640)`.
