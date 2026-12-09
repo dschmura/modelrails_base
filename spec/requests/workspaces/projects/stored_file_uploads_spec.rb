@@ -121,7 +121,8 @@ RSpec.describe "Project stored file uploads", type: :request do
 
     expect_nothing_created { upload(project) }
 
-    expect(response).not_to be_successful
+    expect(response).to redirect_to(workspace_path(project.workspace))
+    expect(flash[:alert]).to eq(I18n.t("errors.not_authorized"))
   end
 
   it "refuses a workspace member outside the project, creating nothing" do
@@ -131,7 +132,8 @@ RSpec.describe "Project stored file uploads", type: :request do
 
     expect_nothing_created { upload(project) }
 
-    expect(response).not_to be_successful
+    expect(response).to redirect_to(workspace_path(project.workspace))
+    expect(flash[:alert]).to eq(I18n.t("errors.not_authorized"))
   end
 
   it "refuses someone outside the workspace, creating nothing" do
