@@ -69,11 +69,16 @@ RSpec.describe "Writing a document in a project", type: :request do
 
   it "refuses a new document naming a file from another workspace, creating nothing and keeping what was typed" do
     project = signed_in_project
-    html = "<p>Typed words</p>#{figure(foreign_upload(project))}"
-
-    counts = -> { [ Resource.count, Document.count ] }
+    foreign = foreign_upload(project)
+    holder = foreign.holder
+    html = "<p>Typed words</p>#{figure(foreign)}"
+    counts = -> { [ Resource.count, Document.count, StoredFile.count ] }
+    clear_enqueued_jobs
 
     expect { create_document(project, html) }.not_to change(&counts)
+
+    expect(StoredFile::ProcessJob).not_to have_been_enqueued
+    expect(foreign.reload).to have_attributes(holder: holder, state: "ready")
 
     page = Capybara.string(response.body)
     expect(response).to have_http_status(:unprocessable_entity)
@@ -117,7 +122,7 @@ RSpec.describe "Writing a document in a project", type: :request do
 
     page = Capybara.string(response.body)
     expect(page.find("input#resource_title").value).to eq("New title")
-    expect(page).to have_checked_field("resource_status", with: "published").or have_select("resource_status", selected: "Published")
+    expect(page).to have_select("resource_status", selected: "Published")
     expect(resource.reload.title).to eq("Old title")
   end
 
