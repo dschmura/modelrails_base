@@ -30,8 +30,6 @@ RSpec.describe "Writing a document in a project", type: :request do
           params: { resource: { title: resource.title }, document: { body: html } }
   end
 
-  def stored_nodes(document) = document.reload.body.body.fragment.find_all("action-text-attachment")
-
   def editor_value(page) = page.find("lexxy-editor", visible: :all)["value"]
 
   def sgids_in(html) = Nokogiri::HTML5.fragment(html).css("action-text-attachment").map { |node| node["sgid"] }
