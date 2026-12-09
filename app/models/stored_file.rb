@@ -2,9 +2,9 @@ class StoredFile < ApplicationRecord
   # A stored file's holder says who owns it and who may see it. See /docs/developer/stored-files.
   UPLOAD_CONTENT_TYPES = (ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf image/svg+xml]).freeze
   FILE_CONTENT_TYPES = %w[image/jpeg image/png application/pdf].freeze
-  # Room over the 50 MB cap for the nonce and tag the sealer adds.
   # The sized copy a document draws, and the editor with it.
   DOCUMENT_SIZE = 1280
+  # Room over the 50 MB cap for the nonce and tag the sealer adds.
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
 
   include Processing
