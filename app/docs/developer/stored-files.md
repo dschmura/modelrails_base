@@ -132,6 +132,7 @@ The save, the claims, the releases and the copies run in one transaction, so a r
 - `:file_from_another_workspace`: a file from another workspace, even the writer's own.
 - `:file_not_visible`: a file another document holds that the writer may not see, or a file held by anything but a document (an avatar, a workspace or project logo).
 - `:file_not_ready`: a file another document holds that cannot be copied (`NotCopyable`): still processing, with no original, or one that does not open.
+- `:file_changed`: the writer's own upload was claimed by another save between deciding and claiming (`NotClaimable`), as on a double submit.
 
 **Not yet.** Nodes whose sgid names anything else (legacy Active Storage image blobs, PDFs, mentions) are left exactly as they are until their own tasks.
 

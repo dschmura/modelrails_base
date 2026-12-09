@@ -25,6 +25,8 @@ class Document < ApplicationRecord
       self
     rescue StoredFile::Holding::NotCopyable
       refuse([ :file_not_ready ])
+    rescue StoredFile::Holding::NotClaimable
+      refuse([ :file_changed ])
     end
 
     private

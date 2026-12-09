@@ -227,6 +227,31 @@ RSpec.describe Document do
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
 
+      it "refuses an upload another save claims first, claiming, copying and releasing nothing" do
+        project = create(:project)
+        document = document_in(project)
+        rival = document_in(project)
+        gone = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        clear_enqueued_jobs
+        raced = false
+        allow(StoredFile).to receive(:where).and_wrap_original do |where, *args, **options|
+          where.call(*args, **options).load.tap do
+            upload.update_columns(holder_type: "Document", holder_id: rival.id, state: "processing") unless raced
+            raced = true
+          end
+        end
+
+        document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to include({ error: :file_changed })
+        expect(document.errors.messages_for(:body)).to eq([ body_message(:file_changed) ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(upload.reload.holder).to eq(rival)
+        expect(document.stored_files).to eq([ gone ])
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
       it "refuses a file held by anything but a document, such as the workspace's logo, copying nothing" do
         project = create(:project)
         document = document_in(project)
