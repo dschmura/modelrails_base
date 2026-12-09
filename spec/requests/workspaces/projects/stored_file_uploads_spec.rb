@@ -31,6 +31,7 @@ RSpec.describe "Project stored file uploads", type: :request do
     stored_file = StoredFile.last
     expect(stored_file).to have_attributes(state: "waiting", kind: "image", uploader: user, workspace: project.workspace)
     expect(stored_file.upload.blob.filename.to_s).to eq("upload")
+    expect(stored_file.upload.blob.metadata).to include("identified" => true, "analyzed" => true)
     expect(response.parsed_body["attachable_sgid"]).to eq(stored_file.attachable_sgid)
   end
 
