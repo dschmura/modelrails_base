@@ -6,9 +6,8 @@ module StoredFiles
       authorize @stored_file, :preview?
       return redirect_to(stored_file_path(params[:stored_file_id])) if @stored_file.state == "ready"
 
-      bytes = @stored_file.upload.download if @stored_file.upload.attached?
-      type = Marcel::MimeType.for(StringIO.new(bytes.to_s)) if bytes
-      return not_found unless previewable?(type)
+      bytes, type = @stored_file.preview_upload
+      return not_found unless bytes
 
       response.headers["Content-Security-Policy"] = "sandbox"
       send_bytes(bytes, type, disposition: "inline", name: "file")
@@ -22,7 +21,5 @@ module StoredFiles
       @stored_file = StoredFile.where(state: %w[waiting processing ready]).find_signed(signed_id, purpose: :stored_file)
       not_found unless @stored_file
     end
-
-    def previewable?(type) = ApplicationRecord::IMAGE_CONTENT_TYPES.include?(type) && type != "image/svg+xml"
   end
 end
