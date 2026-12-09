@@ -128,6 +128,20 @@ RSpec.describe Document do
       expect(ActiveStorage::PurgeJob).not_to have_been_enqueued
     end
 
+    it "reads no file's bytes to claim or keep" do
+      project = create(:project)
+      document = document_in(project)
+      held = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+      upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+      allow(ActiveStorage::Blob.service).to receive(:download).and_call_original
+      allow(ActiveStorage::Blob.service).to receive(:download_chunk).and_call_original
+
+      document.write(figure(held.attachable_sgid) + figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+      expect(ActiveStorage::Blob.service).not_to have_received(:download)
+      expect(ActiveStorage::Blob.service).not_to have_received(:download_chunk)
+    end
+
     describe "releasing" do
       it "releases a file this document held that no node names any more" do
         project = create(:project)
