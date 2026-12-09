@@ -87,7 +87,8 @@ RSpec.describe "Writing a document in a project", type: :request do
     create_document(project, figure(foreign_upload(project)))
 
     page = Capybara.string(response.body)
-    expect(page).to have_text(refusal_message, count: 2)
+    expect(page.find("[role='alert']").text.scan(refusal_message).size).to eq(1)
+    expect(page.find("#document_body-error")).to have_text(refusal_message, exact: true)
     expect(page).not_to have_text("Body #{refusal_message}")
   end
 
@@ -102,7 +103,55 @@ RSpec.describe "Writing a document in a project", type: :request do
     expect(response).to have_http_status(:unprocessable_entity)
     expect(resource.resourceable.reload.body.to_plain_text).to eq("Stored words")
     expect(sgids_in(editor_value(page))).to eq(sgids_in(html))
-    expect(page).to have_text(refusal_message, count: 2)
+    expect(page.find("[role='alert']").text.scan(refusal_message).size).to eq(1)
+    expect(page.find("#document_body-error")).to have_text(refusal_message, exact: true)
+  end
+
+  it "keeps the submitted title and status on a refused update" do
+    project = signed_in_project
+    resource = create(:resource, project:, title: "Old title", resourceable: create(:document))
+
+    patch workspace_project_resource_path(project.workspace, project, resource),
+          params: { resource: { title: "New title", status: "published" },
+                    document: { body: figure(foreign_upload(project)) } }
+
+    page = Capybara.string(response.body)
+    expect(page.find("input#resource_title").value).to eq("New title")
+    expect(page).to have_checked_field("resource_status", with: "published").or have_select("resource_status", selected: "Published")
+    expect(resource.reload.title).to eq("Old title")
+  end
+
+  it "re-renders the submitted figure when a copied file's resource is then refused for its title" do
+    project = signed_in_project
+    holder = create(:document)
+    create(:resource, project:, resourceable: holder)
+    held = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder:)
+    counts = -> { [ Resource.count, Document.count, StoredFile.count ] }
+
+    expect {
+      post workspace_project_resources_path(project.workspace, project),
+           params: { resource: { title: "", type: "Document" }, document: { body: figure(held) } }
+    }.not_to change(&counts)
+
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(sgids_in(editor_value(Capybara.string(response.body)))).to eq([ held.attachable_sgid ])
+  end
+
+  it "re-renders the submitted figure when a copied file's update is then refused for its title" do
+    project = signed_in_project
+    holder = create(:document)
+    create(:resource, project:, resourceable: holder)
+    held = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder:)
+    resource = create(:resource, project:, resourceable: create(:document))
+    counts = -> { StoredFile.count }
+
+    expect {
+      patch workspace_project_resource_path(project.workspace, project, resource),
+            params: { resource: { title: "" }, document: { body: figure(held) } }
+    }.not_to change(&counts)
+
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(sgids_in(editor_value(Capybara.string(response.body)))).to eq([ held.attachable_sgid ])
   end
 
   it "leaves a document's body alone when an update sends none" do

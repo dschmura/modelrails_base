@@ -36,12 +36,12 @@ module Workspaces
         if e.record.is_a?(Resource)
           @resource = e.record
         else
-          # A refused resourceable keeps its errors and the submitted body, and surfaces in the summary (#747).
+          # A refused resourceable keeps its errors and surfaces in the summary (#747).
           @resourceable = e.record
-          restore_submitted_body(@resourceable)
           @resource = @project.resources.build(resource_params)
-          e.record.errors.map(&:message).each { |message| @resource.errors.add(:base, message) }
+          merge_errors(e.record)
         end
+        restore_submitted_body(@resourceable)
         render :new, status: :unprocessable_entity
       end
 
@@ -64,9 +64,10 @@ module Workspaces
       rescue ActiveRecord::RecordInvalid => e
         @resourceable = @resource.resourceable
         unless e.record.is_a?(Resource)
-          restore_submitted_body(@resourceable)
-          e.record.errors.map(&:message).each { |message| @resource.errors.add(:base, message) }
+          @resource.assign_attributes(resource_params)
+          merge_errors(e.record)
         end
+        restore_submitted_body(@resourceable)
         render :edit, status: :unprocessable_entity
       end
 
@@ -84,6 +85,10 @@ module Workspaces
 
         written = resourceable.write(resourceable_params[:body].to_s, by: Current.user, workspace: @workspace)
         raise ActiveRecord::RecordInvalid, written if written.errors.any?
+      end
+
+      def merge_errors(record)
+        record.errors.each { |error| @resource.errors.add(:base, error.attribute == :body ? error.message : error.full_message) }
       end
 
       def restore_submitted_body(resourceable)
