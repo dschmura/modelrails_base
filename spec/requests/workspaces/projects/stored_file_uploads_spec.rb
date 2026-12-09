@@ -1,0 +1,156 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+RSpec.describe "Project stored file uploads", type: :request do
+  def project_with(role:)
+    project = create(:project)
+    user = create(:user)
+    add_member(project.workspace, user: user)
+    create(:project_membership, project: project, user: user, role: role)
+    [ user, project ]
+  end
+
+  def upload(project, **overrides)
+    post workspace_project_stored_file_uploads_path(project.workspace, project),
+         params: { blob: { filename: "photo.png", byte_size: 1.megabyte, checksum: "abc123==",
+                           content_type: "image/png" }.merge(overrides) }
+  end
+
+  def expect_nothing_created
+    counts = -> { [ ActiveStorage::Blob.count, StoredFile.count ] }
+    expect { yield }.not_to change(&counts)
+  end
+
+  it "creates a waiting image held by the uploader and workspace, named upload, and answers its attachable_sgid" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    upload(project)
+
+    stored_file = StoredFile.last
+    expect(stored_file).to have_attributes(state: "waiting", kind: "image", uploader: user, workspace: project.workspace)
+    expect(stored_file.upload.blob.filename.to_s).to eq("upload")
+    expect(stored_file.upload.blob.metadata).to include("identified" => true, "analyzed" => true)
+    expect(response.parsed_body["attachable_sgid"]).to eq(stored_file.attachable_sgid)
+  end
+
+  it "answers the preview path and the stored file's signed id, never the blob's" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    upload(project)
+
+    stored_file = StoredFile.last
+    signed_id = response.parsed_body["signed_id"]
+    expect(StoredFile.find_signed(signed_id, purpose: :stored_file)).to eq(stored_file)
+    expect(response.parsed_body["url"]).to eq(stored_file_preview_path(signed_id))
+    expect(response.body).not_to include(stored_file.upload.blob.signed_id)
+  end
+
+  it "answers the parent's direct upload url and headers" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    upload(project)
+
+    expect(response.parsed_body.dig("direct_upload", "url")).to be_present
+    expect(response.parsed_body.dig("direct_upload", "headers")).to be_present
+  end
+
+  it "accepts an image declared at 11.7 MB" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    upload(project, byte_size: 11.7.megabytes.to_i)
+
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "refuses an image over the configured size, creating nothing" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    expect_nothing_created { upload(project, byte_size: StoredFiles.config.image[:size] + 1) }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body["error"]).to eq(
+      I18n.t("direct_uploads.too_large", max: ActiveSupport::NumberHelper.number_to_human_size(StoredFiles.config.image[:size]))
+    )
+  end
+
+  it "refuses a PDF, creating nothing" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    expect_nothing_created { upload(project, filename: "a.pdf", content_type: "application/pdf") }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.type_not_allowed"))
+  end
+
+  it "refuses an SVG, creating nothing" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml") }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.type_not_allowed"))
+  end
+
+  it "keeps the rate limit" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+    allow(Rails.cache).to receive(:increment).and_return(21)
+
+    upload(project)
+
+    expect(response).to have_http_status(:too_many_requests)
+  end
+
+  it "lets a project creator upload" do
+    user, project = project_with(role: "creator")
+    sign_in(user)
+
+    expect { upload(project) }.to change { StoredFile.count }.by(1)
+  end
+
+  it "refuses a project viewer, creating nothing" do
+    user, project = project_with(role: "viewer")
+    sign_in(user)
+
+    expect_nothing_created { upload(project) }
+
+    expect(response).to redirect_to(workspace_path(project.workspace))
+    expect(flash[:alert]).to eq(I18n.t("errors.not_authorized"))
+  end
+
+  it "refuses a workspace member outside the project, creating nothing" do
+    project = create(:project)
+    user = add_member(project.workspace).user
+    sign_in(user)
+
+    expect_nothing_created { upload(project) }
+
+    expect(response).to redirect_to(workspace_path(project.workspace))
+    expect(flash[:alert]).to eq(I18n.t("errors.not_authorized"))
+  end
+
+  it "refuses someone outside the workspace, creating nothing" do
+    project = create(:project)
+    sign_in(create(:user))
+
+    expect_nothing_created { upload(project) }
+
+    expect(response).not_to be_successful
+  end
+
+  it "sends a signed-out visitor to sign in, creating nothing" do
+    project = create(:project)
+
+    expect_nothing_created { upload(project) }
+
+    expect(response).to redirect_to(new_session_path)
+  end
+end

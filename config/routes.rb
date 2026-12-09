@@ -145,6 +145,8 @@ Rails.application.routes.draw do
             end
           end
           resource :tools, only: %i[edit update]
+          # The editor's direct-upload URL: images become waiting stored files. See /docs/developer/stored-files.
+          resources :stored_file_uploads, path: "files", only: :create
           resource :clientside, only: %i[edit update]
           resources :client_invitations, only: %i[new create]
         end

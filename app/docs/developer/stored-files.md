@@ -70,6 +70,16 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **When it can't.** If `exiftool` is not installed, fails, or the cell is unreachable, `extract` returns `{}` and never raises; a cell failure or an unexpected error is logged as a warning. A missing exiftool records nothing rather than failing an upload.
 - **Encrypted, and hidden until shown.** A stored file's `details` are encrypted at rest. `shown_details_hash` holds only the fields its owner has chosen to show, and is `{}` until then. `show_detail!(field, by:)` and `hide_detail!(field, by:)` raise `StoredFile::NotOwner` unless `by` is the file's owner, and raise `ArgumentError` for a name that is not in `FIELDS`.
 
+## Uploading into a document
+
+`POST /workspaces/:workspace_slug/projects/:project_slug/files` (`workspace_project_stored_file_uploads_path(workspace, project)`) is the editor's direct-upload URL. `Workspaces::Projects::StoredFileUploadsController` subclasses `DirectUploadsController`, so it takes the same params and answers the same JSON, and the stock Lexxy client needs no change.
+
+- **Who.** A signed-in user who may create a resource in the project: its creator or an editor (`ResourcePolicy#create?`). A project viewer, a workspace member outside the project, a non-member and a signed-out visitor are refused, and a refusal creates no blob.
+- **What.** Images only (`ApplicationRecord::IMAGE_CONTENT_TYPES`, so no SVG or PDF), up to `image.size` in `config/stored_files.yml`. That is the one size limit; the route has no second one. The parent's rate limit applies: 20 requests per 3 minutes per user.
+- **What it makes.** A `waiting` image `StoredFile` held by the uploader and the workspace, whose `upload` is a blob named `upload`. The blob is marked identified and analyzed, since Active Storage would otherwise read bytes the browser has not sent yet; processing sniffs the type itself.
+- **The answer.** The parent's blob JSON with `attachable_sgid` set to the stored file's, `signed_id` to its `:stored_file` signed id, and `url` to its [uploader-only preview](#serving). The blob's own signed id is not in the answer.
+- **Unclaimed.** The file stays `waiting` until its document is saved, which a later change builds. The global `/rails/active_storage/direct_uploads` route is unchanged and still takes images and PDFs.
+
 ## Processing
 
 `StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
