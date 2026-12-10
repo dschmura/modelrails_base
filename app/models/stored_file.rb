@@ -9,6 +9,7 @@ class StoredFile < ApplicationRecord
 
   include Processing
   include Holding
+  include Rehoming
   include ActionText::Attachable
 
   class NotOwner < StandardError; end
