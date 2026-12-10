@@ -15,6 +15,48 @@ RSpec.describe StoredFile::PdfCleaning do
     )
   end
 
+  def booby_trapped_pdf
+    pdf_from(
+      "<< /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R /AA << /WC 4 0 R >> /Metadata 8 0 R " \
+      "/Names << /JavaScript << /Names [ (go) 4 0 R ] >> /EmbeddedFiles << /Names [ (notes.txt) 5 0 R ] >> >> " \
+      "/AcroForm << /Fields [ 9 0 R ] /XFA 7 0 R >> >>",
+      "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << >> /AA << /O 4 0 R >> /Annots [ 9 0 R 10 0 R 11 0 R 12 0 R ] >>",
+      "<< /S /JavaScript /JS (app.beep) >>",
+      "<< /Type /Filespec /F (notes.txt) /EF << /F 6 0 R >> >>",
+      "<< /Type /EmbeddedFile /Length 5 >> stream\nhello\nendstream",
+      "<< /Length 5 >> stream\n<xdp>\nendstream",
+      "<< /Type /Metadata /Subtype /XML /Length 5 >> stream\n<xmp>\nendstream",
+      "<< /Type /Annot /Subtype /Widget /FT /Btn /T (send) /P 3 0 R /Rect [ 0 0 10 10 ] /A << /S /SubmitForm /F (https://example.com/submit) >> >>",
+      "<< /Type /Annot /Subtype /Link /Rect [ 10 0 20 10 ] /A << /S /Launch /F (tool) >> /AA << /E << /S /ImportData /F (data.fdf) >> >> >>",
+      "<< /Type /Annot /Subtype /FileAttachment /Rect [ 20 0 30 10 ] /FS 5 0 R >>",
+      "<< /Type /Annot /Subtype /Link /Rect [ 30 0 40 10 ] /A << /S /URI /URI (https://example.com/) >> >>",
+      "<< /Author (A. Writer) >>",
+      trailer: "/Info 13 0 R"
+    )
+  end
+
+  def structure_of(bytes)
+    JSON.parse(qpdf("--json-output=2", "--json-stream-data=none", bytes))["qpdf"].last
+  end
+
+  def names_in(value)
+    case value
+    when Hash then value.flat_map { |key, inner| [ key, *names_in(inner) ] }
+    when Array then value.flat_map { |inner| names_in(inner) }
+    when String then value.start_with?("/") ? [ value ] : []
+    else []
+    end.uniq
+  end
+
+  def trailer_of(structure)
+    structure.dig("trailer", "value")
+  end
+
+  def catalog_of(structure)
+    structure.dig("obj:#{trailer_of(structure)["/Root"]}", "value")
+  end
+
   def encrypted(bytes, user:)
     qpdf("--encrypt", user, "owner", "256", "--print=none", "--modify=none", "--", bytes)
   end
@@ -68,6 +110,21 @@ RSpec.describe StoredFile::PdfCleaning do
       locked = encrypted(plain_pdf, user: "secret")
 
       expect(refusal_of(locked)).to eq(:locked)
+    end
+
+    it "drops scripts, automatic actions, launches, form submission, attachments, XFA, document info and XMP" do
+      trapped = structure_of(booby_trapped_pdf)
+      dangerous = %w[/JavaScript /JS /OpenAction /AA /Launch /SubmitForm /ImportData /EmbeddedFiles /FileAttachment /XFA]
+
+      cleaned = structure_of(described_class.clean(StringIO.new(booby_trapped_pdf)).bytes)
+
+      expect(names_in(trapped)).to include(*dangerous)
+      expect(trailer_of(trapped)).to include("/Info")
+      expect(catalog_of(trapped)).to include("/Metadata")
+      expect(names_in(cleaned) & dangerous).to be_empty
+      expect(trailer_of(cleaned)).not_to include("/Info")
+      expect(catalog_of(cleaned)).to include("/Pages")
+      expect(catalog_of(cleaned)).not_to include("/Metadata")
     end
   end
 end

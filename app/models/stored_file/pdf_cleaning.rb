@@ -7,6 +7,10 @@ class StoredFile < ApplicationRecord
     # qpdf exits 3 when it succeeded with warnings, which a repaired cross-reference table gives.
     SUCCEEDED = [ 0, 3 ].freeze
     Refused = StoredFile::Cleaning::Refused
+    DROPPED_KEYS = %w[/AA /OpenAction /JavaScript /JS /EmbeddedFiles /EF /XFA /Metadata].freeze
+    DROPPED_ACTIONS = %w[/JavaScript /Launch /SubmitForm /ImportData].freeze
+    DROPPED_TRAILER_KEYS = %w[/Info /Encrypt].freeze
+    STRUCTURE = %w[--json-output=2 --json-stream-data=none].freeze
 
     module_function
 
@@ -30,8 +34,57 @@ class StoredFile < ApplicationRecord
       status&.zero?
     end
 
+    # qpdf has no option that drops scripts or attachments, so they are cut from its JSON and the file rewritten from that.
     def rewrite(source, destination)
-      qpdf!("--decrypt", "--remove-restrictions", "--object-streams=generate", "--linearize", source, destination)
+      Tempfile.create([ "decrypted", ".pdf" ]) do |decrypted|
+        Tempfile.create([ "structure", ".json" ]) do |structure|
+          qpdf!("--decrypt", "--remove-restrictions", source, decrypted.path)
+          File.write(structure.path, JSON.generate(scrubbed(JSON.parse(qpdf!(*STRUCTURE, decrypted.path, "-")))))
+          qpdf!(decrypted.path, "--update-from-json=#{structure.path}", "--object-streams=generate", "--linearize", destination)
+        end
+      end
+      raise Refused.new(:not_cleaned) unless cleaned?(JSON.parse(qpdf!(*STRUCTURE, destination, "-")))
+    end
+
+    # Objects that are a dropped action or attachment lose every reference to them, so qpdf leaves them out when it writes.
+    def scrubbed(json)
+      objects = json.fetch("qpdf").last
+      gone = objects.filter_map { |key, object| key.delete_prefix("obj:") if dropped?(object["value"]) }
+      objects.each_value do |object|
+        object["value"] = without(object["value"], gone) if object.key?("value")
+        object["stream"]["dict"] = without(object["stream"]["dict"], gone) if object.key?("stream")
+      end
+      objects.fetch("trailer").fetch("value").except!(*DROPPED_TRAILER_KEYS)
+      json
+    end
+
+    def without(value, gone)
+      case value
+      when Hash then dropped?(value) ? nil : value.except(*DROPPED_KEYS).filter_map { |key, inner| without(inner, gone)&.then { [ key, it ] } }.to_h
+      when Array then value.filter_map { |inner| without(inner, gone) }
+      when String then value unless gone.include?(value)
+      else value
+      end
+    end
+
+    def dropped?(value)
+      value.is_a?(Hash) && (DROPPED_ACTIONS.include?(value["/S"]) || value["/Subtype"] == "/FileAttachment")
+    end
+
+    # The rewritten file, read back: nothing it should have dropped may be left anywhere in it.
+    def cleaned?(json)
+      objects = json.fetch("qpdf").last
+      trailer = objects.dig("trailer", "value")
+      trailer.is_a?(Hash) && !trailer.keys.intersect?(DROPPED_TRAILER_KEYS) &&
+        objects.values.none? { |object| dangerous?(object["value"]) || dangerous?(object.dig("stream", "dict")) }
+    end
+
+    def dangerous?(value)
+      case value
+      when Hash then dropped?(value) || value.keys.intersect?(DROPPED_KEYS) || value.values.any? { dangerous?(it) }
+      when Array then value.any? { dangerous?(it) }
+      else false
+      end
     end
 
     def qpdf!(*arguments)
@@ -60,6 +113,6 @@ class StoredFile < ApplicationRecord
       Marcel::MimeType.for(source)
     end
 
-    private_class_method :locked?, :rewrite, :qpdf!, :run_qpdf, :sniffed_type
+    private_class_method :locked?, :rewrite, :scrubbed, :without, :dropped?, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
   end
 end
