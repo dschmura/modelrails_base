@@ -376,15 +376,158 @@ RSpec.describe "Identity#apply" do
     it "maps the write flow onto logo attributes" do
       workspace = create(:workspace)
 
-      result = workspace.identity.apply(image: avatar_upload, image_original: avatar_upload,
-                                        crop_coordinates: '{"x":1,"y":2,"w":3,"h":4}')
+      result = WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
 
       expect(result).to be_success
       workspace.reload
       expect(workspace.logo).to be_attached
-      expect(workspace.logo_original).to be_attached
       expect(workspace.logo_source).to eq("upload")
-      expect(workspace.logo_original.blob.metadata["crop"]).to eq("x" => 1, "y" => 2, "w" => 3, "h" => 4)
+    end
+
+    describe "the original" do
+      it "keeps a new original only as a stored file the workspace holds, uploaded by the admin saving it" do
+        workspace = create(:workspace)
+        admin = create(:user)
+
+        WorkspaceIdentity.new(workspace, by: admin).apply(image: avatar_upload, image_original: avatar_upload,
+                                                          crop_coordinates: '{"x":1,"y":2,"w":3,"h":4}')
+
+        stored_file = StoredFile.find_by!(holder: workspace)
+        expect(workspace.reload.logo_original).not_to be_attached
+        expect([ stored_file.uploader, stored_file.workspace, stored_file.kind, stored_file.state ]).to eq([ admin, workspace, "image", "processing" ])
+        expect(stored_file.upload.filename.to_s).to eq("upload")
+        expect(stored_file.edits).to eq("crop" => { "x" => 1, "y" => 2, "w" => 3, "h" => 4 })
+        expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
+      end
+
+      it "is cleaned and sealed by the job, leaving no upload and no logo_original attachment" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+
+        stored_file = StoredFile.find_by!(holder: workspace)
+        expect(stored_file.state).to eq("ready")
+        expect([ stored_file.file, stored_file.original ]).to all(be_attached)
+        expect(stored_file.upload).not_to be_attached
+        expect(workspace.reload.logo_original).not_to be_attached
+      end
+
+      it "raises before writing anything when no one is named as its uploader" do
+        workspace = create(:workspace)
+        blobs = ActiveStorage::Blob.count
+
+        expect { workspace.identity.apply(image: avatar_upload, image_original: avatar_upload) }.to raise_error(ArgumentError, /uploader/)
+        expect([ StoredFile.where(holder: workspace).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+      end
+
+      it "refuses an original that is not an uploaded file, writing nothing" do
+        workspace = create(:workspace)
+        blobs = ActiveStorage::Blob.count
+
+        result = WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: { "not" => "a file" })
+
+        expect(result.error).to eq(:invalid)
+        expect(result.error_message).to eq(ActiveModel::Error.new(workspace, :logo_original, :invalid).full_message)
+        expect([ StoredFile.where(holder: workspace).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+        expect(workspace.reload.logo).not_to be_attached
+      end
+
+      it "refuses a PDF or an SVG named as an image before writing anything, keeping the earlier logo original" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+        earlier = StoredFile.find_by!(holder: workspace)
+        blobs = ActiveStorage::Blob.count
+
+        results = [ pdf_named_as_png, svg_named_as_png ].map do |upload|
+          WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: upload)
+        end
+
+        expect(results.map(&:error)).to eq([ :invalid, :invalid ])
+        expect(results.map(&:error_message)).to all(eq(ActiveModel::Error.new(workspace, :logo_original, :invalid).full_message))
+        expect(StoredFile.where(holder: workspace)).to eq([ earlier ])
+        expect(ActiveStorage::Blob.count).to eq(blobs)
+      end
+
+      it "refuses an original past the logo's stored file limit before writing any blob" do
+        workspace = create(:workspace)
+        allow(workspace).to receive(:stored_file_limits).and_return(image: { size: 500 })
+        blobs = ActiveStorage::Blob.count
+
+        result = WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(result.error).to eq(:invalid)
+        expect(result.error_message).to eq(ActiveModel::Error.new(workspace, :logo_original, :less_than_or_equal_to, count: "500 Bytes").full_message)
+        expect([ StoredFile.where(holder: workspace).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+      end
+
+      it "releases the workspace's earlier logo original when a new one arrives" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+        earlier = StoredFile.find_by!(holder: workspace)
+
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(StoredFile.exists?(earlier.id)).to be(false)
+        expect(StoredFile.where(holder: workspace).count).to eq(1)
+      end
+
+      it "purges a logo original kept from before stored files when a new one arrives" do
+        workspace = create(:workspace, :with_logo)
+
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(workspace.reload.logo_original).not_to be_attached
+      end
+
+      it "updates the stored original's edits on a re-crop by another admin" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        result = WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, crop_coordinates: '{"x":5,"y":6,"w":7,"h":8}')
+
+        expect(result).to be_success
+        expect(StoredFile.find_by!(holder: workspace).edits).to eq("crop" => { "x" => 5, "y" => 6, "w" => 7, "h" => 8 })
+      end
+
+      it "releases the stored original when the logo goes back to initials" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        workspace.identity.apply(source: "initials")
+
+        expect(StoredFile.where(holder: workspace)).to be_empty
+      end
+    end
+
+    describe "the cropper's address" do
+      it "is the cleaned file through the files route once the original is ready" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+
+        url = workspace.reload.identity.cropper_url { raise "a stored original never goes through an attachment url" }
+
+        expect(url).to start_with("/files/")
+        expect(StoredFile.find_signed(url.delete_prefix("/files/"), purpose: :stored_file)).to eq(StoredFile.find_by!(holder: workspace))
+      end
+
+      it "is the current logo while the original is still processing" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+
+        loaded = workspace.reload.identity.cropper_url { |attachment| attachment }
+
+        expect(loaded).to eq(workspace.logo)
+      end
+
+      it "is a logo original from before stored files, until it is re-homed" do
+        workspace = create(:workspace, :with_logo)
+
+        loaded = workspace.identity.cropper_url { |attachment| attachment }
+
+        expect(loaded).to eq(workspace.logo_original)
+      end
     end
 
     it "owns name: assigns it into the same save" do
