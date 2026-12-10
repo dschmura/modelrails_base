@@ -113,6 +113,74 @@ RSpec.describe StoredFile do
     end
   end
 
+  describe "the holder's refresh when processing concludes" do
+    include StoredFileFixtures
+
+    def processing_in(holder)
+      stored_file = create(:stored_file, holder:)
+      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+      [ stored_file, stored_file.begin_processing! ]
+    end
+
+    it "refreshes the document holding a file made ready, once" do
+      document = create(:document)
+      stored_file, revision = processing_in(document)
+
+      expect { stored_file.process(revision) }.to have_broadcasted_to(document.to_gid_param).exactly(:once)
+    end
+
+    it "refreshes the document holding a file that fails, once" do
+      document = create(:document)
+      stored_file, revision = processing_in(document)
+
+      expect { stored_file.fail_stuck!(revision) }.to have_broadcasted_to(document.to_gid_param).exactly(:once)
+    end
+
+    it "refreshes no other document" do
+      other = create(:document)
+      stored_file, revision = processing_in(create(:document))
+
+      expect { stored_file.process(revision) }.not_to have_broadcasted_to(other.to_gid_param)
+    end
+
+    it "refreshes nothing when an edit moved the revision on while the file was being cleaned" do
+      document = create(:document)
+      stored_file, revision = processing_in(document)
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |original, *args, **options|
+        StoredFile.where(id: stored_file.id).update_all(revision: revision + 1)
+        original.call(*args, **options)
+      end
+
+      expect { stored_file.process(revision) }.not_to have_broadcasted_to(document.to_gid_param)
+    end
+
+    it "refreshes nothing when a stale refusal writes nothing" do
+      document = create(:document)
+      stored_file, revision = processing_in(document)
+      stored_file.bump_revision!
+
+      expect { stored_file.fail_stuck!(revision) }.not_to have_broadcasted_to(document.to_gid_param)
+    end
+
+    it "refreshes nothing for a file no document holds yet" do
+      stored_file, revision = processing_in(nil)
+      allow(Turbo::StreamsChannel).to receive(:broadcast_refresh_to).and_call_original
+
+      stored_file.process(revision)
+
+      expect(Turbo::StreamsChannel).not_to have_received(:broadcast_refresh_to)
+    end
+
+    it "still makes the file ready when the refresh raises" do
+      stored_file, revision = processing_in(create(:document))
+      allow(Turbo::StreamsChannel).to receive(:broadcast_refresh_to).and_raise(RuntimeError, "cable down")
+
+      stored_file.process(revision)
+
+      expect([ stored_file.reload.state, stored_file.file.attached?, stored_file.upload.attached? ]).to eq([ "ready", true, false ])
+    end
+  end
+
   describe "#sized" do
     def ready_file(width, height)
       stored_file = create(:stored_file, state: "ready")
