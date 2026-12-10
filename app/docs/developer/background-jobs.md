@@ -45,7 +45,7 @@ workers:
 | `default` | Business logic, model callbacks, the notifier sweeps, anything you `perform_later` without specifying a queue | `WorkspaceInvitationExpiringSweepJob`, `WorkspaceCapacitySweepJob`, `NotificationDispatchReconcileJob`, custom callback jobs |
 | `mailers` | Action Mailer / mailer-class jobs (network-bound, slower) | `DigestMailerJob`, `MagicLinkMailer.sign_in_link(...).deliver_later` |
 | `stored_files` | Processing an uploaded file, in a worker of its own with one thread | `StoredFile::ProcessJob` |
-| `low` | Best-effort cleanup and retention sweeps — nobody is waiting on it, and it must never delay work someone *is* waiting on | `clear_solid_queue_finished_jobs`, `NotificationCleanupJob`, `ExpiredSessionsSweepJob`, `WebauthnChallengesSweepJob`, `UnattachedBlobsSweepJob`, `StoredFilesSweepJob`, `AccessRequestSweepJob`, `ActivityLogRetentionSweepJob` |
+| `low` | Best-effort cleanup and retention sweeps — nobody is waiting on it, and it must never delay work someone *is* waiting on | `clear_solid_queue_finished_jobs`, `NotificationCleanupJob`, `ExpiredSessionsSweepJob`, `WebauthnChallengesSweepJob`, `UnattachedBlobsSweepJob`, `StoredFilesSweepJob`, `StoredFile::RehomeJob` (moves older documents' images and PDFs onto stored files; see [Stored Files](/docs/developer/stored-files#the-re-homing-job)), `AccessRequestSweepJob`, `ActivityLogRetentionSweepJob` |
 
 ### Why `stored_files` has its own worker
 
