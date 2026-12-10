@@ -308,5 +308,83 @@ RSpec.describe Document do
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
     end
+
+    describe "a form loaded before re-homing" do
+      def legacy_blob_upload = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "chart.jpg", content_type: "image/jpeg")
+
+      # The body as an edit form loaded it before re-homing: the blob's node, as Action Text kept it.
+      def legacy_body_in(project, blob)
+        html = "<p>Quarterly notes</p>#{ActionText::Attachment.from_attachable(blob).to_html}"
+        [ document_in(project).tap { |document| document.update!(body: html) }, html ]
+      end
+
+      # Both passes of the job, then the purge of the blob the rewritten body no longer embeds.
+      def rehome_until_purged
+        StoredFile::RehomeJob.perform_now
+        StoredFile.where(state: "processing").find_each { |stored_file| stored_file.process(stored_file.revision) }
+        StoredFile::RehomeJob.perform_now
+        perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
+      end
+
+      it "keeps the file re-homed from a purged blob its stale node names, and saves the node naming that file" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, stale = legacy_body_in(project, blob)
+        rehome_until_purged
+        stored_file = document.stored_files.sole
+
+        written = Document.find(document.id).write(stale, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(ActiveStorage::Blob.exists?(blob.id)).to be(false)
+          expect(written.errors).to be_empty
+          expect(stored_file.reload).to have_attributes(state: "ready", holder: document)
+          expect(stored_file.original).to be_attached
+          expect(stored_nodes(document).map { |node| [ node["sgid"], node["url"] ] }).to eq([ [ stored_file.attachable_sgid, nil ] ])
+        end
+      end
+
+      it "leaves a node on its blob while the file re-homed from it is still processing, as the job does" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, stale = legacy_body_in(project, blob)
+        StoredFile::RehomeJob.perform_now
+
+        document.write(stale, by: project.created_by, workspace: project.workspace)
+
+        expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ blob.attachable_sgid ])
+      end
+
+      it "saves a node naming a blob no file this document holds came from as it did before" do
+        project = create(:project)
+        document, = legacy_body_in(project, legacy_blob_upload)
+        rehome_until_purged
+        stored_file = document.stored_files.sole
+        other = legacy_blob_upload
+        posted = ActionText::Attachment.from_attachable(other).to_html
+
+        Document.find(document.id).write(posted, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ other.attachable_sgid ])
+          expect(StoredFile.exists?(stored_file.id)).to be(false)
+        end
+      end
+
+      it "matches no file from a blob's id signed for another purpose, or from an sgid that is not one" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, = legacy_body_in(project, blob)
+        rehome_until_purged
+        forged = blob.to_sgid(for: "another_purpose").to_s
+
+        written = Document.find(document.id).write(figure(forged) + figure("not-an-sgid"), by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(written.errors).to be_empty
+          expect(document.reload.stored_files).to be_empty
+        end
+      end
+    end
   end
 end
