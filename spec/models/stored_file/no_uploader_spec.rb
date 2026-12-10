@@ -66,6 +66,23 @@ RSpec.describe StoredFile do
 
       expect(answers).to eq([ false, false ])
     end
+
+    it "serves its original to nobody when a user holds it, that user included" do
+      holder = create(:user)
+      figure = create(:stored_file, uploader: nil, holder:)
+
+      expect(figure.original_for?(holder)).to be(false)
+    end
+  end
+
+  it "refuses someone not signed in before asking the holder, whatever the holder would answer" do
+    holder = create(:user)
+    figure = create(:stored_file, holder:)
+    allow(holder).to receive_messages(stored_file_visible_to?: true, stored_file_original_for?: true)
+
+    answers = [ figure.visible_to?(nil), figure.original_for?(nil) ]
+
+    expect(answers).to eq([ false, false ])
   end
 
   it "shows a file with an uploader to no one signed in, held or not" do
