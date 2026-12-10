@@ -5,7 +5,7 @@
   <% case stored_file.state %>
   <% when "ready" %>
     <% if pdf %>
-      <%= link_to t(".download_pdf"), stored_file_path(signed_id), class: "attachment__label focus-ring" %>
+      <%= link_to t(".download_pdf"), stored_file_path(signed_id), class: "attachment__label inline-flex min-h-11 items-center rounded-md border border-border bg-surface-raised px-4 text-text-heading underline focus-ring" %>
     <% else %>
       <%= ui :image, src: stored_file_path(signed_id, size: StoredFile::DOCUMENT_SIZE),
             srcset: StoredFile::SIZES.map { |width| "#{stored_file_path(signed_id, size: width)} #{width}w" }.join(", "),
