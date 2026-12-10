@@ -1,0 +1,82 @@
+require "rails_helper"
+
+RSpec.describe StoredFile::RehomeOriginalsJob do
+  include ActiveJob::TestHelper
+  include StoredFileFixtures
+
+  # An original kept as Active Storage kept it before stored files: GPS in its bytes, the crop in its blob's metadata.
+  def attach_legacy_original(attached, crop: { "x" => 10, "y" => 20, "w" => 300, "h" => 300 })
+    attached.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "original.jpg", content_type: "image/jpeg", metadata: { "crop" => crop })
+    attached.blob
+  end
+
+  # What ProcessJob does to each file a pass made, so the next pass finds it ready.
+  def clean_rehomed_originals = StoredFile.where(state: "processing").find_each { |stored_file| stored_file.process(stored_file.revision) }
+
+  def cropper_address(model) = model.identity.cropper_url { |attachment| "attachment #{attachment.blob_id}" }
+
+  it "re-homes a user's old avatar original onto a stored file they hold and uploaded, and keeps the attachment while it is processing" do
+    user = create(:user)
+    blob = attach_legacy_original(user.avatar_original)
+
+    described_class.perform_now
+
+    stored_file = user.stored_files.sole
+    aggregate_failures do
+      expect([ stored_file.holder, stored_file.uploader, stored_file.workspace, stored_file.kind, stored_file.state ]).to eq([ user, user, nil, "image", "processing" ])
+      expect(stored_file.edits).to eq("crop" => { "x" => 10, "y" => 20, "w" => 300, "h" => 300 })
+      expect(stored_file.details["rehomed_from_blob_id"]).to eq(blob.id)
+      expect(stored_file.upload.blob.byte_size).to eq(blob.byte_size)
+      expect(user.reload.avatar_original.blob).to eq(blob)
+      expect(cropper_address(user)).to eq("attachment #{blob.id}")
+      expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
+    end
+  end
+
+  it "purges the old avatar original once its stored file is ready, and the cropper then loads the cleaned copy from the files route" do
+    user = create(:user)
+    blob = attach_legacy_original(user.avatar_original)
+    described_class.perform_now
+    clean_rehomed_originals
+
+    described_class.perform_now
+
+    stored_file = user.stored_files.sole
+    aggregate_failures do
+      expect(stored_file.state).to eq("ready")
+      expect(user.reload.avatar_original).not_to be_attached
+      expect(ActiveStorage::Blob.exists?(blob.id)).to be(false)
+      expect(cropper_address(user)).to eq(Rails.application.routes.url_helpers.stored_file_path(stored_file.signed_id(purpose: :stored_file)))
+    end
+  end
+
+  it "re-homes a workspace's old logo original with no uploader, so its original is served to nobody, the workspace's owner included" do
+    owner = create(:user)
+    workspace = owner.workspaces.sole
+    attach_legacy_original(workspace.logo_original)
+    described_class.perform_now
+    clean_rehomed_originals
+
+    described_class.perform_now
+
+    stored_file = workspace.stored_files.sole
+    aggregate_failures do
+      expect([ stored_file.holder, stored_file.uploader, stored_file.workspace, stored_file.state ]).to eq([ workspace, nil, workspace, "ready" ])
+      expect(stored_file.original_for?(owner)).to be(false)
+      expect(stored_file.visible_to?(owner)).to be(true)
+      expect(workspace.reload.logo_original).not_to be_attached
+    end
+  end
+
+  it "has nothing to do where no avatar or logo original is left from before stored files" do
+    user = create(:user)
+    user.avatar.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "avatar.jpg", content_type: "image/jpeg")
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(StoredFile.count).to eq(0)
+      expect(described_class).not_to have_been_enqueued
+    end
+  end
+end
