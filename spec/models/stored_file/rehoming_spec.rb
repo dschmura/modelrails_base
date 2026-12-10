@@ -29,6 +29,41 @@ RSpec.describe StoredFile do
 
         expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
       end
+
+      it "returns the same stored file, processed since, and enqueues nothing more, when the same blob is re-homed again for the same document" do
+        resource = create(:resource)
+        blob = blob_from_before
+        first = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        first.process(first.revision)
+        clear_enqueued_jobs
+
+        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+
+        expect(again).to eq(first)
+        expect(again.state).to eq("ready")
+        expect(StoredFile.where(holder: resource.resourceable).count).to eq(1)
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      it "makes another document its own stored file from the same blob" do
+        first = create(:resource)
+        second = create(:resource, project: first.project)
+        blob = blob_from_before
+        held_by_first = StoredFile.rehome_blob!(blob, holder: first.resourceable, uploader: first.created_by)
+
+        held_by_second = StoredFile.rehome_blob!(blob, holder: second.resourceable, uploader: second.created_by)
+
+        expect(held_by_second).not_to eq(held_by_first)
+        expect(held_by_second.holder).to eq(second.resourceable)
+      end
+
+      it "keeps the blob's own name as the file's filename detail" do
+        resource = create(:resource)
+
+        stored_file = StoredFile.rehome_blob!(blob_from_before(filename: "chart.jpg"), holder: resource.resourceable, uploader: resource.created_by)
+
+        expect(stored_file.reload.details).to include("filename" => "chart.jpg")
+      end
     end
   end
 end
