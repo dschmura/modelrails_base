@@ -24,8 +24,8 @@ class StoredFile < ApplicationRecord
   serialize :details, coder: JSON
   encrypts :details, :description
 
-  validates :upload, content_type: UPLOAD_CONTENT_TYPES, size: { less_than: 50.megabytes }
-  validates :file, content_type: FILE_CONTENT_TYPES, size: { less_than: 50.megabytes }
+  validates :upload, content_type: UPLOAD_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
+  validates :file, content_type: FILE_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
   validates :original, content_type: %w[application/octet-stream], size: { less_than: ORIGINAL_SIZE }
 
   def owner = holder ? holder.stored_file_owner(self) : uploader
