@@ -17,23 +17,62 @@ RSpec.describe StoredFile do
 
   describe "rehoming" do
     describe ".rehome_blob!" do
-      it "makes the blob's bytes a processing stored file the document holds, in its workspace, uploaded by the given user" do
+      it "makes the blob's bytes a processing stored file the document holds, in its workspace, with no uploader" do
         blob = blob_from_before
         resource = resource_embedding(blob)
 
-        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
 
-        expect(stored_file.reload).to have_attributes(holder: resource.resourceable, uploader: resource.created_by, workspace: resource.project.workspace,
+        expect(stored_file.reload).to have_attributes(holder: resource.resourceable, uploader: nil, workspace: resource.project.workspace,
                                                       kind: "image", state: "processing")
         expect(stored_file.upload.download).to eq(fixture_bytes("gps.jpg"))
         expect(stored_file.upload.filename.to_s).to eq("upload")
+      end
+
+      it "serves the processed file's original to nobody, while its document's readers still see the cleaned file" do
+        project = create(:project, clientside_enabled: true)
+        blob = blob_from_before
+        resource = resource_embedding(blob, project:, status: "published", shared_with_client: true)
+        client = create(:client_access, project:).user
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+        stored_file.process(stored_file.revision)
+
+        readers = [ resource.created_by, client ]
+
+        expect(stored_file.reload.state).to eq("ready")
+        expect(readers.map { |reader| stored_file.original_for?(reader) }).to eq([ false, false ])
+        expect(readers.map { |reader| stored_file.visible_to?(reader) }).to eq([ true, true ])
+      end
+
+      it "re-homes a copy pasted from another workspace once the uploading workspace removes its own, with no uploader and no original for anyone" do
+        blob = blob_from_before
+        owner = resource_embedding(blob)
+        pasted_into = resource_embedding(blob)
+        owner.resourceable.update!(body: "<p>The figure is gone</p>")
+
+        stored_file = StoredFile.rehome_blob!(blob, holder: pasted_into.resourceable)
+
+        expect(stored_file.uploader).to be_nil
+        expect([ pasted_into.created_by, owner.created_by ].map { |user| stored_file.original_for?(user) }).to eq([ false, false ])
+      end
+
+      it "re-homes a copy pasted from another workspace once the uploading workspace's rich text is destroyed, with no uploader and no original for anyone" do
+        blob = blob_from_before
+        owner = resource_embedding(blob)
+        pasted_into = resource_embedding(blob)
+        owner.resourceable.body.destroy!
+
+        stored_file = StoredFile.rehome_blob!(blob, holder: pasted_into.resourceable)
+
+        expect(stored_file.uploader).to be_nil
+        expect([ pasted_into.created_by, owner.created_by ].map { |user| stored_file.original_for?(user) }).to eq([ false, false ])
       end
 
       it "enqueues processing at the new file's revision" do
         blob = blob_from_before
         resource = resource_embedding(blob)
 
-        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
 
         expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
       end
@@ -41,11 +80,11 @@ RSpec.describe StoredFile do
       it "returns the same stored file, processed since, and enqueues nothing more, when the same blob is re-homed again for the same document" do
         blob = blob_from_before
         resource = resource_embedding(blob)
-        first = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        first = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
         first.process(first.revision)
         clear_enqueued_jobs
 
-        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
 
         expect(again).to eq(first)
         expect(again.state).to eq("ready")
@@ -57,9 +96,9 @@ RSpec.describe StoredFile do
         blob = blob_from_before
         first = resource_embedding(blob)
         second = resource_embedding(blob, project: first.project)
-        held_by_first = StoredFile.rehome_blob!(blob, holder: first.resourceable, uploader: first.created_by)
+        held_by_first = StoredFile.rehome_blob!(blob, holder: first.resourceable)
 
-        held_by_second = StoredFile.rehome_blob!(blob, holder: second.resourceable, uploader: second.created_by)
+        held_by_second = StoredFile.rehome_blob!(blob, holder: second.resourceable)
 
         expect(held_by_second).not_to eq(held_by_first)
         expect(held_by_second.holder).to eq(second.resourceable)
@@ -69,7 +108,7 @@ RSpec.describe StoredFile do
         blob = blob_from_before(fixture_bytes("sample.pdf"), filename: "report.pdf", content_type: "application/pdf")
         resource = resource_embedding(blob)
 
-        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
 
         expect(stored_file).to have_attributes(kind: "pdf", state: "processing")
         expect(stored_file.upload.content_type).to eq("application/pdf")
@@ -79,7 +118,7 @@ RSpec.describe StoredFile do
         blob = blob_from_before("notes", filename: "notes.txt", content_type: "text/plain")
         resource = resource_embedding(blob)
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable)
         expect(StoredFile.count).to eq(0)
       end
@@ -88,7 +127,7 @@ RSpec.describe StoredFile do
         blob = blob_from_before("<svg xmlns='http://www.w3.org/2000/svg'/>", filename: "mark.svg", content_type: "image/svg+xml")
         resource = resource_embedding(blob)
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable)
       end
 
@@ -97,7 +136,7 @@ RSpec.describe StoredFile do
         resource_embedding(blob)
         user = create(:user)
 
-        expect { StoredFile.rehome_blob!(blob, holder: user, uploader: user) }
+        expect { StoredFile.rehome_blob!(blob, holder: user) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /only a document/)
         expect(StoredFile.count).to eq(0)
       end
@@ -106,7 +145,7 @@ RSpec.describe StoredFile do
         blob = blob_from_before
         document = create(:document, body: body_naming(blob))
 
-        expect { StoredFile.rehome_blob!(blob, holder: document, uploader: create(:user)) }
+        expect { StoredFile.rehome_blob!(blob, holder: document) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /no workspace/)
       end
 
@@ -115,16 +154,16 @@ RSpec.describe StoredFile do
         owner = resource_embedding(blob)
         other = resource_embedding(blob_from_before, project: owner.project)
 
-        expect { StoredFile.rehome_blob!(blob, holder: other.resourceable, uploader: other.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: other.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
-        expect(StoredFile.rehome_blob!(blob, holder: owner.resourceable, uploader: owner.created_by).holder).to eq(owner.resourceable)
+        expect(StoredFile.rehome_blob!(blob, holder: owner.resourceable).holder).to eq(owner.resourceable)
       end
 
       it "refuses a blob embedded nowhere" do
         blob = blob_from_before
         resource = create(:resource)
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
         expect(StoredFile.count).to eq(0)
       end
@@ -134,9 +173,9 @@ RSpec.describe StoredFile do
         owner = resource_embedding(blob)
         pasted_into = resource_embedding(blob)
 
-        expect { StoredFile.rehome_blob!(blob, holder: pasted_into.resourceable, uploader: pasted_into.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: pasted_into.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
-        expect { StoredFile.rehome_blob!(blob, holder: owner.resourceable, uploader: owner.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: owner.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
@@ -147,11 +186,11 @@ RSpec.describe StoredFile do
         resource.resourceable.update!(body: body_naming(stored_file.file.blob, stored_file.original.blob, legacy))
         document = resource.resourceable
 
-        expect { StoredFile.rehome_blob!(stored_file.file.blob, holder: document, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(stored_file.file.blob, holder: document) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
-        expect { StoredFile.rehome_blob!(stored_file.original.blob, holder: document, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(stored_file.original.blob, holder: document) }
           .to raise_error(StoredFile::Rehoming::NotRehomable)
-        expect(StoredFile.rehome_blob!(legacy, holder: document, uploader: resource.created_by).holder).to eq(document)
+        expect(StoredFile.rehome_blob!(legacy, holder: document).holder).to eq(document)
       end
 
       it "refuses a blob a rich text that is no document's embeds as well" do
@@ -159,7 +198,7 @@ RSpec.describe StoredFile do
         ActionText::RichText.create!(record: create(:project), name: "body", body: body_naming(blob))
         resource = resource_embedding(blob)
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
@@ -168,7 +207,7 @@ RSpec.describe StoredFile do
         resource = resource_embedding(blob)
         ActiveStorage::Attachment.insert!({ record_type: "User", record_id: resource.resourceable.body.id, name: "embeds", blob_id: blob.id, created_at: Time.current })
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
@@ -180,7 +219,7 @@ RSpec.describe StoredFile do
         rich_text_id = ActionText::RichText.find_by!(record_type: "Project", record_id: resource.resourceable.id).id
         ActiveStorage::Attachment.insert!({ record_type: "ActionText::RichText", record_id: rich_text_id, name: "embeds", blob_id: blob.id, created_at: now })
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
@@ -189,17 +228,17 @@ RSpec.describe StoredFile do
         resource = resource_embedding(blob)
         ActiveStorage::Attachment.create!(record: create(:user), name: "avatar", blob:)
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
       it "still returns the file already made once the document's body no longer embeds the blob, as when an old form is posted again" do
         blob = blob_from_before
         resource = resource_embedding(blob)
-        first = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        first = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
         resource.resourceable.update!(body: body_naming(first))
 
-        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
 
         expect(again).to eq(first)
       end
@@ -209,7 +248,7 @@ RSpec.describe StoredFile do
         resource = resource_embedding(blob)
         allow(blob).to receive(:download).and_return("x" * (50.megabytes + 1))
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(ActiveRecord::RecordInvalid)
         expect(StoredFile.count).to eq(0)
       end
@@ -218,7 +257,7 @@ RSpec.describe StoredFile do
         blob = blob_from_before(filename: "chart.jpg")
         resource = resource_embedding(blob)
 
-        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
 
         expect(stored_file.reload.details).to include("filename" => "chart.jpg")
       end

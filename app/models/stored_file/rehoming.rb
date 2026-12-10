@@ -12,11 +12,11 @@ class StoredFile < ApplicationRecord
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
       # Called inside the transaction that rewrites the node, whose immediate SQLite lock keeps two callers from racing.
-      def rehome_blob!(blob, holder:, uploader:)
+      def rehome_blob!(blob, holder:)
         raise NotRehomable, "only a document is re-homed onto, not a #{holder.class.name}" unless holder.is_a?(Document)
         raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless KINDS.key?(blob.content_type)
 
-        rehomed_from(blob, holder) || rehome(blob, holder:, uploader:)
+        rehomed_from(blob, holder) || rehome(blob, holder)
       end
 
       # The blob a rich-text node names, by its sgid first, else by either address the editor may have saved for it.
@@ -53,11 +53,12 @@ class StoredFile < ApplicationRecord
       # The blob's id sits in the file's details beside its name: no column to migrate, and never a detail anyone is shown.
       def rehomed_from(blob, holder) = where(holder:).find { |stored_file| stored_file.details.to_h["rehomed_from_blob_id"] == blob.id }
 
-      def rehome(blob, holder:, uploader:)
+      # Nobody is known to have uploaded the blob, so the file has no uploader and its original goes to nobody.
+      def rehome(blob, holder)
         workspace = holder.resource&.project&.workspace or raise NotRehomable, "document #{holder.id} has no workspace"
         raise NotRehomable, "blob #{blob.id} is not embedded by this document, or is attached outside its workspace's document bodies" unless embedded_here?(blob, holder, workspace)
 
-        stored_file = create!(uploader:, workspace:, holder:, kind: KINDS[blob.content_type], state: "processing",
+        stored_file = create!(uploader: nil, workspace:, holder:, kind: KINDS[blob.content_type], state: "processing",
                               details: { "filename" => blob.filename.to_s, "rehomed_from_blob_id" => blob.id },
                               upload: { io: StringIO.new(blob.download), filename: "upload", content_type: blob.content_type })
         ProcessJob.perform_later(stored_file, stored_file.revision)
