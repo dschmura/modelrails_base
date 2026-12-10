@@ -170,7 +170,7 @@ RSpec.describe "Account Avatars", type: :request do
     end
 
     describe "PATCH /account/avatar with cropped image" do
-      it "saves both avatar and avatar_original" do
+      it "saves the avatar and keeps the original only as a stored file" do
         user = signed_in_user
         cropped = fixture_file_upload("avatar.png", "image/png")
         original = fixture_file_upload("avatar.png", "image/png")
@@ -184,10 +184,9 @@ RSpec.describe "Account Avatars", type: :request do
 
         user.reload
         expect(user.avatar).to be_attached
-        expect(user.avatar_original).to be_attached
+        expect(user.avatar_original).not_to be_attached
         expect(user.avatar_source).to eq("upload")
-        metadata = user.avatar_original.blob.metadata
-        expect(metadata["crop"]).to eq("x" => 10, "y" => 20, "w" => 100, "h" => 100)
+        expect(StoredFile.find_by!(holder: user).edits["crop"]).to eq("x" => 10, "y" => 20, "w" => 100, "h" => 100)
       end
     end
 
@@ -294,7 +293,7 @@ RSpec.describe "Account Avatars", type: :request do
           }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
 
           user.reload
-          expect(user.avatar_original.blob.metadata["crop"]).to eq({ "x" => 10, "y" => 20, "w" => 100, "h" => 100 })
+          expect(StoredFile.find_by!(holder: user).edits["crop"]).to eq({ "x" => 10, "y" => 20, "w" => 100, "h" => 100 })
         end
       end
     end

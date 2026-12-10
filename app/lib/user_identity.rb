@@ -12,9 +12,66 @@ class UserIdentity < Identity
     model.gravatar_url(size: size)
   end
 
+  # A ready stored original through the files route; until then the attachment Identity falls back to. See /docs/developer/stored-files.
+  def cropper_url(&attachment_url)
+    file = ready_original_file
+    file ? Rails.application.routes.url_helpers.stored_file_path(file.signed_id(purpose: :stored_file)) : super
+  end
+
   private
 
   def assign_image(file) = model.avatar = file
-  def assign_image_original(file) = model.avatar_original = file
+  def assign_image_original(file) = @incoming_original = file
   def write_source(value) = model.avatar_source = value
+
+  def original_file = model.stored_files.order(:id).last
+
+  def ready_original_file = original_file&.then { |file| file if file.state == "ready" }
+
+  def apply_crop_metadata(raw)
+    coords = safe_parse_coordinates(raw)
+    return @incoming_crop = coords if @incoming_original
+    return super unless coords && (file = original_file)
+
+    file.update!(edits: file.edits.to_h.merge("crop" => coords))
+  end
+
+  # The original and the user's save land together, or neither does.
+  def save_result
+    return super unless @incoming_original
+
+    blob = uploaded_blob
+    result = nil
+    model.transaction do
+      result = store_original(blob)
+      result = super if result.success?
+      raise ActiveRecord::Rollback unless result.success?
+    end
+    result.success? ? image_original.purge : blob.purge
+    result
+  end
+
+  # Under a neutral name, and never analyzed here: the job is what opens its bytes.
+  def uploaded_blob
+    ActiveStorage::Blob.create_and_upload!(io: @incoming_original, filename: "upload", content_type: @incoming_original.content_type,
+                                           identify: false, metadata: { identified: true, analyzed: true })
+  end
+
+  def store_original(blob)
+    earlier = model.stored_files.order(:id).to_a
+    stored_file = StoredFile.new(holder: model, uploader: model, kind: "image", state: "processing",
+                                 edits: @incoming_crop ? { "crop" => @incoming_crop } : {}, upload: blob)
+    unless stored_file.save
+      return Result.new(success: false, error: :invalid, error_message: stored_file.errors.full_messages.to_sentence)
+    end
+
+    earlier.each(&:release!)
+    StoredFile::ProcessJob.perform_later(stored_file, stored_file.revision)
+    Result.new(success: true)
+  end
+
+  def purge_images
+    super
+    model.stored_files.order(:id).each(&:release!)
+  end
 end
