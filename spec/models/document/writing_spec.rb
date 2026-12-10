@@ -520,6 +520,22 @@ RSpec.describe Document do
         end
       end
 
+      it "refuses a node naming a purged blob once the file re-homed from it is released" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, stale = legacy_body_in(project, blob)
+        rehome_until_purged
+        Document.find(document.id).write("<p>Image removed</p>", by: project.created_by, workspace: project.workspace)
+
+        written = Document.find(document.id).write(stale, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(ActiveStorage::Blob.exists?(blob.id)).to be(false)
+          expect(written.errors.details[:body]).to eq([ { error: :file_pasted } ])
+          expect(document.reload.body.to_plain_text).to eq("Image removed")
+        end
+      end
+
       it "never takes a node with an unreadable sgid for a ready file of the document's that was uploaded, not re-homed, even beside a blob's node" do
         project = create(:project)
         document = document_in(project)
