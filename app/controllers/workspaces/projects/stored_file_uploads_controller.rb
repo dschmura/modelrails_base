@@ -12,10 +12,10 @@ module Workspaces
 
       private
 
-      # PDFs take the parent's plain blob path until PDFs are cleaned.
+      # PDFs take the plain blob path, capped at 10 MB, until PDFs are cleaned.
       def allowed_content_types = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
 
-      def max_byte_size = pdf? ? super : StoredFiles.config.image[:size]
+      def max_byte_size = pdf? ? 10.megabytes : StoredFiles.config.image[:size]
 
       def pdf? = params.dig(:blob, :content_type) == "application/pdf"
 

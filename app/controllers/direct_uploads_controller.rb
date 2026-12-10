@@ -26,10 +26,10 @@ class DirectUploadsController < ApplicationController
 
   private
 
-  # Images and PDFs: a model named Document wants both. Office formats stay out (a real parser surface).
-  def allowed_content_types = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
+  # Nothing: rich text uploads through its project's route, which cleans what it takes.
+  def allowed_content_types = []
 
-  def max_byte_size = 10.megabytes
+  def max_byte_size = 0
 
   # Params/JSON shapes mirror ActiveStorage::DirectUploadsController exactly,
   # so the stock @rails/activestorage DirectUpload client (used by Lexxy)

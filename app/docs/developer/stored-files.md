@@ -78,7 +78,7 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **What.** Images (`ApplicationRecord::IMAGE_CONTENT_TYPES`, so no SVG), up to `image.size` in `config/stored_files.yml`, and PDFs, which take today's plain path until they are cleaned: the parent's blob and JSON, no stored file, and the parent's 10 MB limit. The parent's rate limit applies: 20 requests per 3 minutes per user.
 - **What it makes.** A `waiting` image `StoredFile` held by the uploader and the workspace, whose `upload` is a blob named `upload`. The blob is marked identified and analyzed, since Active Storage would otherwise read bytes the browser has not sent yet; processing sniffs the type itself.
 - **The answer.** The parent's blob JSON with `attachable_sgid` set to the stored file's, `signed_id` to its `:stored_file` signed id, and `url` to its [uploader-only preview](#serving). The blob's own signed id is not in the answer.
-- **Unclaimed.** The file stays `waiting` until its document is saved, which a later change builds. The global `/rails/active_storage/direct_uploads` route is unchanged and still takes images and PDFs.
+- **Unclaimed.** The file stays `waiting` until its document is saved, which claims it; a later change sweeps uploads never saved. The global `/rails/active_storage/direct_uploads` route refuses images and PDFs, so a document can only upload through its project.
 
 ## Processing
 
