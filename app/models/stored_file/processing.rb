@@ -57,18 +57,17 @@ class StoredFile < ApplicationRecord
     # For the job, once its retries of a transient cell failure run out.
     def fail_unavailable!(revision) = refuse(revision, "cleaner_unavailable")
 
-    # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
+    # Takes the row before opening any bytes.
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)
       return refuse(revision, "no_upload") unless upload.attached?
-      return refuse(revision, "not_allowed") unless kind == "image"
 
       Tempfile.create("stored_file", binmode: true) do |source|
         return refuse(revision, "too_large") unless copied_within(limit_for(:size), source)
 
         original_content_type = Marcel::MimeType.for(rewound(source))
-        cleaned = Cleaning.clean_image(rewound(source), filename: "upload")
-        found = Details.extract(rewound(source), filename: details&.dig("filename"))
+        cleaned = cleaned_from(rewound(source))
+        found = details_from(rewound(source))
         made = made_blobs(cleaned, rewound(source).read)
         return purge_made(made) unless committed?(revision, made, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
                                                   original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
@@ -80,6 +79,11 @@ class StoredFile < ApplicationRecord
     end
 
     private
+
+    def cleaned_from(source) = kind == "pdf" ? PdfCleaning.clean(source) : Cleaning.clean_image(source, filename: "upload")
+
+    # Details reads image tags, which in a PDF mean something else: its Creator is the program that wrote it.
+    def details_from(source) = kind == "pdf" ? {} : Details.extract(source, filename: details&.dig("filename"))
 
     # Writes only while the row is still processing at this revision: a later edit always wins.
     def concluded?(revision, **changes)
@@ -152,9 +156,11 @@ class StoredFile < ApplicationRecord
     def made_blobs(cleaned, raw)
       original = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(Original.encrypt(raw, stored_file_id: id)), **Original::STORED_AS)
       file = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(cleaned.bytes), filename: "file.#{cleaned.extension}", content_type: cleaned.content_type,
-                                                    identify: false, metadata: { analyzed: true, width: cleaned.width, height: cleaned.height })
-      SIZES.each { |width| file.variant(sized_to(width)).processed }
-      cropped(file)&.then { |cropping| file.variant(cropping).processed }
+                                                    identify: false, metadata: { analyzed: true, width: cleaned.width, height: cleaned.height }.compact)
+      if kind == "image"
+        SIZES.each { |width| file.variant(sized_to(width)).processed }
+        cropped(file)&.then { |cropping| file.variant(cropping).processed }
+      end
       { file:, original: }
     end
 

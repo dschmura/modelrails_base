@@ -13,6 +13,17 @@ module QpdfHelpers
     end
   end
 
+  # One blank page, with an author in its /Info for cleaning to drop.
+  def sample_pdf
+    qpdf("%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [ 3 0 R ] /Count 1 >> endobj\n" \
+         "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << >> >> endobj\n" \
+         "4 0 obj << /Author (A. Writer) >> endobj\ntrailer << /Size 5 /Root 1 0 R /Info 4 0 R >>\n%%EOF\n")
+  end
+
+  def locked_pdf = qpdf("--encrypt", "reader", "owner", "256", "--", sample_pdf)
+
+  def pdf_trailer(bytes) = JSON.parse(qpdf("--json-output=2", "--json-stream-data=none", bytes))["qpdf"].last.dig("trailer", "value")
+
   def qpdf_status(*arguments, input)
     Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
       file.write(input)

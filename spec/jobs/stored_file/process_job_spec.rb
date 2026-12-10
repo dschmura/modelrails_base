@@ -75,13 +75,83 @@ RSpec.describe StoredFile::ProcessJob do
     expect(StoredFile::Cleaning).not_to have_received(:clean_image)
   end
 
-  it "fails a PDF closed, since only images are processed so far" do
-    stored_file, revision = processing_upload("%PDF-1.7\n%%EOF\n", content_type: "application/pdf", kind: "pdf")
+  describe "a PDF" do
+    include QpdfHelpers
 
-    described_class.perform_now(stored_file, revision)
+    def processing_pdf(bytes = sample_pdf, **attributes) = processing_upload(bytes, content_type: "application/pdf", kind: "pdf", **attributes)
 
-    expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "not_allowed" ])
-    expect(stored_file.upload).not_to be_attached
+    it "makes a waiting PDF ready as a cleaned file.pdf, with its original sealed and no sized copies" do
+      stored_file, revision = processing_pdf
+
+      described_class.perform_now(stored_file, revision)
+
+      stored_file.reload
+      aggregate_failures do
+        expect([ stored_file.state, stored_file.original_content_type, stored_file.width, stored_file.height ]).to eq([ "ready", "application/pdf", nil, nil ])
+        expect([ stored_file.file.filename.to_s, stored_file.file.content_type ]).to eq([ "file.pdf", "application/pdf" ])
+        expect(pdf_trailer(stored_file.file.download)).not_to have_key("/Info")
+        expect(StoredFile::Original.decrypt(stored_file.original.download, stored_file_id: stored_file.id)).to eq(sample_pdf)
+        expect(stored_file.file.blob.variant_records).to be_empty
+        expect(stored_file.upload).not_to be_attached
+      end
+    end
+
+    it "reads no details from a PDF, keeping the name its details already hold" do
+      stored_file, revision = processing_pdf(details: { "filename" => "minutes.pdf" })
+      allow(StoredFile::Details).to receive(:extract).and_call_original
+
+      described_class.perform_now(stored_file, revision)
+
+      expect(stored_file.reload.details).to eq("filename" => "minutes.pdf")
+      expect(StoredFile::Details).not_to have_received(:extract)
+    end
+
+    it "fails a PDF that needs a password as locked, and purges its upload" do
+      stored_file, revision = processing_pdf(locked_pdf)
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "locked" ])
+      expect([ stored_file.upload, stored_file.file, stored_file.original ]).to all(satisfy { |attached| !attached.attached? })
+    end
+
+    it "fails bytes that are not a PDF as not_allowed" do
+      stored_file, revision = processing_pdf(fixture_bytes("gps.jpg"))
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "not_allowed" ])
+    end
+
+    it "fails a PDF qpdf cannot read as not_cleaned" do
+      stored_file, revision = processing_pdf("%PDF-1.7\nnot a pdf at all\n")
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "not_cleaned" ])
+    end
+
+    it "refuses a PDF past the PDF ceiling on the stored size, even when the declared size was smaller, without cleaning it" do
+      stored_file, revision = processing_pdf
+      stored_file.upload.blob.upload(StringIO.new("%PDF-1.7\n" + ("\0" * 50.megabytes)))
+      allow(StoredFile::PdfCleaning).to receive(:clean).and_call_original
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "too_large" ])
+      expect(StoredFile::PdfCleaning).not_to have_received(:clean)
+    end
+
+    it "keeps a PDF processing with its upload, and retries, when the cell fails transiently" do
+      stored_file, revision = processing_pdf
+      allow(StoredFile::PdfCleaning).to receive(:clean).and_raise(HotCell::TransientFailure, "restarting")
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "processing", nil ])
+      expect(stored_file.upload).to be_attached
+      expect(described_class).to have_been_enqueued.with(stored_file, revision)
+    end
   end
 
   def cell_header_failing(*failures)
