@@ -51,6 +51,9 @@ class StoredFile < ApplicationRecord
       file.variant(cropping) if cropping
     end
 
+    # For the sweep: the same guarded refusal, so a job that finishes first wins.
+    def fail_stuck!(revision) = refuse(revision, "stuck")
+
     # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)
@@ -92,7 +95,7 @@ class StoredFile < ApplicationRecord
     end
 
     def refuse(revision, reason)
-      upload.purge if concluded?(revision, state: "failed", failure: reason)
+      concluded?(revision, state: "failed", failure: reason).tap { |won| upload.purge if won }
     end
 
     def crop_within(width, height)

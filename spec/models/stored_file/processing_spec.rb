@@ -76,6 +76,43 @@ RSpec.describe StoredFile do
     end
   end
 
+  describe "#fail_stuck!" do
+    def processing_upload
+      stored_file = create(:stored_file)
+      stored_file.upload.attach(io: StringIO.new("raw"), filename: "upload", content_type: "image/jpeg")
+      stored_file.begin_processing!
+      stored_file
+    end
+
+    it "fails a file still processing at that revision and purges its raw upload" do
+      stored_file = processing_upload
+
+      stored_file.fail_stuck!(stored_file.reload.revision)
+
+      stored_file.reload
+      expect([ stored_file.state, stored_file.failure, stored_file.upload.attached? ]).to eq([ "failed", "stuck", false ])
+    end
+
+    it "leaves a file whose revision moved on" do
+      stored_file = processing_upload
+      read = stored_file.reload.revision
+      stored_file.bump_revision!
+
+      stored_file.fail_stuck!(read)
+
+      expect([ stored_file.reload.state, stored_file.upload.attached? ]).to eq([ "processing", true ])
+    end
+
+    it "leaves a file that is already ready" do
+      stored_file = processing_upload
+      StoredFile.where(id: stored_file.id).update_all(state: "ready")
+
+      stored_file.fail_stuck!(stored_file.reload.revision)
+
+      expect(stored_file.reload.state).to eq("ready")
+    end
+  end
+
   describe "#sized" do
     def ready_file(width, height)
       stored_file = create(:stored_file, state: "ready")

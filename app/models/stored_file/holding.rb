@@ -16,6 +16,16 @@ class StoredFile < ApplicationRecord
       ProcessJob.perform_later(self, revision)
     end
 
+    # For the sweep: destroyed only if it is still waiting and unheld when the transaction takes it, so a claim that lands first wins.
+    def sweep_unclaimed!
+      transaction do
+        next false unless StoredFile.exists?(id:, holder_id: nil, state: "waiting")
+
+        destroy!
+        true
+      end
+    end
+
     # Nothing holds it any more. Active Storage purges the blobs later, in its own jobs.
     def release! = destroy!
 
