@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Identity#apply" do
+  include ActiveJob::TestHelper
+
   def avatar_upload = fixture_file_upload("avatar.png", "image/png")
 
   describe UserIdentity do
@@ -38,7 +40,7 @@ RSpec.describe "Identity#apply" do
     end
 
     describe "attach beats" do
-      it "assigns image + original and sets source to upload in one save" do
+      it "assigns the image and sets source to upload in one save" do
         user = create(:user)
 
         result = user.identity.apply(image: avatar_upload, image_original: avatar_upload)
@@ -46,22 +48,160 @@ RSpec.describe "Identity#apply" do
         expect(result).to be_success
         user.reload
         expect(user.avatar).to be_attached
-        expect(user.avatar_original).to be_attached
         expect(user.avatar_source).to eq("upload")
       end
     end
 
+    describe "the original" do
+      it "keeps a new original only as a stored file the user holds and uploaded, waiting for its job" do
+        create(:user)
+        user = create(:user)
+
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        stored_file = StoredFile.find_by!(holder: user)
+        expect(user.reload.avatar_original).not_to be_attached
+        expect([ stored_file.uploader, stored_file.kind, stored_file.state ]).to eq([ user, "image", "processing" ])
+        expect(stored_file.upload.filename.to_s).to eq("upload")
+        expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
+      end
+
+      it "refuses an original that is not an uploaded file, writing nothing" do
+        user = create(:user)
+        blobs = ActiveStorage::Blob.count
+
+        result = user.identity.apply(image: avatar_upload, image_original: "not a file")
+
+        expect(result.error).to eq(:invalid)
+        expect(result.error_message).to eq(ActiveModel::Error.new(user, :avatar_original, :invalid).full_message)
+        expect([ StoredFile.where(holder: user).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+        expect(user.reload.avatar).not_to be_attached
+      end
+
+      it "refuses an original past the avatar's stored file limit before writing any blob" do
+        user = create(:user)
+        allow(user).to receive(:stored_file_limits).and_return(image: { size: 500 })
+        blobs = ActiveStorage::Blob.count
+
+        result = user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(result.error).to eq(:invalid)
+        expect(result.error_message).to eq(ActiveModel::Error.new(user, :avatar_original, :less_than_or_equal_to, count: "500 Bytes").full_message)
+        expect([ StoredFile.where(holder: user).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+      end
+
+      it "keeps an original exactly at the limit" do
+        user = create(:user)
+        allow(user).to receive(:stored_file_limits).and_return(image: { size: 803 })
+
+        result = user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(result).to be_success
+      end
+
+      it "never analyzes the raw original in the app" do
+        user = create(:user)
+
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(ActiveStorage::AnalyzeJob).not_to have_been_enqueued.with(StoredFile.find_by!(holder: user).upload.blob)
+      end
+
+      it "is cleaned and sealed by the job like any image" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+
+        stored_file = StoredFile.find_by!(holder: user)
+        expect(stored_file.state).to eq("ready")
+        expect([ stored_file.file, stored_file.original ]).to all(be_attached)
+        expect(stored_file.upload).not_to be_attached
+      end
+
+      it "releases the user's earlier original when a new one arrives" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+        earlier = StoredFile.find_by!(holder: user)
+
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(StoredFile.exists?(earlier.id)).to be(false)
+        expect(StoredFile.where(holder: user).count).to eq(1)
+      end
+
+      it "purges an original kept from before stored files when a new one arrives" do
+        user = create(:user, :with_avatar)
+
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(user.reload.avatar_original).not_to be_attached
+      end
+
+      it "stores nothing when the original is not an image" do
+        user = create(:user)
+        text = fixture_file_upload("avatar.png", "text/plain")
+        blobs = ActiveStorage::Blob.count
+
+        result = user.identity.apply(image: avatar_upload, image_original: text)
+
+        expect(result.error).to eq(:invalid)
+        expect(StoredFile.where(holder: user)).to be_empty
+        expect(ActiveStorage::Blob.count).to eq(blobs)
+        expect(user.reload.avatar).not_to be_attached
+      end
+    end
+
+    describe "the cropper's address" do
+      it "is the cleaned file through the files route once the original is ready" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+
+        url = user.reload.identity.cropper_url { raise "a stored original never goes through an attachment url" }
+
+        expect(url).to start_with("/files/")
+        expect(StoredFile.find_signed(url.delete_prefix("/files/"), purpose: :stored_file)).to eq(StoredFile.find_by!(holder: user))
+      end
+
+      it "is the current picture while the original is still processing" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        loaded = user.reload.identity.cropper_url { |attachment| attachment }
+
+        expect(loaded).to eq(user.avatar)
+      end
+
+      it "is an original from before stored files, until it is re-homed" do
+        user = create(:user, :with_avatar)
+
+        loaded = user.identity.cropper_url { |attachment| attachment }
+
+        expect(loaded).to eq(user.avatar_original)
+      end
+    end
+
     describe "crop metadata" do
-      it "persists coordinates onto a newly attached original via the single save" do
+      it "keeps the coordinates in the new original's edits" do
         user = create(:user)
 
         user.identity.apply(image: avatar_upload, image_original: avatar_upload, crop_coordinates: '{"x":1,"y":2,"w":3,"h":4}')
 
-        expect(user.reload.avatar_original.blob.metadata["crop"])
-          .to eq("x" => 1, "y" => 2, "w" => 3, "h" => 4)
+        expect(StoredFile.find_by!(holder: user).edits).to eq("crop" => { "x" => 1, "y" => 2, "w" => 3, "h" => 4 })
       end
 
-      it "updates the persisted original's blob on a re-crop (no new original sent)" do
+      it "updates the stored original's edits on a re-crop (no new original sent)" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        result = user.identity.apply(image: avatar_upload, crop_coordinates: '{"x":5,"y":6,"w":7,"h":8}')
+
+        expect(result).to be_success
+        expect(StoredFile.find_by!(holder: user).edits).to eq("crop" => { "x" => 5, "y" => 6, "w" => 7, "h" => 8 })
+      end
+
+      it "updates an original from before stored files on a re-crop" do
         user = create(:user, :with_avatar)
 
         result = user.identity.apply(image: avatar_upload, crop_coordinates: '{"x":5,"y":6,"w":7,"h":8}')
@@ -77,7 +217,7 @@ RSpec.describe "Identity#apply" do
         result = user.identity.apply(image: avatar_upload, image_original: avatar_upload, crop_coordinates: "not-json{")
 
         expect(result).to be_success
-        expect(user.reload.avatar_original.blob.metadata["crop"]).to be_nil
+        expect(StoredFile.find_by!(holder: user).edits).to eq({})
       end
 
       it "ignores coordinates missing required keys" do
@@ -86,7 +226,7 @@ RSpec.describe "Identity#apply" do
         result = user.identity.apply(image: avatar_upload, image_original: avatar_upload, crop_coordinates: '{"foo":1}')
 
         expect(result).to be_success
-        expect(user.reload.avatar_original.blob.metadata["crop"]).to be_nil
+        expect(StoredFile.find_by!(holder: user).edits).to eq({})
       end
 
       it "ignores non-numeric coordinate values" do
@@ -96,7 +236,7 @@ RSpec.describe "Identity#apply" do
                                      crop_coordinates: '{"x":"a","y":"b","w":"c","h":"d"}')
 
         expect(result).to be_success
-        expect(user.reload.avatar_original.blob.metadata["crop"]).to be_nil
+        expect(StoredFile.find_by!(holder: user).edits).to eq({})
       end
 
       it "ignores coordinates when no original is in play" do
@@ -109,6 +249,16 @@ RSpec.describe "Identity#apply" do
     end
 
     describe "source switch" do
+      it "releases the stored original when the resulting source is not upload" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        result = user.identity.apply(source: "initials")
+
+        expect(result).to be_success
+        expect(StoredFile.where(holder: user)).to be_empty
+      end
+
       it "purges both attachments when the resulting source is not upload — regardless of prior source" do
         user = create(:user, :with_avatar)
         user.update_columns(avatar_source: "gravatar") # prior source is NOT upload
@@ -179,6 +329,7 @@ RSpec.describe "Identity#apply" do
         user.reload
         expect(user.avatar).not_to be_attached
         expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
         expect(user.primary_color).not_to eq(999)
       end
 

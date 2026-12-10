@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Account profile — identity picker", type: :system do
+  include ActiveJob::TestHelper
+
   def avatar_fixture
     Rails.root.join("spec/fixtures/files/avatar.png")
   end
@@ -22,7 +24,8 @@ RSpec.describe "Account profile — identity picker", type: :system do
 
       expect_avatar_source(user, :upload)
       expect(user.avatar).to be_attached
-      expect(user.avatar_original).to be_attached
+      expect(user.avatar_original).not_to be_attached
+      expect(StoredFile.where(holder: user).pluck(:state)).to eq([ "processing" ])
     end
   end
 
@@ -210,6 +213,20 @@ RSpec.describe "Account profile — identity picker", type: :system do
   end
 
   describe "re-crop existing photo" do
+    it "loads a stored original's cleaned file through the files route, never a stock url" do
+      user = create(:user)
+      upload = Rack::Test::UploadedFile.new(avatar_fixture, "image/png")
+      user.identity.apply(image: upload, image_original: upload)
+      perform_enqueued_jobs(only: StoredFile::ProcessJob)
+      sign_in_and_open_profile(user)
+
+      open_identity_picker
+      enter_crop_view
+
+      expect(crop_view_image_src).to start_with("/files/")
+      expect(page.evaluate_script("document.querySelector('.cropper-container img').naturalWidth")).to be_positive
+    end
+
     it "loads avatar_original for re-crop and saves a new blob" do
       user = sign_in_and_open_profile(create_user_with_avatar)
 
