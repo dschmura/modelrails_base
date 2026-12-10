@@ -135,6 +135,21 @@ A rich-text field gets attachments only when it passes its own upload route (`da
 - **`release!`.** The file is held by nothing now, so its row is destroyed. Active Storage purges its blobs afterwards, in its own `purge_later` jobs.
 - **`copy_for(holder:, workspace:)`.** A new `processing` stored file for another holder, with the same uploader, kind, details, shown details, edits and description. Its `upload` is this file's original, decrypted. The job then cleans it, makes its sized copies and seals the original again under the copy's id, so it does not open under the source's. It raises `StoredFile::Holding::NotCopyable`, creating nothing, when the file is not `ready`, has no original, or `workspace` is not the file's own: a figure is never copied across workspaces.
 
+## Avatar originals
+
+A user's avatar has two parts. The browser-drawn cropped `avatar` is the picture everyone sees, and it stays an ordinary attachment. The full upload, kept so the user can re-crop, is a stored file. `UserIdentity` (`app/lib/user_identity.rb`) handles both, inside `Identity#apply`'s one save.
+
+- **A new upload.** `apply(image_original:)` keeps nothing as `avatar_original`. In the same transaction as the user's save, it makes a `processing` stored file:
+  - The user is both its holder and its uploader, and `kind` is `image`.
+  - Its `upload` is named `upload` and is marked analyzed, so the app never opens its bytes.
+  - Any crop goes in `edits["crop"]`.
+  - `StoredFile::ProcessJob` is enqueued once that commits, and cleans and seals it like any image.
+- **Atomic.** If the user's save fails, or the stored file is invalid (an upload that is not an image type), nothing is kept: the transaction rolls back and the uploaded blob is purged. `apply` answers `:invalid` with the errors.
+- **One original.** A new upload releases the user's earlier stored files. It also purges an `avatar_original` attachment from before stored files, once the save commits. Leaving the upload source (to initials or Gravatar) releases them too.
+- **Re-cropping.** A crop sent without a new original updates the stored file's `edits["crop"]`. The coordinates are only kept: nothing draws from them yet, and the picture everyone sees is still the browser's crop.
+- **The cropper's image.** `Identity#cropper_url` answers `/files/:id` for a `ready` stored original, with the signed id for `:stored_file`. That serves the cleaned copy to its user alone (`User#stored_file_visible_to?`), never the sealed original. While the file is `waiting` or `processing`, or if it `failed`, the cropper gets the current `avatar` instead, so it never draws a broken image.
+- **Before stored files.** A user who still has an `avatar_original` attachment keeps it. Its re-crop loads it from its Active Storage URL, and a re-crop's coordinates go in its blob's metadata, as before, until it is re-homed.
+
 ## Sweeping
 
 `StoredFilesSweepJob` runs every hour on the `low` queue and does three things, each in batches. One row's failure is reported with `Rails.error.report` and the sweep carries on.
