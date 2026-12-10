@@ -47,14 +47,16 @@ class Document < ApplicationRecord
       named.each do |node, stored_file|
         next node.remove if decided[stored_file] == :drop
 
-        node["sgid"] = copies[stored_file].attachable_sgid if copies.key?(stored_file)
+        named_now = copies.fetch(stored_file, stored_file)
+        node["sgid"] = named_now.attachable_sgid unless stored_file_id(node["sgid"]) == named_now.id
         strip(node)
       end
     end
 
     def stored_files_named(fragment)
-      rehomed = ready_rehomed_files
-      ids = fragment.find_all(ActionText::Attachment.tag_name).to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed_file_id(node, rehomed) ] }.compact
+      nodes = fragment.find_all(ActionText::Attachment.tag_name)
+      rehomed = rehomed_files_for(nodes)
+      ids = nodes.to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed[blob_id(node["sgid"])]&.id ] }.compact
       stored_files = StoredFile.where(id: ids.values).index_by(&:id)
       ids.transform_values { |id| stored_files[id] }
     end
@@ -62,15 +64,14 @@ class Document < ApplicationRecord
     def stored_file_id(sgid) = model_id(sgid, StoredFile)
 
     # A form loaded before re-homing posts the blob's node, and the blob may be purged: its id is read from the sgid alone.
-    def rehomed_file_id(node, rehomed)
-      stored_file = rehomed[model_id(node["sgid"], ActiveStorage::Blob)] or return
-      node["sgid"] = stored_file.attachable_sgid
-      stored_file.id
-    end
+    def blob_id(sgid) = model_id(sgid, ActiveStorage::Blob)
 
-    # Only a ready file takes the node, as in the re-homing job, so a blob outlives a file processing could still refuse.
-    def ready_rehomed_files
-      stored_files.where(state: "ready").to_h { |stored_file| [ stored_file.details.to_h["rehomed_from_blob_id"], stored_file ] }.except(nil)
+    # Only a ready file takes the node, as in the re-homing job. Read only when a node names a blob, since it decrypts each file's details.
+    def rehomed_files_for(nodes)
+      blob_ids = nodes.filter_map { |node| blob_id(node["sgid"]) }
+      return {} if blob_ids.empty?
+
+      stored_files.where(state: "ready").to_h { |stored_file| [ stored_file.details.to_h["rehomed_from_blob_id"], stored_file ] }.slice(*blob_ids)
     end
 
     def model_id(sgid, model)

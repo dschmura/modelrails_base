@@ -383,6 +383,19 @@ RSpec.describe Document do
         expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ upload.attachable_sgid, "not-an-sgid" ])
       end
 
+      it "decrypts no file's details on a save whose nodes name no blob" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+        upload.reload.process(upload.revision)
+        allow(ActiveRecord::Encryption.encryptor).to receive(:decrypt).and_call_original
+
+        Document.find(document.id).write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(ActiveRecord::Encryption.encryptor).not_to have_received(:decrypt)
+      end
+
       it "matches no file from a blob's id signed for another purpose, or from an sgid that is not one" do
         project = create(:project)
         blob = legacy_blob_upload
