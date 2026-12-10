@@ -10,8 +10,7 @@ class Document < ApplicationRecord
     def write(html, by:, workspace:)
       fragment = ActionText::Fragment.wrap(html)
       nodes = fragment.find_all(ActionText::Attachment.tag_name)
-      named = stored_files_named(nodes)
-      legacy = blobs_named(nodes.reject { |node| named.key?(node) })
+      named, legacy = stored_files_and_blobs_named(nodes)
       decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
       refused = refusals(decided, legacy)
       return refuse(refused) if refused.any?
@@ -19,6 +18,7 @@ class Document < ApplicationRecord
       transaction do
         save! if new_record?
         decided.merge!(rehome(legacy).index_with(:keep))
+        name_by_sgid(legacy)
         claim_waiting(decided)
         release_unnamed(decided)
         copies = copy_held_elsewhere(decided, workspace:)
@@ -33,7 +33,21 @@ class Document < ApplicationRecord
       refuse([ :file_changed ])
     end
 
+    # The posted body as the editor redraws it after a refusal: without each pasted blob, which it would draw and name.
+    def without_pasted(html)
+      fragment = ActionText::Fragment.wrap(html)
+      _, legacy = stored_files_and_blobs_named(fragment.find_all(ActionText::Attachment.tag_name))
+      pasted(legacy).each(&:remove)
+      fragment.to_html
+    end
+
     private
+
+    def stored_files_and_blobs_named(nodes)
+      blobs = blobs_named(nodes)
+      named = stored_files_named(nodes, blobs)
+      [ named, blobs.except(*named.keys) ]
+    end
 
     def claim_waiting(decided) = decided.each { |stored_file, verb| stored_file.claim!(holder: self) if verb == :claim }
 
@@ -56,18 +70,33 @@ class Document < ApplicationRecord
       end
     end
 
-    def stored_files_named(nodes)
-      rehomed = rehomed_files_for(nodes)
-      ids = nodes.to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed[blob_id(node["sgid"])]&.id ] }.compact
+    def stored_files_named(nodes, blobs)
+      rehomed = rehomed_files_for(blobs.values)
+      ids = nodes.to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed[blobs[node]]&.id ] }.compact
       stored_files = StoredFile.where(id: ids.values).index_by(&:id)
       ids.transform_values { |id| stored_files[id] }
     end
 
-    # A node naming a blob, by the id in its sgid, else by the address it carries.
-    def blobs_named(nodes) = nodes.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
+    # A node naming a blob, by the id in its sgid, else by the address it carries; a stored file's node names none.
+    def blobs_named(nodes)
+      nodes.reject { |node| stored_file_id(node["sgid"]) }.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
+    end
+
+    # A node naming its blob by address alone is a remote image to Action Text, which would drop the blob from embeds.
+    def name_by_sgid(legacy)
+      sgids = ActiveStorage::Blob.where(id: legacy.values).to_h { |blob| [ blob.id, blob.attachable_sgid ] }
+      legacy.each { |node, id| node["sgid"] = sgids[id] }
+    end
 
     # Action Text resets embeds from each saved body, so a posted blob they lack was pasted: another document's, or never a body's.
-    def pasted?(legacy) = legacy.any? && legacy.values.difference(embedded_blob_ids).any?
+    def pasted?(legacy) = pasted(legacy).any?
+
+    def pasted(legacy)
+      return [] if legacy.empty?
+
+      embedded = embedded_blob_ids
+      legacy.reject { |_, blob_id| blob_id.in?(embedded) }.keys
+    end
 
     def refusals(decided, legacy) = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
 
@@ -91,8 +120,7 @@ class Document < ApplicationRecord
     def blob_id(sgid) = model_id(sgid, ActiveStorage::Blob)
 
     # Only a ready file takes the node, as in the re-homing job. Read only when a node names a blob, since it decrypts each file's details.
-    def rehomed_files_for(nodes)
-      blob_ids = nodes.filter_map { |node| blob_id(node["sgid"]) }
+    def rehomed_files_for(blob_ids)
       return {} if blob_ids.empty?
 
       stored_files.where(state: "ready").to_h { |stored_file| [ stored_file.details.to_h["rehomed_from_blob_id"], stored_file ] }.slice(*blob_ids)

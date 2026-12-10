@@ -318,6 +318,51 @@ RSpec.describe Document do
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
 
+      {
+        "three slashes after its scheme" => ->(path) { "https:///app.example.com#{path}" },
+        "four mixed slashes after its scheme" => ->(path) { "http:/\\//app.example.com#{path}" },
+        "a leading control character" => ->(path) { "\x01#{path}" },
+        "leading control characters and a space" => ->(path) { "\x1f\x01 #{path}" }
+      }.each do |spelling, address|
+        it "refuses another workspace's blob whose address is spelled with #{spelling}" do
+          project = create(:project)
+          document = document_in(project)
+          blob = legacy_blob_upload
+          legacy_body_in(create(:project), blob)
+          node = %(<action-text-attachment content-type="image/jpeg" url="#{address.call(RichTextImage.path(blob, [ 1024, 768 ]))}"></action-text-attachment>)
+
+          document.write("<p>Typed words</p>#{node}", by: project.created_by, workspace: project.workspace)
+
+          expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+        end
+
+        it "re-homes the document's own blob whose address is spelled with #{spelling}" do
+          project = create(:project)
+          blob = legacy_blob_upload
+          document, = legacy_body_in(project, blob)
+          node = %(<action-text-attachment content-type="image/jpeg" url="#{address.call(RichTextImage.path(blob, [ 1024, 768 ]))}"></action-text-attachment>)
+
+          written = Document.find(document.id).write(node, by: project.created_by, workspace: project.workspace)
+
+          aggregate_failures do
+            expect(written.errors).to be_empty
+            expect(document.stored_files.sole.details["rehomed_from_blob_id"]).to eq(blob.id)
+            expect(stored_nodes(document).map { |stored| stored["sgid"] }).to eq([ blob.attachable_sgid ])
+          end
+        end
+      end
+
+      it "saves an image whose address is no route of the app as the remote image it is" do
+        project = create(:project)
+        document = document_in(project)
+        remote = %(<action-text-attachment content-type="image/jpeg" url="/nowhere/chart.jpg"></action-text-attachment>)
+
+        written = document.write("<p>Typed words</p>#{remote}", by: project.created_by, workspace: project.workspace)
+
+        expect(written.errors).to be_empty
+        expect(stored_nodes(document).sole["url"]).to eq("/nowhere/chart.jpg")
+      end
+
       it "refuses a blob pasted from another document in the workspace, saving and re-homing nothing" do
         project = create(:project)
         document = document_in(project)
@@ -365,6 +410,35 @@ RSpec.describe Document do
         expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
         expect(document.reload.body.to_plain_text).to eq("Default content")
       end
+
+      {
+        "the representation route without redirect" => ->(path) { path.sub("/representations/redirect/", "/representations/") },
+        "the representation proxy route" => ->(path) { path.sub("/representations/redirect/", "/representations/proxy/") },
+        "the blob route without redirect" => ->(path) { path.sub(%r{/representations/redirect/([^/]+)/[^/]+/}, '/blobs/\1/') },
+        "the blob proxy route" => ->(path) { path.sub(%r{/representations/redirect/([^/]+)/[^/]+/}, '/blobs/proxy/\1/') },
+        "a dot segment" => ->(path) { "/files/..#{path}" },
+        "an encoded dot segment" => ->(path) { "/files/%2E%2e#{path}" },
+        "a doubled slash" => ->(path) { path.sub("/rails/", "/rails//") },
+        "backslashes" => ->(path) { path.tr("/", "\\") },
+        "a host and a dot segment" => ->(path) { "https://app.example.com/files/./..#{path}" },
+        "a space in its name" => ->(path) { path.sub("file.jpg", "my file.jpg") },
+        "a newline and a tab inside it" => ->(path) { path.sub("active_storage", "active_\n\tstorage") },
+        "leading whitespace" => ->(path) { "  #{path}" },
+        "a query holding dot segments" => ->(path) { "#{path}?back=/../.." }
+      }.each do |shape, address|
+        it "refuses another workspace's blob named only by its address through #{shape}" do
+          project = create(:project)
+          document = document_in(project)
+          blob = legacy_blob_upload
+          legacy_body_in(create(:project), blob)
+          node = %(<action-text-attachment content-type="image/jpeg" url="#{address.call(RichTextImage.path(blob, [ 1024, 768 ]))}"></action-text-attachment>)
+
+          document.write("<p>Typed words</p>#{node}", by: project.created_by, workspace: project.workspace)
+
+          expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+          expect(document.reload.body.to_plain_text).to eq("Default content")
+        end
+      end
     end
 
     describe "a node naming a blob its saved body embeds" do
@@ -398,6 +472,44 @@ RSpec.describe Document do
         aggregate_failures do
           expect(document.reload.stored_files).to eq([ stored_file ])
           expect(stored_nodes(document).map { |node| [ node["sgid"], node["url"] ] }).to eq([ [ stored_file.reload.attachable_sgid, nil ] ])
+        end
+      end
+
+      it "names the ready re-homed file from a node naming its blob only by address, so the blob is purged and the file stays" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, html = legacy_body_in(project, blob)
+        document.write(html, by: project.created_by, workspace: project.workspace)
+        stored_file = document.stored_files.sole
+        stored_file.process(stored_file.revision)
+        addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
+
+        Document.find(document.id).write(addressed, by: project.created_by, workspace: project.workspace)
+        first_save = stored_nodes(document).map { |node| [ node["sgid"], node["url"] ] }
+        perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
+        Document.find(document.id).write(document.reload.body.body.to_html, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(first_save).to eq([ [ stored_file.attachable_sgid, nil ] ])
+          expect(ActiveStorage::Blob.exists?(blob.id)).to be(false)
+          expect(stored_file.reload).to have_attributes(state: "ready", holder: document)
+        end
+      end
+
+      it "keeps a blob named only by its address embedded while its re-homed file processes, naming it by sgid" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, html = legacy_body_in(project, blob)
+        document.write(html, by: project.created_by, workspace: project.workspace)
+        processing = document.stored_files.sole
+        addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
+
+        Document.find(document.id).write(addressed, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ blob.attachable_sgid ])
+          expect(document.body.embeds.blobs).to eq([ blob ])
+          expect(processing.reload).to have_attributes(state: "processing", holder: document)
         end
       end
 
@@ -579,6 +691,17 @@ RSpec.describe Document do
         end
 
         expect(reads).to eq(0)
+      end
+
+      it "never reads a stored file's node for the blob its address names" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        allow(StoredFile).to receive(:legacy_blob).and_call_original
+
+        document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(StoredFile).not_to have_received(:legacy_blob)
       end
 
       it "decrypts no file's details on a save whose nodes name no blob" do
