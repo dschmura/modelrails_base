@@ -114,7 +114,7 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 
 ## Sweeping
 
-`StoredFilesSweepJob` runs every hour on the `low` queue and does three things, each in batches. One row's failure is reported with `Rails.error.report` and the sweep carries on.
+`StoredFilesSweepJob` does three things, each in batches. One row's failure is reported with `Rails.error.report` and the sweep carries on.
 
 - **Unclaimed uploads.** A `waiting` file with no holder, created more than `sweep_after` ago, is destroyed, and its attachments are purged. `sweep_after` is 2 days, in `config/stored_files.yml`. A younger file is kept, and so is a `waiting` file that has a holder. The check and the destroy happen in one transaction, so a save that claims the file first wins. A draft left open past the grace period therefore loses its unsaved uploads, and they are dropped on save.
 - **Stuck files.** A file left `processing` for longer than `StoredFile::Processing::STUCK_AFTER` (30 minutes) is marked `failed` with the failure `stuck`, and its raw upload is purged. The write is guarded on the state and the revision, so a job that finishes at the same moment wins.
