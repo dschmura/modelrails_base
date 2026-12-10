@@ -30,10 +30,13 @@ class StoredFile < ApplicationRecord
 
   def owner = holder ? holder.stored_file_owner(self) : uploader
 
-  def visible_to?(user) = holder ? holder.stored_file_visible_to?(user, self) : user == uploader
+  # Someone not signed in is refused first, so no holder or missing uploader can match them nil to nil.
+  def visible_to?(user) = !user.nil? && (holder ? holder.stored_file_visible_to?(user, self) : user == uploader)
 
   # No uploader, as for a file re-homed from before stored files, means nobody gets the original.
-  def original_for?(user) = uploader_id.present? && (holder ? holder.stored_file_original_for?(user, self) : user == uploader)
+  def original_for?(user) = !user.nil? && uploaded? && (holder ? holder.stored_file_original_for?(user, self) : user == uploader)
+
+  def uploaded? = uploader_id.present?
 
   def shown_details_hash = details.to_h.slice(*shown_details)
 

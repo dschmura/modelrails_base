@@ -58,5 +58,22 @@ RSpec.describe StoredFile do
 
       expect(answers).to eq(creator: true, member: true, client: true, nobody: false, outsider: false)
     end
+
+    it "is neither visible nor its original served to no one signed in, when nothing holds it either" do
+      loose = create(:stored_file, uploader: nil, workspace: create(:workspace))
+
+      answers = [ loose.visible_to?(nil), loose.original_for?(nil) ]
+
+      expect(answers).to eq([ false, false ])
+    end
+  end
+
+  it "shows a file with an uploader to no one signed in, held or not" do
+    loose = create(:stored_file)
+    held = create(:stored_file, holder: create(:user))
+
+    answers = [ loose.visible_to?(nil), loose.original_for?(nil), held.visible_to?(nil), held.original_for?(nil) ]
+
+    expect(answers).to eq([ false, false, false, false ])
   end
 end
