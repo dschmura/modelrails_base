@@ -46,7 +46,7 @@ When switching away from the upload source, both attachments are purged to save 
 
 ### Accepted Formats
 
-PNG, JPEG, GIF, WebP in the picker's file chooser; the model validations (`ApplicationRecord::IMAGE_CONTENT_TYPES`) also accept HEIC, HEIF and AVIF. GIF uploads show a warning that the crop result will be a static frame.
+PNG, JPEG, GIF, WebP in the picker's file chooser; the model validations (`ApplicationRecord::IMAGE_CONTENT_TYPES`) also accept HEIC, HEIF and AVIF. GIF uploads show a warning that the crop result will be a static frame. An original is checked by its bytes, not its name or declared type: a PDF or SVG is refused before anything is saved, and the earlier original stays.
 
 This allowlist is also what keeps avatars and logos clear of the libvips loaders Active Storage blocks as of Rails 8.1.3.1 — all six still transform normally. See [Security](security.md) for what changed and which formats no longer generate variants.
 
@@ -54,7 +54,12 @@ This allowlist is also what keeps avatars and logos clear of the libvips loaders
 
 **Sources:** upload, initials
 
-Same pattern as user avatars but without Gravatar. Workspace logos use `logo` and `logo_original` attachments with the same size limits and format restrictions.
+Same pattern as user avatars but without Gravatar. The cropped `logo` is an attachment everyone in the workspace sees, drawn by the browser (max 5 MB). The full upload, kept for re-cropping, is a [stored file](stored-files.md#workspace-logo-originals) the workspace holds, uploaded by the admin who saved it, with its crop in `edits["crop"]`. Workspaces that uploaded before stored files keep a `logo_original` attachment until slice 10d re-homes it; a new upload purges it.
+
+- **One original.** A new upload by any admin replaces (destroys) the earlier original, whoever uploaded it.
+- **No original until it is ready.** The job seals it; until then no one can download it.
+- **Who sees it.** Members see the cleaned copy, and no one does while the workspace is suspended or once it is deleted, the uploader included. The uploader alone gets the original, even after leaving the workspace, since those are their own bytes.
+- **A failed original.** The admin gets no message. The logo they saved keeps showing, and re-cropping works from it.
 
 ## Color System
 
@@ -101,12 +106,12 @@ The crop interface uses Cropper.js v2 with:
 
 When a user re-opens the crop view for an existing upload, the uncropped image is loaded, not the previously cropped version. This prevents progressive quality degradation from re-cropping a JPEG multiple times. The picker asks `Identity#cropper_url` where to load it from:
 
-- **A user's stored original, once ready:** its cleaned copy through the files route (`/files/:id`), never the original and never an Active Storage URL.
-- **While that file is still processing, or if it failed:** the current cropped avatar.
-- **A user's `avatar_original` from before stored files, and a workspace logo:** the attachment's own URL, as before.
+- **A stored original, once ready:** its cleaned copy through the files route (`/files/:id`), never the original and never an Active Storage URL. A user's is served to that user alone. A workspace's is served to its members, so any admin can re-crop it; only the admin who uploaded it gets the original.
+- **While that file is still processing, or if it failed:** the current cropped avatar or logo.
+- **An `avatar_original` or `logo_original` from before stored files:** the attachment's own URL, as before, until it is re-homed.
 
 ## Removing an Image
 
-The delete action (`DELETE /settings/avatar` or `DELETE /workspaces/:slug/logo`) purges both attachments and resets the source to "initials". This uses a standard `button_to` with `method: :delete` — no custom JavaScript fetch needed.
+The delete action (`DELETE /settings/avatar` or `DELETE /workspaces/:slug/logo`) purges both attachments, releases the stored original, and resets the source to "initials". This uses a standard `button_to` with `method: :delete` — no custom JavaScript fetch needed.
 
 The picker takes the remove target as its own required local, `remove_url:`, separate from `form_url:`, which is where saves go. They are different resources: a workspace's logo saves through `workspaces#update`, so passing its `form_url` as the remove target would send **Remove photo** to `workspaces#destroy` and discard the whole workspace (#1402). A new caller names both.
