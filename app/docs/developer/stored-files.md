@@ -81,6 +81,10 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Drawing it.** The document form sets `data-blob-url-template` to the preview route (`stored_file_preview_path(":signed_id")`), so the editor draws a new image from it; Lexxy's default template would point at an Active Storage blob route that does not know the stored file's signed id. A PDF is drawn as a file figure and never reads the template.
 - **Unclaimed.** The file stays `waiting` until its document is saved, which claims it; a later change sweeps uploads never saved. The global `/rails/active_storage/direct_uploads` route refuses images and PDFs, so a document can only upload through its project.
 
+## Rich text without files
+
+A rich-text field gets attachments only when it passes its own upload route (`data: { direct_upload_url: }`, as the document form does). Any other `rich_text_area` renders its editor with Lexxy's `attachments="false"`: no attach buttons, and a dropped or pasted file is ignored. `config/initializers/rich_text_attachments.rb` does this once for every field; a field may still pass `attachments:` itself. Adding images to another rich-text field is a later recipe.
+
 ## Processing
 
 `StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
