@@ -89,6 +89,20 @@ RSpec.describe "The stored files operations" do
       .to eq([ StoredFile::PdfCleaning::DECRYPT, StoredFile::PdfCleaning::STRUCTURE, StoredFile::PdfCleaning::REWRITE, StoredFile::PdfCleaning::SUCCEEDED ])
   end
 
+  def cell_ceiling
+    configured = nil
+    allow(HotCell).to receive(:limits) { |**options| configured = HotCell::Configuration.new(**options) }
+    load Rails.root.join("hotcell/config.rb").to_s
+    configured.limits
+  end
+
+  it "declares limits the cell's own ceiling leaves as they are, with room to copy in the largest PDF the app accepts" do
+    limits = pdf_operation.limits
+
+    expect(limits.clamped_to(cell_ceiling).to_h).to eq(limits.to_h)
+    expect(limits[:file_size]).to be >= StoredFiles.config.pdf[:size]
+  end
+
   it "opens a PDF into its decrypted bytes and its structure as JSON" do
     decrypted, structure = perform_qpdf([ scripted_pdf ], step: "open")
 

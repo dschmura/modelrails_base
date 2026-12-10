@@ -51,7 +51,7 @@ end
 class StoredFilesPdfQpdf < ::HotCell::Operation
   operation "stored_files.pdf.qpdf"
 
-  limits deadline: 20, memory: 1024 * 1024**2, file_size: 128 * 1024**2, open_files: 64
+  limits deadline: 20, memory: 1024 * 1024**2, file_size: 64 * 1024**2, open_files: 64
 
   # The app's own qpdf arguments, kept equal by spec/config/hot_cell_stored_files_operation_spec.rb.
   DECRYPT = %w[--decrypt --remove-restrictions].freeze
