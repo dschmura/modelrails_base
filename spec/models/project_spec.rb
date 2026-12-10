@@ -325,5 +325,24 @@ RSpec.describe Project, type: :model do
 
       expect(project.logo_file).to have_attributes(state: "failed", failure: "too_large")
     end
+
+    it "lets go of the earlier logo once a new one is uploaded" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      newer = project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by)
+
+      expect(project.stored_files).to eq([ newer ])
+      expect(StoredFile.exists?(earlier.id)).to be(false)
+    end
+
+    it "keeps the earlier logo when the new upload is not a file it can take" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      expect { project.upload_logo!(StringIO.new("not an image"), by: project.created_by) }.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(project.reload.logo_file).to eq(earlier)
+    end
   end
 end
