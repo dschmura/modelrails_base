@@ -15,6 +15,7 @@ class StoredFile < ApplicationRecord
         IO.copy_stream(io, source)
         source.flush
         raise Refused.new(:not_allowed) unless sniffed_type(source) == CONTENT_TYPE
+        raise Refused.new(:locked) if locked?(source.path)
 
         Tempfile.create([ "cleaned", ".pdf" ], binmode: true) do |cleaned|
           rewrite(source.path, cleaned.path)
@@ -23,12 +24,21 @@ class StoredFile < ApplicationRecord
       end
     end
 
+    # qpdf exits 0 from --requires-password only when a password it was not given is needed to open the file.
+    def locked?(source)
+      _, status = run_qpdf("--requires-password", source)
+      status&.zero?
+    end
+
     def rewrite(source, destination)
       qpdf!("--decrypt", "--remove-restrictions", "--object-streams=generate", "--linearize", source, destination)
     end
 
     def qpdf!(*arguments)
-      run_qpdf(*arguments) or raise Refused.new(:not_cleaned)
+      output, status = run_qpdf(*arguments)
+      raise Refused.new(:not_cleaned) unless SUCCEEDED.include?(status)
+
+      output
     end
 
     # Killed at the deadline and its output discarded, as Details runs exiftool; stderr is read and dropped.
@@ -40,7 +50,7 @@ class StoredFile < ApplicationRecord
         Process.kill("KILL", waiter.pid) unless finished
         waiter.join
         output, = readers.map(&:value)
-        output if finished && SUCCEEDED.include?(waiter.value.exitstatus)
+        [ output, waiter.value.exitstatus ] if finished
       end
     end
 
@@ -50,6 +60,6 @@ class StoredFile < ApplicationRecord
       Marcel::MimeType.for(source)
     end
 
-    private_class_method :rewrite, :qpdf!, :run_qpdf, :sniffed_type
+    private_class_method :locked?, :rewrite, :qpdf!, :run_qpdf, :sniffed_type
   end
 end

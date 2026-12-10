@@ -63,5 +63,11 @@ RSpec.describe StoredFile::PdfCleaning do
       expect(encrypted?(cleaned.bytes)).to be(false)
       expect(cleaned).to have_attributes(content_type: "application/pdf", extension: "pdf", width: nil, height: nil)
     end
+
+    it "refuses a PDF that needs a password to open" do
+      locked = encrypted(plain_pdf, user: "secret")
+
+      expect(refusal_of(locked)).to eq(:locked)
+    end
   end
 end
