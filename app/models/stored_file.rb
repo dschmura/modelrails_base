@@ -32,7 +32,8 @@ class StoredFile < ApplicationRecord
 
   def visible_to?(user) = holder ? holder.stored_file_visible_to?(user, self) : user == uploader
 
-  def original_for?(user) = holder ? holder.stored_file_original_for?(user, self) : user == uploader
+  # No uploader, as for a file re-homed from before stored files, means nobody gets the original.
+  def original_for?(user) = uploader_id.present? && (holder ? holder.stored_file_original_for?(user, self) : user == uploader)
 
   def shown_details_hash = details.to_h.slice(*shown_details)
 
@@ -61,7 +62,7 @@ class StoredFile < ApplicationRecord
   end
 
   def known_detail!(field, by)
-    raise NotOwner unless by == owner
+    raise NotOwner unless owner && by == owner
     raise ArgumentError, "unknown detail #{field.inspect}" unless Details::FIELDS.include?(field)
 
     field

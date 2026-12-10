@@ -18,5 +18,45 @@ RSpec.describe StoredFile do
 
       expect(figure.reload.uploader).to be_nil
     end
+
+    it "serves its original to nobody: not the document's creator, a member, a client, or no one signed in" do
+      figure, people = shared_document_figure
+
+      answers = people.transform_values { |user| figure.original_for?(user) }
+
+      expect(answers).to eq(creator: false, member: false, client: false, nobody: false)
+    end
+
+    it "previews its upload to nobody, no one signed in included" do
+      figure, people = shared_document_figure
+
+      answers = people.transform_values { |user| StoredFilePolicy.new(user, figure).preview? }
+
+      expect(answers).to eq(creator: false, member: false, client: false, nobody: false)
+    end
+
+    it "lets nobody show or hide a detail, no one signed in included" do
+      figure, people = shared_document_figure
+
+      refused = people.transform_values do |user|
+        [ -> { figure.show_detail!("title", by: user) }, -> { figure.hide_detail!("title", by: user) } ].all? do |change|
+          change.call
+          false
+        rescue StoredFile::NotOwner
+          true
+        end
+      end
+
+      expect(refused).to eq(creator: true, member: true, client: true, nobody: true)
+    end
+
+    it "is still shown, cleaned, to whoever its document lets see it" do
+      figure, people = shared_document_figure
+      outsider = add_member(figure.workspace).user
+
+      answers = people.merge(outsider:).transform_values { |user| figure.visible_to?(user) }
+
+      expect(answers).to eq(creator: true, member: true, client: true, nobody: false, outsider: false)
+    end
   end
 end
