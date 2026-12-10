@@ -151,7 +151,7 @@ A user's avatar has two parts. The browser-drawn cropped `avatar` is the picture
 - **Re-cropping.** A crop sent without a new original updates the stored file's `edits["crop"]`. The coordinates are only kept, and the picture everyone sees is still the browser-drawn `avatar`.
 - **An unserved public copy.** `User#stored_file_cropped?` is true, so [processing](#processing) also makes a `public_variant` of the cleaned file cut to `edits["crop"]`. Nothing serves it yet: it waits for app-side cropping, a later release.
 - **The cropper's image.** `Identity#cropper_url` answers `/files/:id` for a `ready` stored original, with the signed id for `:stored_file`. That serves the cleaned copy to its user alone (`User#stored_file_visible_to?`), never the sealed original. While the file is `waiting` or `processing`, or if it `failed`, the cropper gets the current `avatar` instead, so it never draws a broken image.
-- **Before stored files.** A user who still has an `avatar_original` attachment keeps it. Its re-crop loads it from its Active Storage URL, and a re-crop's coordinates go in its blob's metadata, as before, until it is re-homed: a later slice moves each such attachment onto a stored file the user holds and purges the attachment.
+- **Before stored files.** A user who still has an `avatar_original` attachment keeps it until [the original re-homing job](#avatar-and-logo-originals-from-before-release-1) moves it onto a stored file the user holds. Until then its re-crop loads it from its Active Storage URL, as before, and a re-crop's coordinates go in its blob's metadata.
 
 ## Workspace logo originals
 
@@ -163,7 +163,7 @@ A workspace's logo works as a user's avatar does (see [Avatar originals](#avatar
 - **One original.** A new upload releases (destroys) every stored file the workspace holds, so a second admin's upload replaces the first admin's original, which then exists for no one. This assumes every stored file a workspace holds is its logo, which is true in the base; a fork that has workspaces hold other files must narrow it. It also purges a `logo_original` attachment from before stored files, once the save commits. Going back to initials, or removing the logo, releases them too.
 - **An unserved public copy.** `Workspace#stored_file_cropped?` is true, so processing also makes a `public_variant` cut to `edits["crop"]`, which nothing serves yet. App-side cropping is a later release.
 - **A failed original.** If the job refuses it (an image over 100 megapixels, say), the admin gets no message. The browser-drawn `logo` they saved keeps showing, and the cropper re-crops from it.
-- **Before stored files.** A workspace that still has a `logo_original` attachment keeps it until slice 10d re-homes it onto a stored file the workspace holds. Until then the cropper loads it from its Active Storage URL, as before, and a re-crop's coordinates go in its blob's metadata.
+- **Before stored files.** A workspace that still has a `logo_original` attachment keeps it until [the original re-homing job](#avatar-and-logo-originals-from-before-release-1) moves it onto a stored file the workspace holds, with no uploader. Until then the cropper loads it from its Active Storage URL, as before, and a re-crop's coordinates go in its blob's metadata.
 
 ## Sweeping
 
@@ -292,3 +292,25 @@ Before stored files, an image or PDF in a document was a bare Active Storage blo
 **The fork step.** `db/migrate/20261210210000_enqueue_stored_file_rehoming.rb` enqueues the job once, when a fork's existing database runs its pending migrations (`bin/docker-entrypoint` runs `bin/rails db:prepare` on deploy). A new database loads `db/schema.rb` instead and has nothing to re-home. The migration writes no rows; it reads one, to enqueue nothing where no document has rich text, since the replay from zero in `spec/migrations/fresh_database_migration_spec.rb` has no Solid Queue tables to enqueue into. It looks the job up by name, so replaying the migrations from zero still works after the job is renamed or removed, and then it enqueues nothing. Its `down` does nothing: a re-homed file is not turned back into a bare blob. If a fork's queue database is not ready when this migration runs on a database with documents, the migration fails loudly; prepare the queue database, then run `StoredFile::RehomeJob.perform_later` by hand.
 
 **Not yet.** `Document#write` re-homing a legacy node on every save comes next.
+
+### Avatar and logo originals from before Release 1
+
+Before stored files, the full upload behind an avatar or a workspace logo was kept as an `avatar_original` or `logo_original` attachment: raw, with any GPS it carries, and with the crop in its blob's metadata. `StoredFile::RehomeOriginalsJob` (`app/jobs/stored_file/rehome_originals_job.rb`) moves each one onto a stored file, so it is cleaned and sealed like a new upload (see [Avatar originals](#avatar-originals) and [Workspace logo originals](#workspace-logo-originals)). It is a separate job from `StoredFile::RehomeJob`: that one rewrites nodes in document bodies, and `rehome_blob!` takes only a document as holder, while here the holder is a user or a workspace and finishing means purging an attachment, not rewriting a node.
+
+- **Which originals.** `StoredFile::RehomeOriginalsJob.legacy_originals` is every `ActiveStorage::Attachment` named `avatar_original` on a `User` or `logo_original` on a `Workspace`. The job walks them in id order, `BATCH_SIZE` (100) at a time, on the `low` queue, with the same cursor, `waiting` flag and `PASS_WAIT` (5 minutes) as `StoredFile::RehomeJob`: a full batch enqueues the next from the last attachment's id, and a pass that left a file processing runs again from the start after the wait.
+- **The stored file.** Its `upload` is a copy of the attachment's bytes, named `upload` and marked analyzed, so Active Storage never analyzes them (the job reads only enough to tell an image from a PDF or SVG); `kind` is `image`, and it starts `processing` with `ProcessJob` enqueued. Its `details` keep the blob's id as `rehomed_from_blob_id`, which is how a later pass finds it again rather than making a second. The crop in the blob's metadata, if any, goes into `edits["crop"]` unchanged: Release 1 does no crop scaling, since the picture everyone sees is still drawn by the browser.
+- **Who uploaded it.** An avatar's holder and uploader are its user, as for a new upload: it is their own picture, so they get the sealed original. A logo's holder and `workspace` are the workspace, and its uploader is nil, because nobody recorded which admin uploaded it. A file with no uploader gives its original to nobody (see [The record and who may see a file](#the-record-and-who-may-see-a-file)); its members still get the cleaned copy, as for any logo.
+- **The attachment goes only once the file is ready.** Each pass looks at the file's state:
+  - `waiting` or `processing`: the attachment stays and the pass is waiting. The cropper still loads it from its Active Storage URL, since `cropper_url` takes a stored original only once it is `ready`.
+  - `ready`: the job purges the attachment. The cropper now loads the cleaned copy from `/files/:id`.
+  - `failed`: the attachment stays for good, since processing purged the file's copy of the bytes, and the job reports `NotRehomed` with the failure through `Rails.error.report`.
+- **What it leaves.** Each of these keeps its attachment and is reported through `Rails.error.report` with its `attachment_id`, and the job goes on to the next:
+  - bytes that are not an image (a PDF or SVG, whatever it was named), by `StoredFile::Cleaning.image_bytes?`;
+  - a user or workspace that already holds a stored file not re-homed from this blob, such as a new upload whose save did not get to purge the attachment, so it never gets a second original;
+  - any other error, such as bytes missing from storage.
+
+  A failed file is reported again on every later run, since its attachment is still there.
+- **Safe to run again.** The lookup and the create run inside the holder's transaction, and SQLite lets one writer in at a time, so two runs cannot make two files. A later run finds the file it made, and once the attachment is purged it no longer reads that holder at all.
+- **Watching it.** `StoredFile::RehomeOriginalsJob.legacy_originals_remaining` counts the attachments still there. It reaches 0 once the job, its re-enqueues and the cleaning finish, except for the originals listed under What it leaves.
+
+**Not yet.** Nothing enqueues this job on its own: a migration that does, as a fork step, is a later slice. Until then, run `StoredFile::RehomeOriginalsJob.perform_later` by hand once after deploying.
