@@ -9,12 +9,12 @@ class Document < ApplicationRecord
   has_rich_text :body
   has_one :resource, as: :resourceable, dependent: :destroy
 
-  # Whoever can read the document today: a member of its project, or a client its project shows it to.
+  # Whoever could open the document page today, through that page's own gates. See /docs/developer/stored-files.
   def stored_file_visible_to?(user, _stored_file)
-    return false unless resource
+    return false unless resource&.kept?
 
     project = resource.project
-    project.project_memberships.exists?(user: user) ||
+    (project.kept? && project.workspace.opens_for?(user) && project.project_memberships.exists?(user: user)) ||
       (project.reached_by_client?(user) && project.client_visible_resources.exists?(id: resource.id))
   end
 end
