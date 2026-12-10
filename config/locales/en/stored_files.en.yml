@@ -13,3 +13,8 @@ en:
     stored_file:
       failed: "This file could not be kept."
       preparing: "This image is being prepared."
+    editor:
+      too_large_image: "%{name} is %{size}. Images can be up to %{limit}."
+      too_large_pdf: "%{name} is %{size}. PDFs can be up to %{limit}."
+      type_not_allowed: "%{name} can't be added. Add an image or a PDF."
+      upload_failed: "%{name} couldn't be added. Check your connection and try again."
