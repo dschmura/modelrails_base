@@ -8,21 +8,21 @@ RSpec.describe "Rich-text fields and attachments", type: :helper do
     editor = Capybara.string(helper.rich_textarea_tag("note", "<p>Hi</p>")).find("lexxy-editor")
 
     expect(editor["attachments"]).to eq("false")
-    expect(editor["data-direct-upload-url"].to_s).not_to include("direct_uploads")
+    expect(editor["data-direct-upload-url"]).to eq("")
   end
 
   it "does the same for a field built through the form helper" do
     editor = Capybara.string(helper.rich_text_area(:document, :body)).find("lexxy-editor")
 
     expect(editor["attachments"]).to eq("false")
-    expect(editor["data-direct-upload-url"].to_s).not_to include("direct_uploads")
+    expect(editor["data-direct-upload-url"]).to eq("")
   end
 
   it "leaves attachments on, with the given upload URL, when the field passes its own" do
     editor = Capybara.string(helper.rich_textarea_tag("note", nil, data: { direct_upload_url: "/projects/1/files" })).find("lexxy-editor")
 
     expect(editor["data-direct-upload-url"]).to eq("/projects/1/files")
-    expect(editor).to have_no_css("[attachments]")
+    expect(editor["attachments"]).to be_nil
   end
 
   it "respects an explicit attachments: true on a field with no upload URL" do
@@ -35,5 +35,19 @@ RSpec.describe "Rich-text fields and attachments", type: :helper do
     editor = Capybara.string(helper.rich_textarea_tag("note", nil, attachments: false, data: { direct_upload_url: "/projects/1/files" })).find("lexxy-editor")
 
     expect(editor["attachments"]).to eq("false")
+  end
+
+  it "reads a string-keyed upload URL as given" do
+    editor = Capybara.string(helper.rich_textarea_tag("note", nil, "data" => { "direct_upload_url" => "/projects/1/files" })).find("lexxy-editor")
+
+    expect(editor["data-direct-upload-url"]).to eq("/projects/1/files")
+    expect(editor["attachments"]).to be_nil
+  end
+
+  it "reads a top-level data-direct-upload-url as given" do
+    editor = Capybara.string(helper.rich_textarea_tag("note", nil, "data-direct-upload-url": "/projects/1/files")).find("lexxy-editor")
+
+    expect(editor["data-direct-upload-url"]).to eq("/projects/1/files")
+    expect(editor["attachments"]).to be_nil
   end
 end
