@@ -84,5 +84,52 @@ RSpec.describe StoredFile::SvgDrawing do
     it "refuses SVGZ" do
       expect(refused_reason(ActiveSupport::Gzip.compress(plain_svg))).to eq(:not_allowed)
     end
+
+    it "refuses a drawing libvips cannot draw" do
+      expect(refused_reason(svg(attributes: 'width="0" height="0"'))).to eq(:not_cleaned)
+    end
+  end
+
+  describe "refusing what is too large to draw" do
+    def refused_reason(source)
+      drawn(source)
+    rescue StoredFile::Cleaning::Refused => refusal
+      refusal.reason
+    end
+
+    def padded_to(bytesize)
+      source = plain_svg
+      source.sub("</svg>", "<!--#{'x' * (bytesize - source.bytesize - 7)}--></svg>")
+    end
+
+    def with_elements(count) = svg("<g/>" * (count - 1))
+
+    it "draws an SVG of exactly the size limit" do
+      expect(drawn(padded_to(StoredFiles.config.svg[:size])).width).to eq(40)
+    end
+
+    it "refuses an SVG over the size limit" do
+      expect(refused_reason(padded_to(StoredFiles.config.svg[:size] + 1))).to eq(:too_large)
+    end
+
+    it "draws an SVG of exactly the element cap" do
+      expect(drawn(with_elements(described_class::ELEMENT_CAP)).width).to eq(40)
+    end
+
+    it "refuses an SVG over the element cap" do
+      expect(refused_reason(with_elements(described_class::ELEMENT_CAP + 1))).to eq(:too_large)
+    end
+
+    it "draws a declared size of exactly the pixel cap" do
+      side = Math.sqrt(StoredFiles.config.image.pixels).to_i
+
+      expect(drawn(svg(attributes: %(width="#{side}" height="#{side}"))).width).to eq(StoredFiles.config.image.longest_side)
+    end
+
+    it "refuses a declared size over the pixel cap" do
+      side = Math.sqrt(StoredFiles.config.image.pixels).to_i
+
+      expect(refused_reason(svg(attributes: %(width="#{side + 1}" height="#{side}")))).to eq(:too_large)
+    end
   end
 end

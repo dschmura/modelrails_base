@@ -9,18 +9,21 @@ class StoredFile < ApplicationRecord
     GZIP = "\x1F\x8B".b.freeze
     # Strict, with no network, no DTD loading and no entity expansion: a parse error is a refusal, never recovered.
     PARSING = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
+    # A detailed illustration runs to a few thousand elements; 1 MB of empty groups would be 250,000 for librsvg to walk.
+    ELEMENT_CAP = 20_000
 
     module_function
 
     def draw(io)
-      source = io.read
-      checked(source)
-      opened do
-        header = Vips::Image.svgload_buffer(source)
-        side = StoredFiles.config.image.longest_side
-        scale = [ 1.0, side.to_f / [ header.width, header.height ].max ].min
-        drawn(Vips::Image.svgload_buffer(source, scale:))
-      end
+      limit = StoredFiles.config.svg[:size]
+      source = io.read(limit + 1).to_s
+      raise Refused.new(:too_large) if source.bytesize > limit
+
+      raise Refused.new(:too_large) if checked(source).xpath("count(//*)") > ELEMENT_CAP
+
+      opened { drawn(source) }
+    rescue Vips::Error
+      raise Refused.new(:not_cleaned)
     end
 
     # Undefined entities fail the strict parse, and declared ones need the DOCTYPE that is refused.
@@ -47,7 +50,13 @@ class StoredFile < ApplicationRecord
       end
     end
 
-    def drawn(image)
+    # The declared size, as librsvg reads it from the header, is held to the pixel cap before a pixel is drawn.
+    def drawn(source)
+      header = Vips::Image.svgload_buffer(source)
+      raise Refused.new(:too_large) if header.width * header.height > StoredFiles.config.image.pixels
+
+      side = StoredFiles.config.image.longest_side
+      image = Vips::Image.svgload_buffer(source, scale: [ 1.0, side.to_f / [ header.width, header.height ].max ].min)
       bytes = image.write_to_buffer(".png", strip: true)
       Cleaned.new(bytes:, content_type: "image/png", extension: "png", width: image.width, height: image.height)
     end
