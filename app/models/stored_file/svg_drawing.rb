@@ -6,7 +6,6 @@ class StoredFile < ApplicationRecord
     LOADER = "VipsForeignLoadSvgBuffer"
     OPENING = Mutex.new
     SVG_NAMESPACES = [ nil, "http://www.w3.org/2000/svg" ].freeze
-    GZIP = "\x1F\x8B".b.freeze
     # Strict, with no network, no DTD loading and no entity expansion: a parse error is a refusal, never recovered.
     PARSING = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
     # A detailed illustration runs to a few thousand elements; 1 MB of empty groups would be 250,000 for librsvg to walk.
@@ -35,7 +34,6 @@ class StoredFile < ApplicationRecord
       limit = StoredFiles.config.svg[:size]
       source = io.read(limit + 1).to_s
       raise Refused.new(:too_large) if source.bytesize > limit
-      raise Refused.new(:not_allowed) if source.b.start_with?(GZIP)
 
       document = Nokogiri::XML(source, nil, nil, PARSING)
       root = document.root

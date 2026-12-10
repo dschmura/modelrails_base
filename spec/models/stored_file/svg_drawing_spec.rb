@@ -57,6 +57,14 @@ RSpec.describe StoredFile::SvgDrawing do
       expect(refused_reason(%(<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>))).to eq(:not_allowed)
     end
 
+    it "refuses an SVG element that is not the root" do
+      expect(refused_reason(%(<g xmlns="http://www.w3.org/2000/svg"><svg/></g>))).to eq(:not_allowed)
+    end
+
+    it "refuses an svg root outside the SVG namespace" do
+      expect(refused_reason(%(<svg xmlns="http://www.w3.org/1999/xhtml" width="40" height="20"/>))).to eq(:not_allowed)
+    end
+
     it "refuses a document that is not XML" do
       expect(refused_reason("not an image")).to eq(:not_allowed)
     end
