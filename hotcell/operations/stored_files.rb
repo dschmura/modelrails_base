@@ -2,7 +2,6 @@
 
 # VipsOperation comes with the image operations active_storage.rb loads.
 require_relative "active_storage"
-require "tmpdir"
 
 # The cell owns which tags exiftool reads, and spec/config/hot_cell_stored_files_operation_spec.rb keeps the app's list equal to it.
 class StoredFilesDetailsExiftool < ::HotCell::Operation
