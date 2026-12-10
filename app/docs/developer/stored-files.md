@@ -57,6 +57,19 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Only a stripping transformer.** Under any processor other than libvips, `strip: true` does nothing, so the upload is refused as `:not_cleaned` rather than kept raw.
 - **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: processing checks the stored bytes against them. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.
 
+## Cleaning PDFs
+
+`StoredFile::PdfCleaning` (`app/models/stored_file/pdf_cleaning.rb`) rewrites an uploaded PDF without the parts that can act on their own. Nothing calls it yet: a later change wires it into processing.
+
+- **Entry point.** `StoredFile::PdfCleaning.clean(io)` returns the same `StoredFile::Cleaning::Cleaned` value as images, with `content_type` `application/pdf`, `extension` `pdf` and no width or height, or raises `StoredFile::Cleaning::Refused`, whose `reason` is `:not_allowed`, `:locked` or `:not_cleaned`.
+- **What the bytes are.** The type is sniffed from the bytes alone. Anything but a PDF is refused as `:not_allowed`.
+- **Locked PDFs.** A PDF that needs a password to open is refused as `:locked`. One that opens without a password but carries owner restrictions (no printing, no copying) is cleaned, and the copy has no encryption and no restrictions.
+- **What is dropped.** Document JavaScript and JavaScript actions, `/OpenAction`, every `/AA` additional-actions entry, Launch, SubmitForm and ImportData actions, embedded files and file-attachment annotations, a form's XFA, the trailer's document info (`/Info`) and XMP metadata (`/Metadata`).
+- **What is kept.** Pages, their content and annotations other than file attachments. A link to a web address (a `/URI` action) is kept.
+- **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams.
+- **Checked before it is handed back.** The rewritten file is read back with `qpdf --json`. If anything it should have dropped is still there, it is refused as `:not_cleaned` and never returned.
+- **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI installs it beside exiftool, and the Hot Cell image already carries it.
+
 ## Details
 
 `StoredFile::Details` (`app/models/stored_file/details.rb`) reads what a file says about itself. [Processing](#processing) calls it.
