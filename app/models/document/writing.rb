@@ -47,8 +47,7 @@ class Document < ApplicationRecord
       named.each do |node, stored_file|
         next node.remove if decided[stored_file] == :drop
 
-        named_now = copies.fetch(stored_file, stored_file)
-        node["sgid"] = named_now.attachable_sgid unless stored_file_id(node["sgid"]) == named_now.id
+        node["sgid"] = copies.fetch(stored_file, stored_file).attachable_sgid
         strip(node)
       end
     end
