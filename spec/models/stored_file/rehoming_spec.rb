@@ -319,7 +319,7 @@ RSpec.describe StoredFile do
         expect(found).to be_nil
       end
 
-      it "finds nothing for an address that does not parse" do
+      it "finds nothing for a blob route whose signed id names no blob" do
         found = StoredFile.legacy_blob(node_with(url: "/rails/active_storage/blobs/redirect/not a signed id/chart.jpg"))
 
         expect(found).to be_nil
