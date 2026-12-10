@@ -107,7 +107,7 @@ RSpec.describe StoredFile::ProcessJob do
     end
 
     it "fails a PDF that needs a password as locked, and purges its upload" do
-      stored_file, revision = processing_pdf(locked_pdf)
+      stored_file, revision = processing_pdf(sample_pdf_with_password)
 
       described_class.perform_now(stored_file, revision)
 

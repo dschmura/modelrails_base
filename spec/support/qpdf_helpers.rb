@@ -20,7 +20,7 @@ module QpdfHelpers
          "4 0 obj << /Author (A. Writer) >> endobj\ntrailer << /Size 5 /Root 1 0 R /Info 4 0 R >>\n%%EOF\n")
   end
 
-  def locked_pdf = qpdf("--encrypt", "reader", "owner", "256", "--", sample_pdf)
+  def sample_pdf_with_password = qpdf("--encrypt", "reader", "owner", "256", "--", sample_pdf)
 
   def pdf_trailer(bytes) = JSON.parse(qpdf("--json-output=2", "--json-stream-data=none", bytes))["qpdf"].last.dig("trailer", "value")
 
