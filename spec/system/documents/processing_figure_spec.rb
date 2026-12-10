@@ -2,7 +2,7 @@
 
 require "rails_helper"
 
-# The document page subscribes to its document's stream, and processing refreshes it; see /docs/developer/stored-files.
+# Both reader pages, member and client, subscribe to the document's stream, and processing refreshes it; see /docs/developer/stored-files.
 RSpec.describe "A saved document's processing figure", type: :system do
   include StoredFileFixtures
 
@@ -35,6 +35,25 @@ RSpec.describe "A saved document's processing figure", type: :system do
     [ stored_file, revision ]
   end
 
+  # The same, shared with a client and open on the client area's reader page.
+  def a_client_reading_a_document_with_a_processing_image
+    member = create(:user)
+    project = create(:project, workspace: member.workspaces.sole, created_by: member, clientside_enabled: true)
+    resource = create(:resource, project:, created_by: member, status: "published", shared_with_client: true)
+    stored_file = create(:stored_file, uploader: member, workspace: project.workspace, holder: resource.resourceable)
+    stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+    revision = stored_file.begin_processing!
+    node = ActionController::Base.helpers.content_tag("action-text-attachment", "", sgid: stored_file.attachable_sgid, "content-type": "image/jpeg", alt: "A bar chart")
+    resource.resourceable.update!(body: ActionText::Content.new(node))
+    client = create(:client_access, project:).user
+    sign_in_via_form(client)
+    visit clientside_project_resource_path(project, resource)
+    expect(page).to have_text(I18n.t("stored_files.stored_file.preparing"))
+    expect(page).to have_no_css("turbo-cable-stream-source:not([connected])", visible: :all)
+    page.execute_script("window.readerPageNotReloaded = true")
+    [ stored_file, revision ]
+  end
+
   def not_reloaded? = page.evaluate_script("window.readerPageNotReloaded") == true
 
   it "swaps the preparing line for the image when processing finishes, without a reload, and passes AAA in both themes" do
@@ -56,5 +75,16 @@ RSpec.describe "A saved document's processing figure", type: :system do
     expect(page).to have_no_text(I18n.t("stored_files.stored_file.preparing"))
     expect(page).to have_text(I18n.t("stored_files.stored_file.failed"))
     expect(not_reloaded?).to be(true)
+  end
+
+  it "swaps the preparing line for the image on a client's reader page, without a reload, and passes AAA in both themes" do
+    stored_file, revision = a_client_reading_a_document_with_a_processing_image
+
+    stored_file.process(revision)
+
+    expect(page).to have_no_text(I18n.t("stored_files.stored_file.preparing"))
+    expect(page).to have_css("figure img[alt='A bar chart']")
+    expect(not_reloaded?).to be(true)
+    expect_aaa_in_both_themes
   end
 end

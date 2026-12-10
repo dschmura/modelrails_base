@@ -56,7 +56,7 @@ RSpec.describe "A document's stored files", type: :request do
       get path
 
       expect(figure.at_css("img").attributes.transform_values(&:value)).to include(
-        "width" => stored_file.width.to_s, "height" => stored_file.height.to_s, "loading" => "lazy", "alt" => "A bar chart", "sizes" => be_present
+        "width" => stored_file.width.to_s, "height" => stored_file.height.to_s, "loading" => "lazy", "alt" => "A bar chart", "sizes" => "(min-width: 43rem) 40rem, calc(100vw - 3rem)"
       )
     end
 
