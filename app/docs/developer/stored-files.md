@@ -320,4 +320,11 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 - **Safe to run again.** The lookup and the create run inside the holder's transaction, and SQLite lets one writer in at a time, so two runs cannot make two files. A later run finds the file it made, and once the attachment is purged it no longer reads that holder at all.
 - **Watching it.** `StoredFile::RehomeOriginalsJob.legacy_originals_remaining` counts the attachments still there. It never reaches 0 while a failed or non-image original remains, since those keep their attachments; otherwise it reaches 0 once the job, its re-enqueues and the cleaning finish.
 
-**Not yet.** Nothing enqueues this job on its own: a migration that does, as a fork step, is a later slice. Until then, run `StoredFile::RehomeOriginalsJob.perform_later` by hand once after deploying.
+**The fork step.** `db/migrate/20261210230000_enqueue_stored_original_rehoming.rb` enqueues `StoredFile::RehomeOriginalsJob` once.
+
+- **When it runs.** When a fork's existing database runs its pending migrations. A new database loads `db/schema.rb` and has nothing to re-home.
+- **What it reads.** It writes no rows. It reads one from `active_storage_attachments`: a `User`'s `avatar_original` or a `Workspace`'s `logo_original`. Where there is none it enqueues nothing, since the replay from zero has no Solid Queue tables to enqueue into.
+- **What does not count.** A cropped `avatar` or `logo` alone, as it is the public picture, not an original.
+- **Looked up by name.** Replaying from zero still works after the job is renamed or removed.
+- **Reversing.** Its `down` does nothing.
+- **If the queue is not ready.** When it runs on a database with originals and the queue database is not ready, the migration fails loudly. Prepare the queue database, then run `StoredFile::RehomeOriginalsJob.perform_later` by hand.
