@@ -1,0 +1,192 @@
+---
+title: Images in a Rich-Text Field
+description: A recipe for letting a rich-text field on a model of your own take images and PDFs as stored files, from the model to the upload route, the form, the save and the specs
+keywords: rich text images pdf upload stored files lexxy editor direct upload writes_rich_text_files holdsfiles richtextuploadscontroller write without_pasted fork recipe
+---
+
+# Images in a Rich-Text Field
+
+In the base, the document body is the only rich-text field that takes images and PDFs. Any other `rich_text_area` renders with no attach buttons (see [Rich text without files](/docs/developer/stored-files#rich-text-without-files)). This recipe gives a field on a model of your own the same behaviour as the document body: an upload becomes a `waiting` stored file, a save claims it, and readers get the cleaned copy. [Stored Files](/docs/developer/stored-files) explains each of those parts; this page only shows how to connect them.
+
+The example is a workspace-level `Note` with `has_rich_text :content`, built as in [Adding a workspace-scoped feature](/docs/developer/extending#adding-a-workspace-scoped-feature): `Tenanted`, a `NotePolicy` and a `Workspaces::NotesController`. The Note files are yours to write; every other class and method named here comes with the base, Rails or a gem the base uses.
+
+## 1. The model
+
+Read the [warnings](#warnings) before you choose the model: the field must not go on `User`, `Workspace` or `Project`.
+
+```ruby
+# app/models/note.rb
+class Note < ApplicationRecord
+  include Tenanted
+  include HoldsFiles
+  include WritesRichTextFiles
+
+  has_rich_text :content
+  writes_rich_text_files :content
+
+  # Who is served this note's figures, and who may copy them into another field.
+  def stored_file_visible_to?(user, _stored_file) = workspace.opens_for?(user)
+end
+```
+
+- **`HoldsFiles`** (`app/models/concerns/holds_files.rb`) gives the note `has_many :stored_files`, destroyed with it, and the holder methods a model may override. The default `stored_file_visible_to?` answers yes for the uploader alone, so without the override above, nobody else would see the note's figures.
+- **`WritesRichTextFiles`** (`app/models/concerns/writes_rich_text_files.rb`) gives the note `write` and `without_pasted` (step 4). `writes_rich_text_files :content` names the field the same way `has_rich_text` does. A model that includes the concern but never makes that call raises `NotImplementedError` when it writes, and the error names the missing call.
+- **`stored_file_visible_to?(user, stored_file)`** should match who may open the page that shows the note. `Workspace#opens_for?` is true for a current member of a workspace that is neither deleted nor suspended. The answer decides two things:
+  - who is served the cleaned file through `/files` (`StoredFilePolicy#show?`);
+  - who may copy it. When a writer puts one of the note's figures into a document, or into another note, `write` copies it for them if this method says yes for that writer. The copy then reaches the new holder's readers, who may include clients. If this method lets too many people see the file, it lets too many people copy it as well.
+
+  The original stays with its uploader: `HoldsFiles`'s default `stored_file_original_for?` answers yes for the uploader alone.
+- **`stored_file_in_rich_text?(stored_file)`** says whether a file the note holds belongs to its written field. `write` keeps or releases a held file, and lets someone copy it, only when this is true. The default reads the saved field, never the posted body, and is true for a file that field names. Keep the default. Override it to answer `true` only for a model that holds files through that one field and nothing else. `Document` overrides it, because the nodes of its re-homed files still name their old blobs (see [Files from before Release 1](/docs/developer/stored-files#files-from-before-release-1)).
+- **The refusal messages.** `write` adds each refusal to `errors` on the written field, under one of five keys. Copy the document's messages from `config/locales/en/stored_files.en.yml` and change "document" to your model's word:
+
+  ```yaml
+  # config/locales/en/notes.en.yml
+  en:
+    activerecord:
+      errors:
+        models:
+          note:
+            attributes:
+              content:
+                file_from_another_workspace: "A file you added belongs to another %{workspace}. Remove it, or upload it here, then save again."
+                file_not_visible: "A file you added comes from somewhere you can't open. Remove it, or upload it yourself, then save again."
+                file_not_ready: "A file you added is still being prepared. Wait a moment and save again, or remove it."
+                file_changed: "A file you added changed while you were saving. Reload the page and save again."
+                file_pasted: "An image or PDF in this edit isn't part of the note as it was last saved. Remove it, or upload it here, then save again."
+  ```
+
+  You don't supply `%{workspace}`; the vocabulary backend fills it in (`config/initializers/vocabulary.rb`). If a key is missing, the test environment raises `I18n::MissingTranslationData` when that refusal's message is read.
+
+## 2. The upload route
+
+The editor uploads each file before the note is saved, so a new note has no id yet. The route therefore hangs off the workspace, not the note:
+
+```ruby
+# config/routes/app.rb
+resources :workspaces, param: :slug, only: [] do
+  scope module: :workspaces do
+    resources :note_uploads, path: "note-files", only: :create
+  end
+end
+```
+
+That gives `POST /workspaces/:workspace_slug/note-files`, the helper `workspace_note_uploads_path(workspace)`, and the controller `Workspaces::NoteUploadsController`. `config/routes/app.rb` is the fork's own routes file.
+
+```ruby
+# app/controllers/workspaces/note_uploads_controller.rb
+module Workspaces
+  class NoteUploadsController < RichTextUploadsController
+    include WorkspaceScoped
+
+    def create
+      authorize Note, :create?
+      super
+    end
+
+    private
+
+    def upload_workspace = @workspace
+  end
+end
+```
+
+`RichTextUploadsController` (`app/controllers/rich_text_uploads_controller.rb`) does the rest. It takes images and PDFs, makes a `waiting` stored file that its uploader owns and that no record holds yet, and answers the JSON the editor needs. A subclass supplies one call and one method:
+
+- **The call: `authorize` in the subclass's own `create`, before `super`.** The base's `create` calls `verify_authorized` first, so a subclass that never authorizes raises `Pundit::AuthorizationNotPerformedError` before any blob exists. `spec/code_smells/mutating_actions_are_authorized_spec.rb` reads the routed controller's own `create`, so that is where the call has to be. Never use `skip_authorization`. It satisfies both of those checks, and it checks nothing.
+- **The method: a private `upload_workspace`.** It returns the request's scoped workspace, the same one the `authorize` call checked. Here that is `@workspace`, which `WorkspaceScoped` finds from the URL among the signed-in user's own workspaces, and which also gives the policy its `Current.workspace`. Never look the workspace up from a param. If the subclass doesn't define the method, the base raises `NotImplementedError`; if the method returns `nil`, the base raises too. Both happen before any blob or stored file is written.
+- **Don't override the base's limits in a subclass.** `editor_limits` reads the base's `CONTENT_TYPES` and `config/stored_files.yml`, not the subclass's `allowed_content_types` or `max_byte_size`. A subclass that overrides those would refuse files its editor lets through, or let through files its editor refuses. To change what rich text takes, change the base, as [Security](/docs/developer/security) describes under Rich-Text Direct Uploads.
+
+An upload that no save claims is destroyed by `StoredFilesSweepJob` once it is older than `sweep_after` (see [Sweeping](/docs/developer/stored-files#sweeping)).
+
+## 3. The form
+
+Copy the editor's wrapper from the document form, `app/views/workspaces/projects/resources/types/_document_form.html.erb`, and point it at your route:
+
+```erb
+<% limits = Workspaces::NoteUploadsController.editor_limits %>
+<div data-controller="editor-messages"
+     data-action="lexxy:file-accept->editor-messages#refuse lexxy:upload-end->editor-messages#uploaded"
+     data-editor-messages-types-value="<%= limits[:types].to_json %>"
+     data-editor-messages-image-limit-value="<%= limits[:image] %>"
+     data-editor-messages-pdf-limit-value="<%= limits[:pdf] %>"
+     data-editor-messages-image-limit-label-value="<%= number_to_human_size(limits[:image]) %>"
+     data-editor-messages-pdf-limit-label-value="<%= number_to_human_size(limits[:pdf]) %>"
+     data-editor-messages-messages-value="<%= t("stored_files.editor").to_json %>">
+  <%= form.rich_text_area :content,
+        data: { direct_upload_url: workspace_note_uploads_path(@workspace),
+                blob_url_template: stored_file_preview_path(":signed_id") } %>
+  <div role="status" aria-live="polite" data-editor-messages-target="status"></div>
+  <template data-editor-messages-target="message">
+    <%= render UI::AlertComponent.new(tone: :warning, description: " ", class: "mt-2") %>
+  </template>
+</div>
+```
+
+- **`direct_upload_url`** is the route from step 2. Without it, `config/initializers/rich_text_attachments.rb` turns the editor's attachments off.
+- **`blob_url_template`** is the uploader-only preview route, so the editor draws a new image from it. Lexxy's default template points at an Active Storage route that doesn't know the stored file's signed id.
+- **`editor-messages`** refuses a file before it uploads if its type isn't allowed or it is over the size limit, and says why in the live region. The types and limits come from `editor_limits`, and the wording from `stored_files.editor`. The live region has to be in the page, empty, from the first render.
+- **The field's chrome and error.** The document form wraps all of this in `UI::FormFieldComponent`, passes the field's `html_input_attrs` to the editor, and shows the first of `errors.messages_for(:body)`. Do the same with `@note.errors.messages_for(:content)`.
+
+## 4. The save
+
+```ruby
+# app/controllers/workspaces/notes_controller.rb (create and update)
+def create
+  authorize Note
+  @note = @workspace.notes.build(note_params.except(:content))
+  save_note(:new)
+end
+
+def update
+  @note = @workspace.notes.find(params[:id])
+  authorize @note
+  @note.assign_attributes(note_params.except(:content))
+  save_note(:edit)
+end
+
+private
+
+def save_note(form)
+  @note.write(note_params[:content].to_s, by: Current.user, workspace: @workspace)
+  return redirect_to(workspace_note_path(@workspace, @note)) if @note.errors.none?
+
+  render_refused(form)
+rescue ActiveRecord::RecordInvalid
+  render_refused(form)
+end
+
+def render_refused(form)
+  @note.content = @note.without_pasted(note_params[:content].to_s)
+  render form, status: :unprocessable_entity
+end
+```
+
+- **Save the field only through `write`.** `write` is where every refusal, claim, copy and release happens. A field saved any other way, such as `update(content:)`, skips all of them: nothing claims the uploads it names, so the sweep destroys them, and nothing checks for a pasted blob. The default `stored_file_in_rich_text?` would then trust whatever was saved.
+- **`write(html, by:, workspace:)`.** `by:` is the writer, and `workspace:` is the note's workspace, the request's `@workspace`; the model never reads `Current`. A file from another workspace is refused, and a `waiting` upload is claimed only by the user who uploaded it. [Writing a document](/docs/developer/stored-files#writing-a-document) lists what happens to each node.
+- **Assign the other attributes before calling `write`.** `write` saves the record itself with `save!`, so it is what creates a new note. If the note fails its own validations, `save!` raises `ActiveRecord::RecordInvalid` and the whole write is rolled back.
+- **A refusal does not raise.** `write` returns the note unsaved, with the reason in `errors` on `:content`. Nothing is claimed, copied or released, and the field still holds its saved value.
+- **`without_pasted(html)`** is the posted body without each node that `:file_pasted` refuses. Set it back on the field before you re-render the form, so the writer keeps what they typed and the editor doesn't draw a blob that is not theirs.
+- **Showing the note.** `<%= @note.content %>` draws each stored file with `app/views/stored_files/_stored_file.html.erb`, the partial documents use. Each file is drawn as "being prepared" until processing finishes. Processing then broadcasts a refresh to the file's holder (`StoredFile::Processing`), so add `turbo_stream_from @note` to the note's page to redraw it then.
+
+## 5. Specs to write
+
+- **The upload route**, as a request spec modeled on `spec/requests/workspaces/projects/stored_file_uploads_spec.rb`:
+  - Someone `NotePolicy#create?` allows gets a `waiting` `StoredFile` in the workspace, with themselves as uploader and no holder, and the answer's `attachable_sgid` is that file's.
+  - Someone it refuses, a non-member and a signed-out visitor each leave `ActiveStorage::Blob.count` and `StoredFile.count` unchanged.
+- **The save**, as a request spec:
+  - Content naming the writer's own upload saves, and the upload's holder is now the note, in `processing`.
+  - Content naming a blob the note never saved answers 422, with the `file_pasted` message, and the re-rendered form doesn't name that blob.
+- **`Note#stored_file_visible_to?`**, as a model spec: one example for each person it should answer yes for, and one for each it should answer no for.
+- **Run `spec/code_smells/mutating_actions_are_authorized_spec.rb`.** It already covers the new route.
+
+`spec/models/concerns/writes_rich_text_files_spec.rb` covers the concern's rules with a stand-in holder. You don't need to test them again for the note.
+
+## Warnings
+
+- **Never put the concern on `User`, `Workspace` or `Project`.** Their own file code assumes that every stored file they hold is their avatar or logo:
+  - `Identity::StoredOriginal` (`app/lib/identity/stored_original.rb`) takes the newest file as the cropper's original, and releases every file the model holds when a new original is saved, or when the model switches from an uploaded picture to another source;
+  - `Project#logo_file` is `stored_files.take`, and `Project#upload_logo!` destroys every stored file the project holds.
+
+  On one of those models, an image claimed into the field could become the logo, or a new logo could destroy the field's images. If the content belongs to one of them, put the field on a record of its own that belongs to it.
+- **One holder, one audience, one written field.** `writes_rich_text_files` names one field, and calling it again replaces that name. `stored_file_visible_to?` answers for the whole record, not for a single field. A second field that takes files, or a field with a narrower audience, belongs on its own record.
+- **Re-homing covers documents only.** `StoredFile.rehome_blob!` raises `NotRehomable` for any holder that is not a `Document`, and `write` rescues that. A bare Active Storage blob already in the note's saved field therefore keeps its node and is drawn as before; nothing turns it into a stored file. A new field holds none, since the global upload route refuses images and PDFs.
