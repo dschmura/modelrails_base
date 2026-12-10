@@ -20,6 +20,7 @@ The template ships Hot Cell **wired but off**. Nothing changes until a fork sets
 | Image analysis (width, height) | In the app | In the cell |
 | Stored file details (exiftool, see [Stored Files](/docs/developer/stored-files)) | In the app; the production image and the dev container install `exiftool`, and without it nothing is recorded | In the cell, as the `stored_files.details.exiftool` operation |
 | Stored image header (width, height and alpha, before cleaning) | In the app, with libvips | In the cell, as the `stored_files.images.header` operation |
+| Stored PDF cleaning (qpdf, see [Stored Files](/docs/developer/stored-files)) | In the app; CI, the production image and the dev container install `qpdf`, and without it every PDF fails as `not_cleaned` | In the cell, as the `stored_files.pdf.qpdf` operation, in two steps (`open`, `rewrite`) |
 | Previews (PDF, video) | Not installed | Off: `previewers = []`, so a tool later added to the app image can't start decoding there |
 | `active_storage_validations` `content_type:` and `size:` | Declared type only, no decoding | Same |
 
