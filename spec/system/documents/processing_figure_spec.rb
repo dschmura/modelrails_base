@@ -109,4 +109,15 @@ RSpec.describe "A saved document's processing figure", type: :system do
     expect(page).to have_css("figure img[alt='A bar chart']")
     expect(reader_scroll_position).to be_within(4).of(1200)
   end
+
+  it "keeps a client's place on their reader page when the figure becomes the image" do
+    stored_file, revision = a_client_reading_a_document_with_a_processing_image(paragraphs_before: 80)
+    scroll_reader_to(1200)
+
+    stored_file.process(revision)
+
+    expect(page).to have_no_text(I18n.t("stored_files.stored_file.preparing"))
+    expect(page).to have_css("figure img[alt='A bar chart']")
+    expect(reader_scroll_position).to be_within(4).of(1200)
+  end
 end
