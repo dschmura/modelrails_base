@@ -11,6 +11,7 @@ RSpec.describe WritesRichTextFiles do
       include WritesRichTextFiles
 
       has_rich_text :notes
+      has_rich_text :summary
       writes_rich_text_files :notes
     end)
   end
@@ -42,6 +43,19 @@ RSpec.describe WritesRichTextFiles do
     memo.write(node_naming(elsewhere), by: project.created_by, workspace: project.workspace)
 
     expect(memo.errors.details).to eq(notes: [ { error: :file_from_another_workspace } ])
+  end
+
+  it "takes a blob its holder's other rich text embeds as its own, not as pasted" do
+    memo = define_memo.create!
+    project = create(:project)
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "chart.jpg", content_type: "image/jpeg")
+    node = ActionText::Attachment.from_attachable(blob).to_html
+    memo.update!(summary: node)
+
+    written = memo.write("<p>Agenda</p>#{node}", by: project.created_by, workspace: project.workspace)
+
+    expect(written.errors).to be_empty
+    expect(memo.reload.notes.to_plain_text).to start_with("Agenda")
   end
 
   it "copies a file another holder's rich text holds, when the writer may see it" do
