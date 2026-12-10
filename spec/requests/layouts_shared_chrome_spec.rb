@@ -49,6 +49,7 @@ RSpec.describe "Shared layout chrome", type: :request do
       meta = doc.at_css('meta[name="turbo-refresh-method"]')
       expect(meta).not_to be_nil
       expect(meta["content"]).to eq("morph")
+      expect(doc.at_css('meta[name="turbo-refresh-scroll"]')&.[]("content")).to eq("preserve")
     end
   end
 

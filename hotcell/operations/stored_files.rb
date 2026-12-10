@@ -45,3 +45,56 @@ class StoredFilesImagesHeader < ActiveStorage::HotCell::Server::VipsOperation
     { width: image.width, height: image.height, has_alpha: image.has_alpha? }
   end
 end
+
+# qpdf's two steps of PDF cleaning; the app cuts scripts from the JSON between them, so that logic lives once, in StoredFile::PdfCleaning.
+class StoredFilesPdfQpdf < ::HotCell::Operation
+  operation "stored_files.pdf.qpdf"
+
+  limits deadline: 20, memory: 1024 * 1024**2, file_size: 64 * 1024**2, open_files: 64
+
+  # The app's own qpdf arguments, kept equal by spec/config/hot_cell_stored_files_operation_spec.rb.
+  DECRYPT = %w[--decrypt --remove-restrictions].freeze
+  STRUCTURE = %w[--json-output=2 --json-stream-data=none].freeze
+  REWRITE = %w[--object-streams=generate --linearize].freeze
+  SUCCEEDED = [ 0, 3 ].freeze
+  # qpdf's AppArmor profile on Ubuntu opens only files named .pdf or .json, so every file here is named so.
+  FILES = { "open" => [ %w[upload.pdf], %w[decrypted.pdf structure.json] ],
+            "rewrite" => [ %w[decrypted.pdf scrubbed.json], %w[cleaned.pdf structure.json] ] }.freeze
+
+  class Locked < ::HotCell::UnreadableInput
+    def self.cause = ::HotCell::Codes::PROTECTED
+  end
+
+  def perform(inputs, outputs, **options)
+    step = options[:step] if options.keys == [ :step ]
+    raise ::HotCell::UnreadableInput, "the only option is a step: #{FILES.keys.join(" or ")}" unless FILES.key?(step)
+
+    Dir.mktmpdir("qpdf") do |directory|
+      sources, results = FILES.fetch(step).map { |names| names.map { File.join(directory, it) } }
+      inputs.zip(sources) { |input, path| IO.copy_stream(input.to_io, path, nil, 0) }
+      step == "open" ? decrypt(*sources, *results) : rewrite(*sources, *results)
+      outputs.zip(results) { |output, path| IO.copy_stream(path, output.to_io) }
+    end
+    {}
+  end
+
+  private
+    def decrypt(upload, decrypted, structure)
+      raise Locked, "the PDF needs a password to open" if qpdf("--requires-password", upload).zero?
+
+      qpdf!(*DECRYPT, upload, decrypted)
+      qpdf!(*STRUCTURE, decrypted, structure)
+    end
+
+    def rewrite(decrypted, scrubbed, cleaned, structure)
+      qpdf!(decrypted, "--update-from-json=#{scrubbed}", *REWRITE, cleaned)
+      qpdf!(*STRUCTURE, cleaned, structure)
+    end
+
+    def qpdf!(*arguments)
+      status = qpdf(*arguments)
+      raise ::HotCell::UnreadableInput, "qpdf exited #{status}" unless SUCCEEDED.include?(status)
+    end
+
+    def qpdf(*arguments) = run_tool("qpdf", *arguments).status.exitstatus
+end
