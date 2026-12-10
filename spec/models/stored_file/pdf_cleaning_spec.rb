@@ -133,6 +133,20 @@ RSpec.describe StoredFile::PdfCleaning do
       expect(cleaned.values).to include("value" => include("/Subtype" => "/Link", "/A" => { "/S" => "/URI", "/URI" => "u:https://example.com/" }))
     end
 
+    it "keeps every null and false inside the arrays it walks" do
+      pdf = pdf_from(
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << >> /Annots [ 4 0 R ] /Extend [ true false ] >>",
+        "<< /Type /Annot /Subtype /Link /Rect [ 0 0 10 10 ] /Dest [ 3 0 R /XYZ null null null ] >>"
+      )
+
+      cleaned = structure_of(described_class.clean(StringIO.new(pdf)).bytes)
+
+      expect(cleaned.values).to include("value" => include("/Dest" => [ a_string_matching(/\A\d+ 0 R\z/), "/XYZ", nil, nil, nil ]))
+      expect(cleaned.values).to include("value" => include("/Extend" => [ true, false ]))
+    end
+
     it "refuses with not cleaned when qpdf is not installed" do
       pdf = plain_pdf
       allow(Open3).to receive(:popen3).and_raise(Errno::ENOENT)

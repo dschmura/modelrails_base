@@ -11,6 +11,7 @@ class StoredFile < ApplicationRecord
     DROPPED_ACTIONS = %w[/JavaScript /Launch /SubmitForm /ImportData].freeze
     DROPPED_TRAILER_KEYS = %w[/Info /Encrypt].freeze
     STRUCTURE = %w[--json-output=2 --json-stream-data=none].freeze
+    CUT = Object.new.freeze
 
     module_function
 
@@ -56,18 +57,19 @@ class StoredFile < ApplicationRecord
       objects = json.fetch("qpdf").last
       gone = objects.filter_map { |key, object| key.delete_prefix("obj:") if dropped?(object["value"]) }
       objects.each_value do |object|
-        object["value"] = without(object["value"], gone) if object.key?("value")
+        object["value"] = without(object["value"], gone).then { it.equal?(CUT) ? nil : it } if object.key?("value")
         object["stream"]["dict"] = without(object["stream"]["dict"], gone) if object.key?("stream")
       end
       objects.fetch("trailer").fetch("value").except!(*DROPPED_TRAILER_KEYS)
       json
     end
 
+    # Only what was cut is left out; a null or false in the PDF is a value and stays.
     def without(value, gone)
       case value
-      when Hash then dropped?(value) ? nil : value.except(*DROPPED_KEYS).filter_map { |key, inner| without(inner, gone)&.then { [ key, it ] } }.to_h
-      when Array then value.filter_map { |inner| without(inner, gone) }
-      when String then value unless gone.include?(value)
+      when Hash then dropped?(value) ? CUT : value.except(*DROPPED_KEYS).transform_values { without(it, gone) }.reject { |_, inner| inner.equal?(CUT) }
+      when Array then value.map { without(it, gone) }.reject { it.equal?(CUT) }
+      when String then gone.include?(value) ? CUT : value
       else value
       end
     end
