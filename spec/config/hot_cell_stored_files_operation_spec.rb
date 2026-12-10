@@ -3,6 +3,8 @@ require "hot_cell/server"
 
 # The cell's side of the stored files operations, run in this process; exiftool's output is stubbed at the tool boundary.
 RSpec.describe "The stored files operations" do
+  include QpdfHelpers
+
   def operation_source = Rails.root.join("hotcell/operations/stored_files.rb").read
 
   def operation
@@ -51,17 +53,6 @@ RSpec.describe "The stored files operations" do
   def pdf_operation
     require Rails.root.join("hotcell/operations/stored_files.rb").to_s
     StoredFilesPdfQpdf
-  end
-
-  def qpdf(*arguments, input)
-    Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
-      file.write(input)
-      file.flush
-      output, errors, status = Open3.capture3("qpdf", *arguments, file.path, "-", binmode: true)
-      raise "qpdf exited #{status.exitstatus}: #{errors}" unless [ 0, 3 ].include?(status.exitstatus)
-
-      output
-    end
   end
 
   def scripted_pdf
