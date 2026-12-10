@@ -175,4 +175,19 @@ RSpec.describe "Project stored file uploads", type: :request do
 
     expect(response).to redirect_to(new_session_path)
   end
+
+  it "states the types and limits it enforces, for the editor to read" do
+    user, project = project_with(role: "editor")
+    limits = Workspaces::Projects::StoredFileUploadsController.editor_limits
+    sign_in(user)
+
+    upload(project, content_type: "application/pdf", byte_size: limits[:pdf] + 1)
+    over_pdf = response.status
+    upload(project, content_type: "image/png", byte_size: limits[:image] + 1)
+    over_image = response.status
+    upload(project, content_type: "application/pdf", byte_size: limits[:pdf])
+
+    expect([ over_pdf, over_image, response.status ]).to eq([ 422, 422, 200 ])
+    expect(limits[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf])
+  end
 end
