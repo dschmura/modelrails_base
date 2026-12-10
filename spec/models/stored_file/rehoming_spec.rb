@@ -172,6 +172,18 @@ RSpec.describe StoredFile do
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
+      it "refuses a blob embedded by another kind of record's rich text whose id matches a document here" do
+        blob = blob_from_before
+        resource = resource_embedding(blob)
+        now = Time.current
+        ActionText::RichText.insert!({ record_type: "Project", record_id: resource.resourceable.id, name: "body", body: "", created_at: now, updated_at: now })
+        rich_text_id = ActionText::RichText.find_by!(record_type: "Project", record_id: resource.resourceable.id).id
+        ActiveStorage::Attachment.insert!({ record_type: "ActionText::RichText", record_id: rich_text_id, name: "embeds", blob_id: blob.id, created_at: now })
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+      end
+
       it "refuses a blob another record attaches as well, such as an avatar" do
         blob = blob_from_before
         resource = resource_embedding(blob)
