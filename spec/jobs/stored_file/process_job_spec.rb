@@ -84,6 +84,93 @@ RSpec.describe StoredFile::ProcessJob do
     expect(stored_file.upload).not_to be_attached
   end
 
+  def cell_header_failing(*failures)
+    cell = Class.new { def self.name = "ActiveStorage::HotCell::Client::Transformers::Image::Vips" }
+    allow(ActiveStorage).to receive(:variant_transformer).and_return(cell)
+    allow(StoredFiles::HotCell::Images::Header).to receive(:perform_in_hotcell).and_raise(*failures)
+  end
+
+  it "keeps the file processing with its upload, and retries, when the cell fails transiently" do
+    stored_file, revision = processing_upload
+    cell_header_failing(HotCell::TransientFailure.new("restarting"))
+
+    described_class.perform_now(stored_file, revision)
+
+    stored_file.reload
+    expect([ stored_file.state, stored_file.failure ]).to eq([ "processing", nil ])
+    expect(stored_file.upload).to be_attached
+    expect(described_class).to have_been_enqueued.with(stored_file, revision)
+  end
+
+  it "makes the file ready when a retry at the same revision finds the cell back" do
+    stored_file, revision = processing_upload
+    cleanings = 0
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |clean, *arguments, **options|
+      raise HotCell::TransientFailure, "restarting" if (cleanings += 1) == 1
+
+      clean.call(*arguments, **options)
+    end
+
+    perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+
+    expect(stored_file.reload.state).to eq("ready")
+    expect(StoredFile::Cleaning).to have_received(:clean_image).twice
+  end
+
+  it "retries a transient failure while making the sized copies" do
+    stored_file, revision = processing_upload
+    transforms = 0
+    allow(ActiveStorage::Transformers::Vips).to receive(:new).and_wrap_original do |transformer, *arguments, **options|
+      raise HotCell::TransientFailure, "full" if (transforms += 1) == 2
+
+      transformer.call(*arguments, **options)
+    end
+
+    described_class.perform_now(stored_file, revision)
+
+    expect(stored_file.reload.state).to eq("processing")
+    expect(stored_file.upload).to be_attached
+    expect(described_class).to have_been_enqueued.with(stored_file, revision)
+  end
+
+  it "fails the file as cleaner_unavailable, and purges its upload, once the last attempt fails transiently" do
+    stored_file, revision = processing_upload
+    cell_header_failing(HotCell::TransientFailure.new("restarting"))
+
+    perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+
+    stored_file.reload
+    expect([ stored_file.state, stored_file.failure ]).to eq([ "failed", "cleaner_unavailable" ])
+    expect(stored_file.upload).not_to be_attached
+    expect(StoredFiles::HotCell::Images::Header).to have_received(:perform_in_hotcell).exactly(5).times
+  end
+
+  it "waits less, across all its retries, than a processing row takes to count as stuck" do
+    stored_file, revision = processing_upload
+    cell_header_failing(HotCell::TransientFailure.new("restarting"))
+    waits = []
+    record_wait = ->(*, payload) { waits << payload[:wait] }
+
+    ActiveSupport::Notifications.subscribed(record_wait, "enqueue_retry.active_job") do
+      perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+    end
+
+    expect(waits.size).to eq(4)
+    expect(waits.sum).to be < 10.minutes.to_i
+    expect(10.minutes).to be < StoredFile::STUCK_AFTER
+  end
+
+  it "fails a permanent cell failure at once, without a retry" do
+    stored_file, revision = processing_upload
+    cell_header_failing(HotCell::PermanentFailure.new("unreadable"))
+
+    described_class.perform_now(stored_file, revision)
+
+    expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "not_cleaned" ])
+    expect(stored_file.upload).not_to be_attached
+    expect(described_class).not_to have_been_enqueued
+  end
+
   def editing_while_cleaning(stored_file)
     allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |clean, *arguments, **options|
       StoredFile.find(stored_file.id).bump_revision!

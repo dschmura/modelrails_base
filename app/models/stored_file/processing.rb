@@ -54,6 +54,9 @@ class StoredFile < ApplicationRecord
     # For the sweep: the same guarded refusal, so a job that finishes first wins.
     def fail_stuck!(revision) = refuse(revision, "stuck")
 
+    # For the job, once its retries of a transient cell failure run out.
+    def fail_unavailable!(revision) = refuse(revision, "cleaner_unavailable")
+
     # Takes the row before opening any bytes. Only images until PDFs have their cleaner, so a PDF fails closed.
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)

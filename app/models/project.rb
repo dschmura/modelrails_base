@@ -113,8 +113,9 @@ class Project < ApplicationRecord
     client?(user) && client_accessible? && clientside_enabled?
   end
 
+  # Workspace-wide, because the workspace's project list draws every project's logo. See /docs/developer/stored-files.
   def stored_file_visible_to?(user, _stored_file)
-    workspace.memberships.kept.exists?(user: user) || reached_by_client?(user)
+    (kept? && workspace.opens_for?(user)) || reached_by_client?(user)
   end
 
   private
