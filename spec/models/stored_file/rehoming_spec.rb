@@ -92,5 +92,51 @@ RSpec.describe StoredFile do
         expect(stored_file.reload.details).to include("filename" => "chart.jpg")
       end
     end
+
+    describe ".legacy_blob" do
+      def node_with(sgid: nil, url: nil)
+        attributes = { "sgid" => sgid, "url" => url, "content-type" => "image/jpeg" }.compact.map { |name, value| %(#{name}="#{value}") }.join(" ")
+        ActionText::Fragment.wrap("<action-text-attachment #{attributes}></action-text-attachment>").find_all("action-text-attachment").sole
+      end
+
+      it "finds the blob a node's sgid names, before its url" do
+        named = blob_from_before
+        elsewhere = blob_from_before
+
+        found = StoredFile.legacy_blob(node_with(sgid: named.attachable_sgid, url: Rails.application.routes.url_helpers.rails_blob_path(elsewhere, only_path: true)))
+
+        expect(found).to eq(named)
+      end
+
+      it "finds the blob by the raw blob address it was uploaded with, when no sgid names one" do
+        blob = blob_from_before
+
+        found = StoredFile.legacy_blob(node_with(url: Rails.application.routes.url_helpers.rails_blob_url(blob, host: "app.example.com")))
+
+        expect(found).to eq(blob)
+      end
+
+      it "finds the blob by the stripping representation address the editor saves, when no sgid names one" do
+        blob = blob_from_before
+
+        found = StoredFile.legacy_blob(node_with(sgid: "not-a-signed-id", url: RichTextImage.path(blob, [ 1024, 768 ])))
+
+        expect(found).to eq(blob)
+      end
+
+      it "finds nothing for a stored file's node, whatever its url says" do
+        stored_file = create(:stored_file)
+
+        found = StoredFile.legacy_blob(node_with(sgid: stored_file.attachable_sgid, url: RichTextImage.path(blob_from_before, [ 1024, 768 ])))
+
+        expect(found).to be_nil
+      end
+
+      it "finds nothing for an address that is not a blob's" do
+        found = StoredFile.legacy_blob(node_with(url: "/files/preview"))
+
+        expect(found).to be_nil
+      end
+    end
   end
 end

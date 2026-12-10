@@ -7,6 +7,7 @@ class StoredFile < ApplicationRecord
 
     # What the document upload route takes. Any other blob, an SVG included, is left a bare blob, as before.
     KINDS = ApplicationRecord::IMAGE_CONTENT_TYPES.index_with("image").merge("application/pdf" => "pdf").freeze
+    BLOB_ADDRESS = %r{\A/rails/active_storage/(?:blobs|representations)/redirect/([^/]+)/}
 
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
@@ -18,7 +19,29 @@ class StoredFile < ApplicationRecord
         end
       end
 
+      # The blob a rich-text node names, by its sgid first, else by either address the editor may have saved for it.
+      def legacy_blob(node)
+        named = attachable_named(node["sgid"])
+        return named if named.is_a?(ActiveStorage::Blob)
+
+        blob_addressed(node["url"]) unless named
+      end
+
       private
+
+      def attachable_named(sgid)
+        GlobalID::Locator.locate_signed(sgid, for: ActionText::Attachable::LOCATOR_NAME) if sgid.present?
+      rescue ActiveRecord::RecordNotFound
+        nil
+      end
+
+      # The raw blob redirect it was uploaded with, or the stripping representation redirect a save from the editor leaves.
+      def blob_addressed(url)
+        signed_id = URI(url.to_s).path[BLOB_ADDRESS, 1]
+        ActiveStorage::Blob.find_signed(Rack::Utils.unescape_path(signed_id)) if signed_id
+      rescue URI::InvalidURIError
+        nil
+      end
 
       # The blob's id sits in the file's details beside its name: no column to migrate, and never a detail anyone is shown.
       def rehomed_from(blob, holder) = where(holder:).find { |stored_file| stored_file.details.to_h["rehomed_from_blob_id"] == blob.id }
