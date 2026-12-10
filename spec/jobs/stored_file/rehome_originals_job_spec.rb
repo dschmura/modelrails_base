@@ -118,6 +118,17 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
     end
   end
 
+  it "judges by the newest stored original, the one the cropper takes, so an older ready one does not purge the attachment" do
+    user = create(:user)
+    ready_stored_file(holder: user, uploader: user)
+    create(:stored_file, holder: user, uploader: user, state: "processing")
+    blob = attach_legacy_original(user.avatar_original)
+
+    described_class.perform_now
+
+    expect(user.reload.avatar_original.blob).to eq(blob)
+  end
+
   it "keeps the old original of a workspace whose newer stored original is still processing, and passes again after a wait" do
     owner = create(:user)
     workspace = owner.workspaces.sole
