@@ -131,16 +131,18 @@ RSpec.describe Document do
       expect(stored_nodes(document).sole["sgid"]).to eq(copy.attachable_sgid)
     end
 
-    it "leaves legacy image and PDF blob nodes exactly as they are" do
+    it "re-homes the image and PDF blobs its saved body embeds, leaving their nodes exactly as they are while the files process" do
       project = create(:project)
       document = document_in(project)
       image = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "chart.jpg", content_type: "image/jpeg")
       pdf = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("%PDF-1.4"), filename: "report.pdf", content_type: "application/pdf")
       nodes = [ image, pdf ].map { |blob| ActionText::Attachment.from_attachable(blob, caption: "From before", url: "/legacy", filename: blob.filename.to_s) }
+      document.update!(body: nodes.map(&:to_html).join)
 
       document.write(nodes.map(&:to_html).join, by: project.created_by, workspace: project.workspace)
 
       expect(stored_nodes(document).map(&:to_h)).to eq(nodes.map { |node| node.node.to_h })
+      expect(document.stored_files.pluck(:kind, :state)).to contain_exactly([ "image", "processing" ], [ "pdf", "processing" ])
     end
 
     it "claims, copies and releases nothing, and enqueues no job, when a copy fails part way through the write" do
@@ -315,6 +317,54 @@ RSpec.describe Document do
         expect(document.stored_files).to be_empty
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
+
+      it "refuses a blob pasted from another document in the workspace, saving and re-homing nothing" do
+        project = create(:project)
+        document = document_in(project)
+        _, pasted = legacy_body_in(create(:project, workspace: project.workspace), legacy_blob_upload)
+
+        document.write(pasted, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+        expect(document.errors.messages_for(:body)).to eq([ body_message(:file_pasted) ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(StoredFile.count).to eq(0)
+      end
+
+      it "refuses a blob pasted from another workspace's document, saving and re-homing nothing" do
+        project = create(:project)
+        document = document_in(project)
+        _, pasted = legacy_body_in(create(:project), legacy_blob_upload)
+
+        document.write(pasted, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(StoredFile.count).to eq(0)
+      end
+
+      it "refuses every blob for a document this write would save for the first time" do
+        project = create(:project)
+        document = Document.new
+        _, pasted = legacy_body_in(project, legacy_blob_upload)
+
+        document.write(pasted, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+        expect(document).to be_new_record
+      end
+
+      it "refuses a blob named only by its address, which would draw it as a remote image" do
+        project = create(:project)
+        document = document_in(project)
+        blob = legacy_blob_upload
+        addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
+
+        document.write(addressed, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+      end
     end
 
     describe "a node naming a blob its saved body embeds" do
@@ -454,19 +504,19 @@ RSpec.describe Document do
         end
       end
 
-      it "saves a node naming a blob no file this document holds came from as it did before" do
+      it "refuses a node naming a blob its saved body does not embed and no file it holds came from, releasing nothing" do
         project = create(:project)
         document, = legacy_body_in(project, legacy_blob_upload)
         rehome_until_purged
         stored_file = document.stored_files.sole
-        other = legacy_blob_upload
-        posted = ActionText::Attachment.from_attachable(other).to_html
+        posted = ActionText::Attachment.from_attachable(legacy_blob_upload).to_html
 
-        Document.find(document.id).write(posted, by: project.created_by, workspace: project.workspace)
+        written = Document.find(document.id).write(posted, by: project.created_by, workspace: project.workspace)
 
         aggregate_failures do
-          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ other.attachable_sgid ])
-          expect(StoredFile.exists?(stored_file.id)).to be(false)
+          expect(written.errors.details[:body]).to eq([ { error: :file_pasted } ])
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ stored_file.attachable_sgid ])
+          expect(stored_file.reload.holder).to eq(document)
         end
       end
 
@@ -476,7 +526,9 @@ RSpec.describe Document do
         upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
         document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
         upload.reload.process(upload.revision)
-        unrelated = legacy_blob_upload.attachable_sgid
+        blob = legacy_blob_upload
+        document.update!(body: figure(upload.attachable_sgid) + ActionText::Attachment.from_attachable(blob).to_html)
+        unrelated = blob.attachable_sgid
 
         Document.find(document.id).write(figure(upload.attachable_sgid) + figure("not-an-sgid") + figure(unrelated), by: project.created_by, workspace: project.workspace)
 

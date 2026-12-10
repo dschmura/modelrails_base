@@ -13,7 +13,8 @@ class Document < ApplicationRecord
       named = stored_files_named(nodes)
       legacy = blobs_named(nodes.reject { |node| named.key?(node) })
       decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
-      return refuse(decided.values & REFUSED_BEFORE_WRITING) if decided.values.intersect?(REFUSED_BEFORE_WRITING)
+      refused = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
+      return refuse(refused) if refused.any?
 
       transaction do
         save! if new_record?
@@ -64,6 +65,14 @@ class Document < ApplicationRecord
 
     # A node naming a blob, by the id in its sgid, else by the address it carries.
     def blobs_named(nodes) = nodes.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
+
+    # Action Text resets embeds from each saved body, so a posted blob they lack was pasted: another document's, or never a body's.
+    def pasted?(legacy) = legacy.any? && legacy.values.difference(embedded_blob_ids).any?
+
+    def embedded_blob_ids
+      bodies = ActionText::RichText.where(record: self, name: "body")
+      ActiveStorage::Attachment.where(record_type: ActionText::RichText.polymorphic_name, record_id: bodies.select(:id), name: "embeds").pluck(:blob_id)
+    end
 
     # The node stays on its blob until the file is ready, and the file counts as named in any state, so no save redoes its cleaning.
     def rehome(legacy)
