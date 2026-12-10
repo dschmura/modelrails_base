@@ -154,6 +154,7 @@ RSpec.describe "Workspace Projects", type: :request do
 
         card = Capybara.string(response.body).find(:link, href: workspace_project_path(workspace, project))
         expect(card).to have_no_css("img", visible: :all)
+        expect(card).to have_css("span.w-10.h-10[aria-hidden='true']", exact_text: project.initials)
       end
 
       it "keeps drawing a logo attached before stored files while the new one processes" do
@@ -323,6 +324,18 @@ RSpec.describe "Workspace Projects", type: :request do
         expect(Capybara.string(response.body)).to have_css("span.w-16.h-16[aria-hidden='true']", exact_text: project.initials)
       end
 
+      it "keeps drawing the header's logo attached before stored files while the new one processes" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        attach_legacy_logo(project)
+        create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "processing")
+
+        get workspace_project_path(workspace, project)
+
+        expect(logo_src_in(Capybara.string(response.body))).to include("/rails/active_storage/")
+      end
+
       it "denies non-project-members" do
         owner = sign_in_owner
         workspace = owner.workspace
@@ -406,7 +419,7 @@ RSpec.describe "Workspace Projects", type: :request do
     end
 
     describe "a project's logo on the files route" do
-      it "serves the logo to a client with access" do
+      it "serves the logo to a client with access, as the 320px copy the projects pages draw" do
         project = create(:project, clientside_enabled: true)
         logo = ready_logo_for(project)
         sign_in(create(:client_access, project:).user)
@@ -414,6 +427,7 @@ RSpec.describe "Workspace Projects", type: :request do
         get served_path(logo, size: 320)
 
         expect(response).to have_http_status(:ok)
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.hexdigest(logo.sized(320).image.blob.download))
       end
     end
   end
