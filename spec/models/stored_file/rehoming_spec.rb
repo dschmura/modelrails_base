@@ -138,5 +138,37 @@ RSpec.describe StoredFile do
         expect(found).to be_nil
       end
     end
+
+    describe ".legacy_rows_remaining" do
+      def body_naming(*attachables) = attachables.map { |attachable| ActionText::Attachment.from_attachable(attachable).to_html }.join
+
+      it "counts each document body that still names an image or a PDF blob, once" do
+        pdf = blob_from_before(fixture_bytes("sample.pdf"), filename: "report.pdf", content_type: "application/pdf")
+        create(:document, body: body_naming(blob_from_before, pdf))
+        create(:document, body: body_naming(blob_from_before))
+        create(:document, body: "No files at all")
+
+        remaining = StoredFile.legacy_rows_remaining
+
+        expect(remaining).to eq(2)
+      end
+
+      it "stops counting a document once its node names a stored file instead" do
+        document = create(:document, body: body_naming(blob_from_before))
+        document.update!(body: body_naming(create(:stored_file, holder: document)))
+
+        remaining = StoredFile.legacy_rows_remaining
+
+        expect(remaining).to eq(0)
+      end
+
+      it "does not count a body naming only a blob that is never re-homed" do
+        create(:document, body: body_naming(blob_from_before("notes", filename: "notes.txt", content_type: "text/plain")))
+
+        remaining = StoredFile.legacy_rows_remaining
+
+        expect(remaining).to eq(0)
+      end
+    end
   end
 end

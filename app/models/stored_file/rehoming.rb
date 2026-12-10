@@ -27,6 +27,13 @@ class StoredFile < ApplicationRecord
         blob_addressed(node["url"]) unless named
       end
 
+      # Document bodies whose embeds, which Action Text resets from the body on each save, still hold a blob this re-homes.
+      def legacy_rows_remaining
+        embedding = ActiveStorage::Attachment.joins(:blob).where(record_type: ActionText::RichText.polymorphic_name, name: "embeds")
+                                             .where(active_storage_blobs: { content_type: KINDS.keys })
+        ActionText::RichText.where(record_type: Document.polymorphic_name, name: "body", id: embedding.select(:record_id)).count
+      end
+
       private
 
       def attachable_named(sgid)
