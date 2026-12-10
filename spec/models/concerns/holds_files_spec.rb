@@ -119,6 +119,57 @@ RSpec.describe HoldsFiles do
 
       expect(project.stored_file_visible_to?(client, stored_file)).to be(false)
     end
+
+    it "does not show a project logo to a workspace member once the project is deleted" do
+      project = create(:project)
+      member = add_member(project.workspace).user
+      stored_file = create(:stored_file, holder: project, workspace: project.workspace)
+
+      project.discard!
+
+      expect(project.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "does not show a project logo to a workspace member once the workspace alone is deleted" do
+      project = create(:project)
+      member = add_member(project.workspace).user
+      stored_file = create(:stored_file, holder: project, workspace: project.workspace)
+
+      project.workspace.update!(discarded_at: Time.current)
+
+      expect(project.reload.kept?).to be(true)
+      expect(project.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "does not show a project logo to a workspace member while the workspace is suspended" do
+      project = create(:project)
+      member = add_member(project.workspace).user
+      stored_file = create(:stored_file, holder: project, workspace: project.workspace)
+
+      project.workspace.suspend!
+
+      expect(project.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "does not show a project logo to a workspace member whose membership was removed" do
+      project = create(:project)
+      membership = add_member(project.workspace)
+      stored_file = create(:stored_file, holder: project, workspace: project.workspace)
+
+      membership.update!(discarded_at: Time.current)
+
+      expect(project.stored_file_visible_to?(membership.user, stored_file)).to be(false)
+    end
+
+    it "still shows a project logo to a workspace member when the project is archived, as the project list still draws it" do
+      project = create(:project)
+      member = add_member(project.workspace).user
+      stored_file = create(:stored_file, holder: project, workspace: project.workspace)
+
+      project.archive!
+
+      expect(project.stored_file_visible_to?(member, stored_file)).to be(true)
+    end
   end
 
   describe "Document" do
