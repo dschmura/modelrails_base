@@ -2,7 +2,7 @@
 # The job is looked up by name, so replaying migrations from zero still runs after it is renamed or removed.
 class EnqueueStoredFileRehoming < ActiveRecord::Migration[8.2]
   def up
-    "StoredFile::RehomeJob".safe_constantize&.perform_later if document_bodies?
+    "StoredFile::RehomeJob".safe_constantize&.perform_later if document_rich_text?
   end
 
   def down; end
@@ -10,7 +10,7 @@ class EnqueueStoredFileRehoming < ActiveRecord::Migration[8.2]
   private
 
   # A replay from zero has no document and no Solid Queue tables, so it enqueues nothing.
-  def document_bodies?
-    select_value("SELECT 1 FROM action_text_rich_texts WHERE record_type = 'Document' AND name = 'body' LIMIT 1").present?
+  def document_rich_text?
+    select_value("SELECT 1 FROM action_text_rich_texts WHERE record_type = 'Document' LIMIT 1").present?
   end
 end
