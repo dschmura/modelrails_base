@@ -69,12 +69,16 @@ RSpec.describe StoredFile::RehomeJob do
 
   it "enqueues itself again after a full batch, with the last body as the cursor, on the low queue" do
     stub_const("#{described_class}::BATCH_SIZE", 1)
+    ActionText::RichText.create!(record: create(:document), name: "summary", body: "Puts body ids out of step with document ids")
     first = document_embedding(bare_blob("first.jpg"))
     document_embedding(bare_blob("second.jpg"))
 
     described_class.perform_now
 
-    expect(described_class).to have_been_enqueued.on_queue("low").with(first.body.id).exactly(:once)
+    aggregate_failures do
+      expect(first.body.id).not_to eq(first.id)
+      expect(described_class).to have_been_enqueued.on_queue("low").with(first.body.id).exactly(:once)
+    end
   end
 
   it "does not enqueue itself again after a batch that came back short" do
