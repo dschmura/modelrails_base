@@ -43,4 +43,28 @@ RSpec.describe WritesRichTextFiles do
 
     expect(memo.errors.details).to eq(notes: [ { error: :file_from_another_workspace } ])
   end
+
+  it "copies a file another holder's rich text holds, when the writer may see it" do
+    project = create(:project)
+    source = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: define_memo.create!)
+    document = create(:resource, project:).resourceable
+
+    written = document.write(node_naming(source), by: project.created_by, workspace: project.workspace)
+
+    expect(written.errors).to be_empty
+    expect(document.stored_files.sole).to have_attributes(uploader: project.created_by, state: "processing")
+    expect(document.stored_files.sole.id).not_to eq(source.id)
+  end
+
+  it "refuses a user's avatar original even to that user, since no rich text holds it" do
+    project = create(:project)
+    user = project.created_by
+    avatar = ready_stored_file(uploader: user, workspace: project.workspace, holder: user)
+    document = create(:resource, project:).resourceable
+
+    document.write(node_naming(avatar), by: user, workspace: project.workspace)
+
+    expect(document.errors.details[:body]).to eq([ { error: :file_not_visible } ])
+    expect(document.stored_files).to be_empty
+  end
 end
