@@ -55,7 +55,7 @@ class StoredFile < ApplicationRecord
 
       def rehome(blob, holder:, uploader:)
         workspace = holder.resource&.project&.workspace or raise NotRehomable, "document #{holder.id} has no workspace"
-        raise NotRehomable, "blob #{blob.id} is not embedded by this document, or was first embedded elsewhere" unless embedded_here?(blob, holder, workspace)
+        raise NotRehomable, "blob #{blob.id} is not embedded by this document, or is attached outside its workspace's document bodies" unless embedded_here?(blob, holder, workspace)
 
         stored_file = create!(uploader:, workspace:, holder:, kind: KINDS[blob.content_type], state: "processing",
                               details: { "filename" => blob.filename.to_s, "rehomed_from_blob_id" => blob.id },
@@ -64,15 +64,14 @@ class StoredFile < ApplicationRecord
         stored_file
       end
 
-      # A posted sgid can name any blob: the holder's saved body must embed it, nothing but rich text may attach it,
-      # and the rich text that embedded it first, where it was uploaded, must be a document's in the holder's workspace.
+      # A posted sgid can name any blob: the holder's saved body must embed it, and nothing but this workspace's document
+      # bodies may attach it. A copy anywhere else fails closed, since no surviving row says which workspace uploaded it.
       def embedded_here?(blob, holder, workspace)
         attachments = ActiveStorage::Attachment.where(blob_id: blob.id)
-        return false unless attachments.exists?(record: holder.body, name: "embeds")
-        return false if attachments.where.not(record_type: ActionText::RichText.polymorphic_name, name: "embeds").exists?
-
-        uploaded_in = attachments.order(:id).first.record.record
-        uploaded_in.is_a?(Document) && uploaded_in.resource&.project&.workspace_id == workspace.id
+        documents = Document.joins(resource: :project).where(projects: { workspace_id: workspace.id })
+        bodies = ActionText::RichText.where(record_type: Document.polymorphic_name, name: "body", record_id: documents.select(:id))
+        attachments.exists?(record: holder.body, name: "embeds") &&
+          attachments.where.not(record_type: ActionText::RichText.polymorphic_name, name: "embeds", record_id: bodies.select(:id)).none?
       end
     end
   end

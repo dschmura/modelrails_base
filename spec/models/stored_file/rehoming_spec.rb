@@ -129,14 +129,15 @@ RSpec.describe StoredFile do
         expect(StoredFile.count).to eq(0)
       end
 
-      it "refuses another workspace's blob even once a body here embeds it too, while its own workspace's document re-homes it" do
+      it "refuses a blob any other workspace's body embeds, in both workspaces, failing closed" do
         blob = blob_from_before
         owner = resource_embedding(blob)
         pasted_into = resource_embedding(blob)
 
         expect { StoredFile.rehome_blob!(blob, holder: pasted_into.resourceable, uploader: pasted_into.created_by) }
           .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
-        expect(StoredFile.rehome_blob!(blob, holder: owner.resourceable, uploader: owner.created_by).workspace).to eq(owner.project.workspace)
+        expect { StoredFile.rehome_blob!(blob, holder: owner.resourceable, uploader: owner.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
       end
 
       it "refuses a stored file's own blobs, its file and its original, even when a body embeds them, while a blob from before re-homes" do
