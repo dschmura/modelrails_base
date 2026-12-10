@@ -38,12 +38,9 @@ The identity picker is a two-view component:
 
 ### Storage
 
-Two Active Storage attachments per user:
-
-- `avatar` — the cropped/display image (max 5 MB)
-- `avatar_original` — the full upload for re-cropping (max 10 MB)
-
-Crop coordinates are stored in the `avatar_original` blob's metadata so the crop can be restored when re-editing.
+- `avatar` is the cropped image everyone sees, drawn by the browser (max 5 MB).
+- The full upload, kept for re-cropping, is a [stored file](stored-files.md#avatar-originals) the user holds, cleaned and sealed like any image. Its crop coordinates are in the stored file's `edits["crop"]`.
+- Users who uploaded before stored files still have an `avatar_original` attachment, with the crop in its blob's metadata, until it is re-homed. A new upload purges it.
 
 When switching away from the upload source, both attachments are purged to save storage, after the save succeeds: a failed save keeps both.
 
@@ -102,7 +99,11 @@ The crop interface uses Cropper.js v2 with:
 
 ## Re-Cropping
 
-When a user re-opens the crop view for an existing upload, the original (uncropped) image is loaded — not the previously cropped version. This prevents progressive quality degradation from re-cropping a JPEG multiple times.
+When a user re-opens the crop view for an existing upload, the uncropped image is loaded, not the previously cropped version. This prevents progressive quality degradation from re-cropping a JPEG multiple times. The picker asks `Identity#cropper_url` where to load it from:
+
+- **A user's stored original, once ready:** its cleaned copy through the files route (`/files/:id`), never the original and never an Active Storage URL.
+- **While that file is still processing, or if it failed:** the current cropped avatar.
+- **A user's `avatar_original` from before stored files, and a workspace logo:** the attachment's own URL, as before.
 
 ## Removing an Image
 
