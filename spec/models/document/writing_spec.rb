@@ -371,6 +371,18 @@ RSpec.describe Document do
         end
       end
 
+      it "never takes a node with an unreadable sgid for a ready file of the document's that was uploaded, not re-homed" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+        upload.reload.process(upload.revision)
+
+        Document.find(document.id).write(figure(upload.attachable_sgid) + figure("not-an-sgid"), by: project.created_by, workspace: project.workspace)
+
+        expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ upload.attachable_sgid, "not-an-sgid" ])
+      end
+
       it "matches no file from a blob's id signed for another purpose, or from an sgid that is not one" do
         project = create(:project)
         blob = legacy_blob_upload

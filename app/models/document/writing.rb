@@ -70,8 +70,6 @@ class Document < ApplicationRecord
 
     # Only a ready file takes the node, as in the re-homing job, so a blob outlives a file processing could still refuse.
     def ready_rehomed_files
-      return {} if new_record?
-
       stored_files.where(state: "ready").to_h { |stored_file| [ stored_file.details.to_h["rehomed_from_blob_id"], stored_file ] }.except(nil)
     end
 
