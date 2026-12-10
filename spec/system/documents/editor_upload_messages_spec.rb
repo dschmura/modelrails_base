@@ -1,0 +1,131 @@
+# frozen_string_literal: true
+
+require "rails_helper"
+
+# The editor reads its types and limits from the upload route; see /docs/developer/stored-files.
+RSpec.describe "The document editor's upload messages", type: :system do
+  def new_document_form
+    user = create(:user)
+    workspace = user.workspaces.sole
+    project = create(:project, workspace: workspace, created_by: user)
+    sign_in_via_form(user)
+    visit new_workspace_project_resource_path(workspace, project)
+    expect(page).to have_css("lexxy-editor [contenteditable='true']")
+  end
+
+  def message_region = find("[data-controller~='editor-messages'] [role='status'][aria-live='polite']", visible: :all)
+
+  def human_size(bytes) = ActiveSupport::NumberHelper.number_to_human_size(bytes)
+
+  # Lexxy's toolbar button appends a file input, which is what a person's file picker fills.
+  def add_files_through_editor(*paths)
+    find("lexxy-editor button[name='file']").click
+    find("lexxy-editor input[type='file']", visible: :all).set(paths)
+  end
+
+  def with_file(name, bytes)
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, name)
+      File.binwrite(path, "\0" * bytes)
+      yield path
+    end
+  end
+
+  # Requests the editor sent to the project upload route while the block ran.
+  def upload_requests
+    count = 0
+    counter = ->(*, payload) { count += 1 if payload[:controller] == "Workspaces::Projects::StoredFileUploadsController" }
+    ActiveSupport::Notifications.subscribed(counter, "process_action.action_controller") { yield }
+    count
+  end
+
+  it "refuses an image over the limit before it uploads, naming the file, its size and the limit" do
+    new_document_form
+    limit = StoredFiles.config.image[:size]
+    expected = I18n.t("stored_files.editor.too_large_image", name: "IMG_1165.jpeg", size: human_size(limit + 1.megabyte),
+                                                             limit: human_size(limit))
+
+    requests = with_file("IMG_1165.jpeg", limit + 1.megabyte) do |path|
+      upload_requests do
+        add_files_through_editor(path)
+        expect(message_region).to have_text(expected, exact: true)
+      end
+    end
+
+    expect(requests).to eq(0)
+    expect(page).to have_no_css("lexxy-editor figure.attachment")
+  end
+
+  it "never says a file just over the limit is the size of the limit" do
+    new_document_form
+    limit = StoredFiles.config.image[:size]
+
+    with_file("IMG_1166.jpeg", limit + 1) do |path|
+      add_files_through_editor(path)
+      expect(message_region).to have_text("IMG_1166.jpeg")
+    end
+
+    expect(message_region.text(:all)).not_to include("is #{human_size(limit)}.")
+  end
+
+  it "refuses a type the project route does not take, and sends nothing" do
+    new_document_form
+    expected = I18n.t("stored_files.editor.type_not_allowed", name: "notes.docx")
+
+    requests = with_file("notes.docx", 1.kilobyte) do |path|
+      upload_requests do
+        add_files_through_editor(path)
+        expect(message_region).to have_text(expected, exact: true)
+      end
+    end
+
+    expect(requests).to eq(0)
+    expect(page).to have_no_css("lexxy-editor figure.attachment")
+  end
+
+  it "keeps a refusal showing while an allowed file in the same batch uploads, and clears it when that upload succeeds" do
+    new_document_form
+    # A slow route holds the allowed file's upload open, so the refusal's survival is what is being observed.
+    allow_any_instance_of(Workspaces::Projects::StoredFileUploadsController).to receive(:max_byte_size).and_wrap_original do |original|
+      sleep 1 # holds the allowed file's upload open while the refusal is observed
+      original.call
+    end
+    expected = I18n.t("stored_files.editor.type_not_allowed", name: "notes.docx")
+
+    with_file("notes.docx", 1.kilobyte) do |path|
+      add_files_through_editor(path, Rails.root.join("spec/fixtures/files/avatar.png").to_s)
+      expect(message_region).to have_text(expected, exact: true)
+    end
+
+    expect(message_region).to have_no_css("[data-slot='alert-description']", visible: :all)
+  end
+
+  it "keeps its message region in the page from first render, and a showing message passes AAA in both themes" do
+    new_document_form
+
+    expect(message_region.text(:all)).to eq("")
+
+    with_file("notes.docx", 1.kilobyte) do |path|
+      add_files_through_editor(path)
+      expect(message_region).to have_text(I18n.t("stored_files.editor.type_not_allowed", name: "notes.docx"))
+      expect_aaa_in_both_themes
+    end
+  end
+
+  it "says an upload the server refused could not be added, and the next successful upload clears it" do
+    new_document_form
+    # The page's limit was rendered above; lowering the route's afterwards is how the server refuses what the editor let through.
+    allow_any_instance_of(Workspaces::Projects::StoredFileUploadsController).to receive(:max_byte_size).and_return(1.kilobyte)
+    expected = I18n.t("stored_files.editor.upload_failed", name: "IMG_2001.jpeg")
+
+    with_file("IMG_2001.jpeg", 2.kilobytes) do |path|
+      add_files_through_editor(path)
+      expect(message_region).to have_text(expected, exact: true)
+    end
+
+    allow_any_instance_of(Workspaces::Projects::StoredFileUploadsController).to receive(:max_byte_size).and_call_original
+    add_files_through_editor(Rails.root.join("spec/fixtures/files/avatar.png").to_s)
+
+    expect(message_region).to have_no_css("[data-slot='alert-description']", visible: :all)
+  end
+end
