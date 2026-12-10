@@ -52,11 +52,11 @@ class StoredFile < ApplicationRecord
         nil
       end
 
-      # The path as a browser requests it: tabs and newlines gone, backslashes as slashes, unsafe characters escaped,
-      # and dot segments (encoded too) resolved.
+      # The path as a browser's URL parser requests it: leading controls and spaces, tabs and newlines gone, backslashes as
+      # slashes, unsafe characters escaped, every slash after a scheme taken with the host, and dot segments resolved.
       def browser_path(url)
-        url = url.strip.delete("\t\n\r").tr("\\", "/").gsub(/[^!-~]|["<>`{}|^\[\]]/) { |character| ERB::Util.url_encode(character) }
-        path = url.split(/[?#]/, 2).first.to_s.sub(%r{\A[a-z][a-z\d+.-]*:}i, "").sub(%r{\A//[^/]*}, "")
+        url = url.sub(/\A[\x00-\x20]+/, "").delete("\t\n\r").tr("\\", "/").gsub(/[^!-~]|["<>`{}|^\[\]]/) { |character| ERB::Util.url_encode(character) }
+        path = url.split(/[?#]/, 2).first.to_s.sub(%r{\A[a-z][a-z\d+.-]*:}i, "").sub(%r{\A/{2,}[^/]*}, "")
         path.split("/", -1).each_with_object([]) do |segment, kept|
           case segment.gsub(/%2e/i, ".")
           when "." then next

@@ -318,6 +318,40 @@ RSpec.describe Document do
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
 
+      {
+        "three slashes after its scheme" => ->(path) { "https:///app.example.com#{path}" },
+        "four mixed slashes after its scheme" => ->(path) { "http:/\\//app.example.com#{path}" },
+        "a leading control character" => ->(path) { "\x01#{path}" },
+        "leading control characters and a space" => ->(path) { "\x1f\x01 #{path}" }
+      }.each do |spelling, address|
+        it "refuses another workspace's blob whose address is spelled with #{spelling}" do
+          project = create(:project)
+          document = document_in(project)
+          blob = legacy_blob_upload
+          legacy_body_in(create(:project), blob)
+          node = %(<action-text-attachment content-type="image/jpeg" url="#{address.call(RichTextImage.path(blob, [ 1024, 768 ]))}"></action-text-attachment>)
+
+          document.write("<p>Typed words</p>#{node}", by: project.created_by, workspace: project.workspace)
+
+          expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+        end
+
+        it "re-homes the document's own blob whose address is spelled with #{spelling}" do
+          project = create(:project)
+          blob = legacy_blob_upload
+          document, = legacy_body_in(project, blob)
+          node = %(<action-text-attachment content-type="image/jpeg" url="#{address.call(RichTextImage.path(blob, [ 1024, 768 ]))}"></action-text-attachment>)
+
+          written = Document.find(document.id).write(node, by: project.created_by, workspace: project.workspace)
+
+          aggregate_failures do
+            expect(written.errors).to be_empty
+            expect(document.stored_files.sole.details["rehomed_from_blob_id"]).to eq(blob.id)
+            expect(stored_nodes(document).map { |stored| stored["sgid"] }).to eq([ blob.attachable_sgid ])
+          end
+        end
+      end
+
       it "saves an image whose address is no route of the app as the remote image it is" do
         project = create(:project)
         document = document_in(project)
@@ -441,7 +475,7 @@ RSpec.describe Document do
         end
       end
 
-      it "names the ready re-homed file from a node naming its blob only by address, so a purge of the blob loses nothing" do
+      it "names the ready re-homed file from a node naming its blob only by address, so the blob is purged and the file stays" do
         project = create(:project)
         blob = legacy_blob_upload
         document, html = legacy_body_in(project, blob)
@@ -457,6 +491,7 @@ RSpec.describe Document do
 
         aggregate_failures do
           expect(first_save).to eq([ [ stored_file.attachable_sgid, nil ] ])
+          expect(ActiveStorage::Blob.exists?(blob.id)).to be(false)
           expect(stored_file.reload).to have_attributes(state: "ready", holder: document)
         end
       end
