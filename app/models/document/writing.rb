@@ -47,20 +47,35 @@ class Document < ApplicationRecord
       named.each do |node, stored_file|
         next node.remove if decided[stored_file] == :drop
 
-        node["sgid"] = copies[stored_file].attachable_sgid if copies.key?(stored_file)
+        node["sgid"] = copies.fetch(stored_file, stored_file).attachable_sgid
         strip(node)
       end
     end
 
     def stored_files_named(fragment)
-      ids = fragment.find_all(ActionText::Attachment.tag_name).to_h { |node| [ node, stored_file_id(node["sgid"]) ] }.compact
+      nodes = fragment.find_all(ActionText::Attachment.tag_name)
+      rehomed = rehomed_files_for(nodes)
+      ids = nodes.to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed[blob_id(node["sgid"])]&.id ] }.compact
       stored_files = StoredFile.where(id: ids.values).index_by(&:id)
       ids.transform_values { |id| stored_files[id] }
     end
 
-    def stored_file_id(sgid)
+    def stored_file_id(sgid) = model_id(sgid, StoredFile)
+
+    # A form loaded before re-homing posts the blob's node, and the blob may be purged: its id is read from the sgid alone.
+    def blob_id(sgid) = model_id(sgid, ActiveStorage::Blob)
+
+    # Only a ready file takes the node, as in the re-homing job. Read only when a node names a blob, since it decrypts each file's details.
+    def rehomed_files_for(nodes)
+      blob_ids = nodes.filter_map { |node| blob_id(node["sgid"]) }
+      return {} if blob_ids.empty?
+
+      stored_files.where(state: "ready").to_h { |stored_file| [ stored_file.details.to_h["rehomed_from_blob_id"], stored_file ] }.slice(*blob_ids)
+    end
+
+    def model_id(sgid, model)
       global_id = SignedGlobalID.parse(sgid, for: ActionText::Attachable::LOCATOR_NAME)
-      global_id.model_id.to_i if global_id&.model_name == StoredFile.name
+      global_id.model_id.to_i if global_id&.model_name == model.name
     end
 
     # Only another document's figure is copied; an avatar or a logo is refused as not the writer's to reuse.
