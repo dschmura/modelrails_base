@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           bundler-cache: true
 
@@ -113,7 +113,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           bundler-cache: false
 
@@ -216,7 +216,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           bundler-cache: true
 
@@ -224,7 +224,7 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/apt-packages
         with:
-          packages: libvips42t64 libheif-plugin-libde265 libheif-plugin-dav1d libimage-exiftool-perl
+          packages: libvips42t64 libheif-plugin-libde265 libheif-plugin-dav1d libimage-exiftool-perl qpdf
 
       - name: Verify Chrome is available (Cuprite/ferrum connects to the runner's pre-installed browser)
         # No install step: ubuntu-latest ships Google Chrome pre-installed and
@@ -311,7 +311,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           bundler-cache: true
 
@@ -319,7 +319,7 @@ jobs:
         timeout-minutes: 5
         uses: ./.github/actions/apt-packages
         with:
-          packages: libvips42t64 libheif-plugin-libde265 libheif-plugin-dav1d libimage-exiftool-perl
+          packages: libvips42t64 libheif-plugin-libde265 libheif-plugin-dav1d libimage-exiftool-perl qpdf
 
       - name: Verify Chrome is available (Cuprite/ferrum connects to the runner's pre-installed browser)
         run: google-chrome --version || chromium-browser --version || chromium --version
@@ -362,7 +362,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           bundler-cache: true
 
@@ -406,7 +406,7 @@ jobs:
 
       - name: Set up Ruby
         if: needs.changes.outputs.full == 'true'
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
         with:
           bundler-cache: true
 

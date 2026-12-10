@@ -38,9 +38,11 @@ A model holding stored files includes `HoldsFiles`, which gives it `has_many :st
 The four holders in the base:
 
 - **`User`:** an avatar's original is visible to that user alone.
-- **`Workspace`:** a logo file is visible to that workspace's current members. The original stays with its uploader.
-- **`Project`:** a logo is visible to the members of the project's workspace, and to a client whose access reaches the project while its client area is on.
+- **`Workspace`:** a logo file is visible to that workspace's current members, while the workspace is neither deleted nor suspended (`Workspace#opens_for?`). The original stays with its uploader.
+- **`Project`:** a logo is visible to the current members of the project's workspace, not only the project's own members, because the workspace's project list draws every project's logo. It closes once the project or its workspace is deleted, or while the workspace is suspended (`Workspace#opens_for?`); an archived project still shows it. A client sees it while their access reaches the project and its client area is on.
 - **`Document`:** a figure is visible to a member of the document's project, or to a client of a project whose client area is on, when the document's resource is shown to clients.
+
+A document member's answer follows the same gates as the document page: no once the document, its project or its workspace is deleted, while the workspace is suspended, or while the project's docs tool is off (`Project#tool_enabled?(:docs)`, the check the document page redirects on). A client's answer follows the client area's document page, which does not check the docs tool, so a client still sees a shared document's figures while it is off. An archived project or workspace still opens that page, so its figures still show.
 
 An unclaimed file, with no holder yet, is visible to its uploader alone.
 
@@ -56,6 +58,19 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Where the header is read.** With the [Hot Cell](/docs/developer/hot-cell) on, the width, height and whether there is alpha come from the cell's `stored_files.images.header` operation, which loads the header with libvips and decodes no pixels. An answer without a size, or without saying whether there is alpha, is refused as `:not_cleaned`. With the cell off, libvips reads the header in the app process. Either way, a photo without alpha becomes a JPEG.
 - **Only a stripping transformer.** Under any processor other than libvips, `strip: true` does nothing, so the upload is refused as `:not_cleaned` rather than kept raw.
 - **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: processing checks the stored bytes against them. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.
+
+## Cleaning PDFs
+
+`StoredFile::PdfCleaning` (`app/models/stored_file/pdf_cleaning.rb`) rewrites an uploaded PDF without the parts that can act on their own. Nothing calls it yet: a later change wires it into processing.
+
+- **Entry point.** `StoredFile::PdfCleaning.clean(io)` returns the same `StoredFile::Cleaning::Cleaned` value as images, with `content_type` `application/pdf`, `extension` `pdf` and no width or height, or raises `StoredFile::Cleaning::Refused`, whose `reason` is `:not_allowed`, `:locked` or `:not_cleaned`.
+- **What the bytes are.** The type is sniffed from the bytes alone. Anything but a PDF is refused as `:not_allowed`.
+- **Locked PDFs.** A PDF that needs a password to open is refused as `:locked`. One that opens without a password but carries owner restrictions (no printing, no copying) is cleaned, and the copy has no encryption and no restrictions.
+- **What is dropped.** Document JavaScript and JavaScript actions, `/OpenAction`, every `/AA` additional-actions entry, Launch, SubmitForm and ImportData actions, embedded files and file-attachment annotations, a form's XFA, the trailer's document info (`/Info`) and XMP metadata (`/Metadata`).
+- **What is kept.** Pages, their content and annotations other than file attachments. A link to a web address (a `/URI` action) is kept.
+- **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams. Every file it hands qpdf is named `.pdf` or `.json`: Ubuntu's AppArmor profile for qpdf (26.04 and later) refuses to open anything else.
+- **Checked before it is handed back.** The rewritten file is read back with `qpdf --json`. If anything it should have dropped is still there, it is refused as `:not_cleaned` and never returned.
+- **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI and the dev container install it beside exiftool, and the Hot Cell image already carries it.
 
 ## Details
 
@@ -89,7 +104,7 @@ A rich-text field gets attachments only when it passes its own upload route (`da
 
 ## Processing
 
-`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
+`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. A holder claiming a waiting file (`claim!`) and a copy for another holder (`copy_for`) each enqueue the job, in `StoredFile::Holding`.
 
 - **Starting.** `begin_processing!` moves a `waiting` file to `processing` and answers its revision, and raises `StoredFile::NotWaiting` for a file in any other state. The caller then enqueues `StoredFile::ProcessJob.perform_later(stored_file, revision)`. `bump_revision!` moves the revision on, for an edit to call.
 - **The order.** The job:
@@ -102,11 +117,12 @@ A rich-text field gets attachments only when it passes its own upload route (`da
   7. In one transaction, commits `ready`, with the details, `width` and `height` of the cleaned copy, `original_content_type` (sniffed from the bytes) and `original_key_fingerprint`, then attaches the blobs as `file` and `original`.
   8. Purges `upload`, only after the commit.
 - **A later edit always wins.** The commit, and every refusal, writes only `WHERE state = 'processing' AND revision = ?`. When the row has moved on, by an edit or by another run that committed first, the job attaches nothing and writes nothing. It purges only its own unattached blobs and their variants, so the winner's `file` and `original` stay, and it leaves `upload` alone.
-- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned` or `no_upload`. Its upload is purged once that commits.
+- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned`, `no_upload` or `cleaner_unavailable`. Its upload is purged once that commits.
 - **Limits.** `limit_for(key)` is the lower of the kind's value in `config/stored_files.yml` and the holder's `stored_file_limits` for that kind.
 - **Sized copies.** `StoredFile::SIZES` is `[320, 640, 1280, 2048]`. `sized(width)` is the variant of `file` fitted within that width on both sides, with metadata stripped, and raises `ArgumentError` for any other width. All four are made once, through Active Storage's configured transformer, so in the cell when it is on.
 - **The public copy.** For a file whose holder answers `stored_file_cropped?`, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
 - **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
+- **Retries.** A `HotCell::TransientFailure` (the cell restarting, full or unreachable), raised while cleaning or making the sized and public copies, is not the file's fault, so it is never a refusal. The row stays `processing` with its upload, and the job runs again at the same revision. It makes five attempts in all, waiting about 3 s, 18 s, 83 s and 258 s between them (Active Job's `:polynomially_longer`, with up to 15% jitter): six to seven minutes of waiting, inside the 30 minutes after which a processing row counts as stuck. When the fifth attempt fails too, the file fails as `cleaner_unavailable` through the same guarded write as any refusal, so its upload is purged and its holder refreshes. A permanent failure (`HotCell::PermanentFailure`, `Vips::Error`, `ImageProcessing::Error`, or a refusal) fails at once, with no retry.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
 - **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. [Sweeping](#sweeping) marks them failed.
 
@@ -160,7 +176,7 @@ The save, the claims, the releases and the copies run in one transaction, so a r
 A stored file is an `ActionText::Attachable`, so Action Text draws it with `app/views/stored_files/_stored_file.html.erb`. The partial's `stored_file` local is the document's attachment: its `alt` and `caption` come from the node the writer saved, and everything else delegates to the stored file. The markup carries no file name, `url` or file size, and the readers' sanitizer strips `url` and `filename` as well.
 
 - **`ready`.** A figure with an image from the serving route: `src` is the 1280 copy, `srcset` names all four sized copies, with the row's width and height and `loading="lazy"`. The alt text is the writer's, empty when they gave none, never the file name.
-- **`waiting` or `processing`.** A figure saying the image is being prepared, and no image request. It is drawn as it is when the page renders; nothing swaps it live yet.
+- **`waiting` or `processing`.** A figure saying the image is being prepared, and no image request. When processing concludes, the figure becomes the image or the failure line without a reload: the document page subscribes to its document's signed stream (`turbo_stream_from`), and the write that concludes the file broadcasts a refresh to its holder. The refresh carries no content, so the page fetches itself again as the reader, and a file no document holds yet refreshes nothing.
 - **`failed`.** A figure saying the image could not be kept, never the `failure` code, and no image request.
 - **Every state.** The caption, if any, as a `figcaption`.
 
