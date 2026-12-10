@@ -110,6 +110,26 @@ RSpec.describe "Writing a document in a project", type: :request do
     expect(page.find("#document_body-error")).to have_text(refusal_message, exact: true)
   end
 
+  it "redraws a body refused for a pasted blob without its nodes, by sgid or by address, keeping the rest" do
+    project = signed_in_project
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "budget-review.jpg", content_type: "image/jpeg")
+    create(:document, body: "<p>Elsewhere</p>#{ActionText::Attachment.from_attachable(blob).to_html}")
+    kept = waiting_upload(project)
+    pasted = %(<action-text-attachment sgid="#{blob.attachable_sgid}" content-type="image/jpeg"></action-text-attachment>)
+    addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
+
+    create_document(project, "<p>Typed words</p>#{pasted}#{addressed}#{figure(kept)}")
+
+    value = editor_value(Capybara.string(response.body))
+    aggregate_failures do
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(value).to include("Typed words")
+      expect(sgids_in(value)).to eq([ kept.attachable_sgid ])
+      expect(value).not_to include("budget-review")
+      expect(value).not_to include(blob.signed_id)
+    end
+  end
+
   it "keeps the submitted title and status on a refused update" do
     project = signed_in_project
     resource = create(:resource, project:, title: "Old title", resourceable: create(:document))

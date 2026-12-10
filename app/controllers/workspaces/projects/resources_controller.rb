@@ -92,7 +92,7 @@ module Workspaces
       end
 
       def restore_submitted_body(resourceable)
-        resourceable.body = resourceable_params[:body] if resourceable.is_a?(Document) && resourceable_params.key?(:body)
+        resourceable.body = resourceable.without_pasted(resourceable_params[:body].to_s) if resourceable.is_a?(Document) && resourceable_params.key?(:body)
       end
 
       def set_resource
