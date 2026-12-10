@@ -46,9 +46,10 @@ class Identity
       result
     end
 
-    # Refused before any blob is written: a param that is not an uploaded file, or one past the limit the job would refuse it at.
+    # Refused before any blob is written or earlier original released: not an uploaded file, not image bytes, or past the job's limit.
     def refused_original(stored_file)
       return refused(:invalid) unless %i[read content_type size].all? { |reader| @incoming_original.respond_to?(reader) }
+      return refused(:invalid) unless StoredFile::Cleaning.image_bytes?(@incoming_original)
 
       limit = stored_file.limit_for(:size)
       refused(:less_than_or_equal_to, count: ActiveSupport::NumberHelper.number_to_human_size(limit)) if @incoming_original.size > limit

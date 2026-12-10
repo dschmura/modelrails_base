@@ -4,6 +4,8 @@ RSpec.describe "Identity#apply" do
   include ActiveJob::TestHelper
 
   def avatar_upload = fixture_file_upload("avatar.png", "image/png")
+  def pdf_named_as_png = fixture_file_upload("stored_files/sample.pdf", "image/png")
+  def svg_named_as_png = Rack::Test::UploadedFile.new(StringIO.new(%(<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>)), "image/png", original_filename: "picture.png")
 
   describe UserIdentity do
     describe "source guard" do
@@ -63,6 +65,7 @@ RSpec.describe "Identity#apply" do
         expect(user.reload.avatar_original).not_to be_attached
         expect([ stored_file.uploader, stored_file.kind, stored_file.state ]).to eq([ user, "image", "processing" ])
         expect(stored_file.upload.filename.to_s).to eq("upload")
+        expect(stored_file.upload.byte_size).to eq(file_fixture("avatar.png").size)
         expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
       end
 
@@ -88,6 +91,20 @@ RSpec.describe "Identity#apply" do
         expect(result.error).to eq(:invalid)
         expect(result.error_message).to eq(ActiveModel::Error.new(user, :avatar_original, :less_than_or_equal_to, count: "500 Bytes").full_message)
         expect([ StoredFile.where(holder: user).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+      end
+
+      it "refuses a PDF or an SVG named as an image before writing anything, keeping the earlier original" do
+        user = create(:user)
+        user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+        earlier = StoredFile.find_by!(holder: user)
+        blobs = ActiveStorage::Blob.count
+
+        results = [ pdf_named_as_png, svg_named_as_png ].map { |upload| user.identity.apply(image: avatar_upload, image_original: upload) }
+
+        expect(results.map(&:error)).to eq([ :invalid, :invalid ])
+        expect(results.map(&:error_message)).to all(eq(ActiveModel::Error.new(user, :avatar_original, :invalid).full_message))
+        expect(StoredFile.where(holder: user)).to eq([ earlier ])
+        expect(ActiveStorage::Blob.count).to eq(blobs)
       end
 
       it "keeps an original exactly at the limit" do
