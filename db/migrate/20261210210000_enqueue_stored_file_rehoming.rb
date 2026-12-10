@@ -9,7 +9,7 @@ class EnqueueStoredFileRehoming < ActiveRecord::Migration[8.2]
 
   private
 
-  # A database migrated from zero has no document and no job queue yet, so it enqueues nothing.
+  # A replay from zero has no document and no Solid Queue tables, so it enqueues nothing.
   def document_bodies?
     select_value("SELECT 1 FROM action_text_rich_texts WHERE record_type = 'Document' AND name = 'body' LIMIT 1").present?
   end
