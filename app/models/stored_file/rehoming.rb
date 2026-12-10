@@ -3,11 +3,16 @@ class StoredFile < ApplicationRecord
   module Rehoming
     extend ActiveSupport::Concern
 
+    class NotRehomable < StandardError; end
+
+    # What the document upload route takes. Any other blob, an SVG included, is left a bare blob, as before.
     KINDS = ApplicationRecord::IMAGE_CONTENT_TYPES.index_with("image").merge("application/pdf" => "pdf").freeze
 
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
       def rehome_blob!(blob, holder:, uploader:)
+        raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless KINDS.key?(blob.content_type)
+
         transaction do
           rehomed_from(blob, holder) || rehome(blob, holder:, uploader:)
         end

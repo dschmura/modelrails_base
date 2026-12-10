@@ -57,6 +57,33 @@ RSpec.describe StoredFile do
         expect(held_by_second.holder).to eq(second.resourceable)
       end
 
+      it "makes a PDF blob a PDF stored file" do
+        resource = create(:resource)
+        blob = blob_from_before(fixture_bytes("sample.pdf"), filename: "report.pdf", content_type: "application/pdf")
+
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+
+        expect(stored_file).to have_attributes(kind: "pdf", state: "processing")
+        expect(stored_file.upload.content_type).to eq("application/pdf")
+      end
+
+      it "refuses a blob that is neither an image nor a PDF, and makes no stored file" do
+        resource = create(:resource)
+        blob = blob_from_before("notes", filename: "notes.txt", content_type: "text/plain")
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable)
+        expect(StoredFile.count).to eq(0)
+      end
+
+      it "refuses an SVG blob, which stored files do not take from a document yet" do
+        resource = create(:resource)
+        blob = blob_from_before("<svg xmlns='http://www.w3.org/2000/svg'/>", filename: "mark.svg", content_type: "image/svg+xml")
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable)
+      end
+
       it "keeps the blob's own name as the file's filename detail" do
         resource = create(:resource)
 
