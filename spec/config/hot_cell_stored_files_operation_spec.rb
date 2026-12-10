@@ -118,4 +118,69 @@ RSpec.describe "The stored files operations" do
       expect { perform_qpdf([ scripted_pdf ], **options) }.to raise_error(HotCell::UnreadableInput)
     end
   end
+
+  describe "PDF cleaning with the cell on" do
+    def qpdf_in_the_cell_run_here
+      steps = []
+      allow(StoredFiles::HotCell::Pdf::Qpdf).to receive(:enabled?).and_return(true)
+      allow(StoredFiles::HotCell::Pdf::Qpdf).to receive(:perform_in_hotcell) do |inputs, outputs, payload|
+        steps << payload.fetch(:step)
+        pdf_operation.new.perform(inputs, outputs, **payload)
+      end
+      steps
+    end
+
+    def qpdf_in_the_cell_failing(error_class, code:, cause: nil)
+      allow(StoredFiles::HotCell::Pdf::Qpdf).to receive(:enabled?).and_return(true)
+      failure = HotCell::Failure.new(code:, cause:)
+      allow(StoredFiles::HotCell::Pdf::Qpdf).to receive(:perform_in_hotcell).and_raise(HotCell::Failure::Exception.wrap(error_class.new(code), failure))
+    end
+
+    def qpdf_runs_in_the_app
+      runs = []
+      allow(Open3).to receive(:popen3).and_wrap_original do |original, *arguments, **options, &block|
+        runs << arguments if arguments.first == "qpdf"
+        original.call(*arguments, **options, &block)
+      end
+      runs
+    end
+
+    def refusal_of(bytes)
+      StoredFile::PdfCleaning.clean(StringIO.new(bytes))
+      nil
+    rescue StoredFile::Cleaning::Refused => refused
+      refused.reason
+    end
+
+    it "opens and rewrites the PDF with the cell's qpdf, and cuts its script in the app between the two" do
+      pdf = scripted_pdf
+      steps = qpdf_in_the_cell_run_here
+      runs_here = qpdf_runs_in_the_app
+
+      cleaned = StoredFile::PdfCleaning.clean(StringIO.new(pdf))
+
+      expect(steps).to eq(%w[open rewrite])
+      expect(runs_here).to be_empty
+      expect(qpdf("--json-output=2", "--json-stream-data=none", pdf)).to include("/OpenAction")
+      expect(qpdf("--json-output=2", "--json-stream-data=none", cleaned.bytes)).not_to include("/OpenAction", "/JavaScript")
+    end
+
+    it "refuses as locked a PDF the cell answers as protected" do
+      qpdf_in_the_cell_failing(HotCell::PermanentFailure, code: "unreadable", cause: HotCell::Codes::PROTECTED)
+
+      expect(refusal_of(scripted_pdf)).to eq(:locked)
+    end
+
+    it "refuses as not cleaned a PDF the cell cannot read" do
+      qpdf_in_the_cell_failing(HotCell::PermanentFailure, code: "unreadable")
+
+      expect(refusal_of(scripted_pdf)).to eq(:not_cleaned)
+    end
+
+    it "lets a cell that could not answer raise, so the job retries the file" do
+      qpdf_in_the_cell_failing(HotCell::TransientFailure, code: "unavailable")
+
+      expect { StoredFile::PdfCleaning.clean(StringIO.new(scripted_pdf)) }.to raise_error(HotCell::TransientFailure)
+    end
+  end
 end
