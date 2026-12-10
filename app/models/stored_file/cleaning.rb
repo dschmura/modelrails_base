@@ -21,7 +21,8 @@ class StoredFile < ApplicationRecord
     # Only vips strips with `strip: true`; under any other processor an upload is refused, not stored raw.
     STRIPPING_TRANSFORMERS = %w[ActiveStorage::Transformers::Vips ActiveStorage::HotCell::Client::Transformers::Image::Vips].freeze
     HOT_CELL_TRANSFORMER = "ActiveStorage::HotCell::Client::Transformers::Image::Vips"
-    FAILURES = %w[Vips::Error ImageProcessing::Error HotCell::PermanentFailure HotCell::TransientFailure].freeze
+    # Not HotCell::TransientFailure: a cell restarting is not the file's fault, so the job retries it.
+    FAILURES = %w[Vips::Error ImageProcessing::Error HotCell::PermanentFailure].freeze
 
     module_function
 

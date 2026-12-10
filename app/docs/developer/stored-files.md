@@ -59,6 +59,19 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Only a stripping transformer.** Under any processor other than libvips, `strip: true` does nothing, so the upload is refused as `:not_cleaned` rather than kept raw.
 - **Limits.** The pixel cap and the longest side come from `config/stored_files.yml` through `StoredFiles.config`. The size limits live in the same file, but `clean_image` does not apply them: processing checks the stored bytes against them. Read one as `StoredFiles.config.image[:size]`, because `size` is also a Hash method.
 
+## Cleaning PDFs
+
+`StoredFile::PdfCleaning` (`app/models/stored_file/pdf_cleaning.rb`) rewrites an uploaded PDF without the parts that can act on their own. Nothing calls it yet: a later change wires it into processing.
+
+- **Entry point.** `StoredFile::PdfCleaning.clean(io)` returns the same `StoredFile::Cleaning::Cleaned` value as images, with `content_type` `application/pdf`, `extension` `pdf` and no width or height, or raises `StoredFile::Cleaning::Refused`, whose `reason` is `:not_allowed`, `:locked` or `:not_cleaned`.
+- **What the bytes are.** The type is sniffed from the bytes alone. Anything but a PDF is refused as `:not_allowed`.
+- **Locked PDFs.** A PDF that needs a password to open is refused as `:locked`. One that opens without a password but carries owner restrictions (no printing, no copying) is cleaned, and the copy has no encryption and no restrictions.
+- **What is dropped.** Document JavaScript and JavaScript actions, `/OpenAction`, every `/AA` additional-actions entry, Launch, SubmitForm and ImportData actions, embedded files and file-attachment annotations, a form's XFA, the trailer's document info (`/Info`) and XMP metadata (`/Metadata`).
+- **What is kept.** Pages, their content and annotations other than file attachments. A link to a web address (a `/URI` action) is kept.
+- **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams. Every file it hands qpdf is named `.pdf` or `.json`: Ubuntu's AppArmor profile for qpdf (26.04 and later) refuses to open anything else.
+- **Checked before it is handed back.** The rewritten file is read back with `qpdf --json`. If anything it should have dropped is still there, it is refused as `:not_cleaned` and never returned.
+- **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI and the dev container install it beside exiftool, and the Hot Cell image already carries it.
+
 ## Details
 
 `StoredFile::Details` (`app/models/stored_file/details.rb`) reads what a file says about itself. [Processing](#processing) calls it.
@@ -91,7 +104,7 @@ A rich-text field gets attachments only when it passes its own upload route (`da
 
 ## Processing
 
-`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
+`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. A holder claiming a waiting file (`claim!`) and a copy for another holder (`copy_for`) each enqueue the job, in `StoredFile::Holding`.
 
 - **Starting.** `begin_processing!` moves a `waiting` file to `processing` and answers its revision, and raises `StoredFile::NotWaiting` for a file in any other state. The caller then enqueues `StoredFile::ProcessJob.perform_later(stored_file, revision)`. `bump_revision!` moves the revision on, for an edit to call.
 - **The order.** The job:
@@ -104,11 +117,12 @@ A rich-text field gets attachments only when it passes its own upload route (`da
   7. In one transaction, commits `ready`, with the details, `width` and `height` of the cleaned copy, `original_content_type` (sniffed from the bytes) and `original_key_fingerprint`, then attaches the blobs as `file` and `original`.
   8. Purges `upload`, only after the commit.
 - **A later edit always wins.** The commit, and every refusal, writes only `WHERE state = 'processing' AND revision = ?`. When the row has moved on, by an edit or by another run that committed first, the job attaches nothing and writes nothing. It purges only its own unattached blobs and their variants, so the winner's `file` and `original` stay, and it leaves `upload` alone.
-- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned` or `no_upload`. Its upload is purged once that commits.
+- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned`, `no_upload` or `cleaner_unavailable`. Its upload is purged once that commits.
 - **Limits.** `limit_for(key)` is the lower of the kind's value in `config/stored_files.yml` and the holder's `stored_file_limits` for that kind.
 - **Sized copies.** `StoredFile::SIZES` is `[320, 640, 1280, 2048]`. `sized(width)` is the variant of `file` fitted within that width on both sides, with metadata stripped, and raises `ArgumentError` for any other width. All four are made once, through Active Storage's configured transformer, so in the cell when it is on.
 - **The public copy.** For a file whose holder answers `stored_file_cropped?`, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
 - **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
+- **Retries.** A `HotCell::TransientFailure` (the cell restarting, full or unreachable), raised while cleaning or making the sized and public copies, is not the file's fault, so it is never a refusal. The row stays `processing` with its upload, and the job runs again at the same revision. It makes five attempts in all, waiting about 3 s, 18 s, 83 s and 258 s between them (Active Job's `:polynomially_longer`, with up to 15% jitter): six to seven minutes of waiting, inside the 30 minutes after which a processing row counts as stuck. When the fifth attempt fails too, the file fails as `cleaner_unavailable` through the same guarded write as any refusal, so its upload is purged and its holder refreshes. A permanent failure (`HotCell::PermanentFailure`, `Vips::Error`, `ImageProcessing::Error`, or a refusal) fails at once, with no retry.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
 - **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. [Sweeping](#sweeping) marks them failed.
 
