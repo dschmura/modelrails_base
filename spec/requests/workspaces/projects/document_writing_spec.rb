@@ -1,0 +1,183 @@
+require "rails_helper"
+
+RSpec.describe "Writing a document in a project", type: :request do
+  include ActiveJob::TestHelper
+  include StoredFileFixtures
+
+  def signed_in_project
+    project = create(:project)
+    sign_in(project.created_by)
+    project
+  end
+
+  def waiting_upload(project)
+    stored_file = create(:stored_file, uploader: project.created_by, workspace: project.workspace)
+    stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+    stored_file
+  end
+
+  def figure(stored_file)
+    %(<action-text-attachment sgid="#{stored_file.attachable_sgid}" content-type="image/jpeg" url="/files/preview" filename="chart.jpg" filesize="2048" alt="A chart"></action-text-attachment>)
+  end
+
+  def create_document(project, html)
+    post workspace_project_resources_path(project.workspace, project),
+         params: { resource: { title: "Quarterly notes", type: "Document" }, document: { body: html } }
+  end
+
+  def update_document(resource, html)
+    patch workspace_project_resource_path(resource.project.workspace, resource.project, resource),
+          params: { resource: { title: resource.title }, document: { body: html } }
+  end
+
+  def editor_value(page) = page.find("lexxy-editor", visible: :all)["value"]
+
+  def sgids_in(html) = Nokogiri::HTML5.fragment(html).css("action-text-attachment").map { |node| node["sgid"] }
+
+  def refusal_message = I18n.t("activerecord.errors.models.document.attributes.body.file_from_another_workspace")
+
+  def foreign_upload(project)
+    ready_stored_file(uploader: project.created_by, workspace: create(:workspace), holder: create(:document))
+  end
+
+  it "claims the image its writer dropped in a new document and stores its node without a url, file name or size" do
+    project = signed_in_project
+    upload = waiting_upload(project)
+
+    create_document(project, figure(upload))
+
+    document = Resource.find_by!(title: "Quarterly notes").resourceable
+    expect(upload.reload).to have_attributes(holder: document, state: "processing")
+    expect(StoredFile::ProcessJob).to have_been_enqueued.with(upload, upload.revision)
+    expect(stored_nodes(document).sole.attributes.keys).not_to include("url", "filename", "filesize")
+  end
+
+  it "claims an image newly added to a document and releases one removed from it" do
+    project = signed_in_project
+    kept = waiting_upload(project)
+    resource = create(:resource, project:, resourceable: create(:document))
+    resource.resourceable.write(figure(kept), by: project.created_by, workspace: project.workspace)
+    added = waiting_upload(project)
+
+    update_document(resource, figure(added))
+
+    expect(added.reload.holder).to eq(resource.resourceable)
+    expect(StoredFile.exists?(kept.id)).to be(false)
+  end
+
+  it "refuses a new document naming a file from another workspace, creating nothing and keeping what was typed" do
+    project = signed_in_project
+    foreign = foreign_upload(project)
+    holder = foreign.holder
+    html = "<p>Typed words</p>#{figure(foreign)}"
+    counts = -> { [ Resource.count, Document.count, StoredFile.count ] }
+    clear_enqueued_jobs
+
+    expect { create_document(project, html) }.not_to change(&counts)
+
+    expect(StoredFile::ProcessJob).not_to have_been_enqueued
+    expect(foreign.reload).to have_attributes(holder: holder, state: "ready")
+
+    page = Capybara.string(response.body)
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(sgids_in(editor_value(page))).to eq(sgids_in(html))
+    expect(editor_value(page)).to include("Typed words")
+  end
+
+  it "shows the refusal once in the summary and once under the editor, without a field prefix" do
+    project = signed_in_project
+
+    create_document(project, figure(foreign_upload(project)))
+
+    page = Capybara.string(response.body)
+    expect(page.find("[role='alert']").text.scan(refusal_message).size).to eq(1)
+    expect(page.find("#document_body-error")).to have_text(refusal_message, exact: true)
+    expect(page).not_to have_text("Body #{refusal_message}")
+  end
+
+  it "refuses an update naming a file from another workspace, leaving the stored body and showing what was typed" do
+    project = signed_in_project
+    resource = create(:resource, project:, resourceable: create(:document, body: "<p>Stored words</p>"))
+    html = "<p>New words</p>#{figure(foreign_upload(project))}"
+
+    update_document(resource, html)
+
+    page = Capybara.string(response.body)
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(resource.resourceable.reload.body.to_plain_text).to eq("Stored words")
+    expect(sgids_in(editor_value(page))).to eq(sgids_in(html))
+    expect(page.find("[role='alert']").text.scan(refusal_message).size).to eq(1)
+    expect(page.find("#document_body-error")).to have_text(refusal_message, exact: true)
+  end
+
+  it "keeps the submitted title and status on a refused update" do
+    project = signed_in_project
+    resource = create(:resource, project:, title: "Old title", resourceable: create(:document))
+
+    patch workspace_project_resource_path(project.workspace, project, resource),
+          params: { resource: { title: "New title", status: "published" },
+                    document: { body: figure(foreign_upload(project)) } }
+
+    page = Capybara.string(response.body)
+    expect(page.find("input#resource_title").value).to eq("New title")
+    expect(page).to have_select("resource_status", selected: "Published")
+    expect(resource.reload.title).to eq("Old title")
+  end
+
+  it "re-renders the submitted figure when a copied file's resource is then refused for its title" do
+    project = signed_in_project
+    holder = create(:document)
+    create(:resource, project:, resourceable: holder)
+    held = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder:)
+    counts = -> { [ Resource.count, Document.count, StoredFile.count ] }
+
+    expect {
+      post workspace_project_resources_path(project.workspace, project),
+           params: { resource: { title: "", type: "Document" }, document: { body: figure(held) } }
+    }.not_to change(&counts)
+
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(sgids_in(editor_value(Capybara.string(response.body)))).to eq([ held.attachable_sgid ])
+  end
+
+  it "re-renders the submitted figure when a copied file's update is then refused for its title" do
+    project = signed_in_project
+    holder = create(:document)
+    create(:resource, project:, resourceable: holder)
+    held = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder:)
+    resource = create(:resource, project:, resourceable: create(:document))
+    counts = -> { StoredFile.count }
+
+    expect {
+      patch workspace_project_resource_path(project.workspace, project, resource),
+            params: { resource: { title: "" }, document: { body: figure(held) } }
+    }.not_to change(&counts)
+
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(sgids_in(editor_value(Capybara.string(response.body)))).to eq([ held.attachable_sgid ])
+  end
+
+  it "leaves a document's body alone when an update sends none" do
+    project = signed_in_project
+    resource = create(:resource, project:, resourceable: create(:document, body: "<p>Stored words</p>"))
+
+    patch workspace_project_resource_path(project.workspace, project, resource),
+          params: { resource: { title: "Renamed notes" } }
+
+    expect(resource.reload.title).to eq("Renamed notes")
+    expect(resource.resourceable.body.to_plain_text).to eq("Stored words")
+  end
+
+  it "points the new and edit editors at the project's upload route" do
+    project = signed_in_project
+    resource = create(:resource, project:, resourceable: create(:document))
+    upload_path = workspace_project_stored_file_uploads_path(project.workspace, project)
+
+    get new_workspace_project_resource_path(project.workspace, project)
+    new_url = Capybara.string(response.body).find("lexxy-editor", visible: :all)["data-direct-upload-url"]
+    get edit_workspace_project_resource_path(project.workspace, project, resource)
+    edit_url = Capybara.string(response.body).find("lexxy-editor", visible: :all)["data-direct-upload-url"]
+
+    expect([ new_url, edit_url ]).to eq([ upload_path, upload_path ])
+  end
+end
