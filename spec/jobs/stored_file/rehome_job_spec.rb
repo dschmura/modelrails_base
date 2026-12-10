@@ -31,6 +31,56 @@ RSpec.describe StoredFile::RehomeJob do
     end
   end
 
+  it "is safe to run twice: the second run makes no file and leaves each node naming the first run's" do
+    document = document_embedding(bare_blob)
+    described_class.perform_now
+    first_run = stored_nodes(document).map { |node| named_by(node) }
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(StoredFile.count).to eq(1)
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq(first_run)
+    end
+  end
+
+  it "resumes after its cursor, the last body it reached" do
+    reached = document_embedding(bare_blob("reached.jpg"))
+    after = document_embedding(bare_blob("after.jpg"))
+
+    described_class.perform_now(reached.body.id)
+
+    expect([ reached.stored_files.count, after.stored_files.count ]).to eq([ 0, 1 ])
+  end
+
+  it "enqueues itself again after a full batch, with the last body as the cursor, on the low queue" do
+    stub_const("#{described_class}::BATCH_SIZE", 1)
+    first = document_embedding(bare_blob("first.jpg"))
+    document_embedding(bare_blob("second.jpg"))
+
+    described_class.perform_now
+
+    expect(described_class).to have_been_enqueued.on_queue("low").with(first.body.id).exactly(:once)
+  end
+
+  it "does not enqueue itself again after a batch that came back short" do
+    document_embedding(bare_blob)
+
+    described_class.perform_now
+
+    expect(described_class).not_to have_been_enqueued
+  end
+
+  it "leaves no document body holding a blob it re-homes once it and its re-enqueues finish" do
+    stub_const("#{described_class}::BATCH_SIZE", 1)
+    3.times { |index| document_embedding(bare_blob("page-#{index}.jpg")) }
+    before = StoredFile.legacy_rows_remaining
+
+    perform_enqueued_jobs(only: described_class) { described_class.perform_later }
+
+    expect([ before, StoredFile.legacy_rows_remaining ]).to eq([ 3, 0 ])
+  end
+
   it "re-homes and rewrites in one transaction, so a raise after re-homing leaves neither the stored file nor the new node" do
     chart = bare_blob
     document = document_embedding(chart)

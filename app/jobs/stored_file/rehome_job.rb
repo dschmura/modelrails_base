@@ -1,6 +1,13 @@
 class StoredFile::RehomeJob < ApplicationJob
-  def perform
-    StoredFile.legacy_bodies.order(:id).pluck(:record_id).each { |document_id| rehome(document_id) }
+  queue_as :low
+
+  BATCH_SIZE = 100
+
+  # The cursor is the last body reached, so a body left counted (its blob refused) is not read again in the same pass.
+  def perform(cursor = nil)
+    batch = StoredFile.legacy_bodies.where(id: (cursor.to_i + 1)..).order(:id).limit(BATCH_SIZE).pluck(:id, :record_id)
+    batch.each { |_body_id, document_id| rehome(document_id) }
+    self.class.perform_later(batch.last.first) if batch.size == BATCH_SIZE
   end
 
   private
