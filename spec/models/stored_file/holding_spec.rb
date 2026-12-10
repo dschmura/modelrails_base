@@ -182,5 +182,24 @@ RSpec.describe StoredFile do
         expect { source.copy_for(holder: create(:user), workspace: create(:workspace)) }.to raise_error(StoredFile::Holding::NotCopyable).and(change(StoredFile, :count).by(0))
       end
     end
+
+    describe "#sweep_unclaimed!" do
+      it "destroys a waiting file nobody holds" do
+        stored_file = waiting_upload
+
+        swept = stored_file.sweep_unclaimed!
+
+        expect([ swept, described_class.exists?(stored_file.id) ]).to eq([ true, false ])
+      end
+
+      it "keeps a file that was claimed after this copy of it was read" do
+        stored_file = waiting_upload
+        described_class.find(stored_file.id).claim!(holder: create(:user))
+
+        swept = stored_file.sweep_unclaimed!
+
+        expect([ swept, described_class.exists?(stored_file.id) ]).to eq([ false, true ])
+      end
+    end
   end
 end
