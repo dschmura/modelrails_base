@@ -43,7 +43,7 @@ class StoredFile < ApplicationRecord
   # Nil keeps Lexxy's own image node, which holds the alt text and caption; a partial here makes it opaque.
   def to_editor_content_attachment_partial_path = nil
 
-  def attachable_content_type = (file.attached? && file.content_type) || (upload.attached? && upload.content_type) || "image/*"
+  def attachable_content_type = (file.attached? && file.content_type) || (upload.attached? && upload.content_type) || (kind == "pdf" ? "application/pdf" : "image/*")
 
   # The editor draws from this url; the readers' sanitizer strips it, and no file name or size goes to the editor.
   def to_rich_text_attributes(attributes = {})
@@ -55,7 +55,9 @@ class StoredFile < ApplicationRecord
   def editor_url
     routes = Rails.application.routes.url_helpers
     id = signed_id(purpose: :stored_file)
-    state == "ready" ? routes.stored_file_path(id, size: DOCUMENT_SIZE) : routes.stored_file_preview_path(id)
+    return routes.stored_file_preview_path(id) unless state == "ready"
+
+    kind == "pdf" ? routes.stored_file_path(id) : routes.stored_file_path(id, size: DOCUMENT_SIZE)
   end
 
   def known_detail!(field, by)

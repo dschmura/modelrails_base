@@ -1,16 +1,21 @@
 <%# The local is the document's attachment: alt and caption come from its node, the rest from the stored file. No file name, url or size. %>
 <% signed_id = stored_file.signed_id(purpose: :stored_file) %>
-<figure class="attachment attachment--<%= stored_file.state == "ready" ? "preview" : "file" %>">
+<% pdf = stored_file.kind == "pdf" %>
+<figure class="attachment attachment--<%= stored_file.state == "ready" && !pdf ? "preview" : "file" %>">
   <% case stored_file.state %>
   <% when "ready" %>
-    <%= ui :image, src: stored_file_path(signed_id, size: StoredFile::DOCUMENT_SIZE),
-          srcset: StoredFile::SIZES.map { |width| "#{stored_file_path(signed_id, size: width)} #{width}w" }.join(", "),
-          sizes: "(min-width: 43rem) 40rem, calc(100vw - 3rem)",
-          width: stored_file.width, height: stored_file.height, loading: :lazy, alt: stored_file.alt.to_s %>
+    <% if pdf %>
+      <%= link_to t(".download_pdf"), stored_file_path(signed_id), class: "attachment__label focus-ring" %>
+    <% else %>
+      <%= ui :image, src: stored_file_path(signed_id, size: StoredFile::DOCUMENT_SIZE),
+            srcset: StoredFile::SIZES.map { |width| "#{stored_file_path(signed_id, size: width)} #{width}w" }.join(", "),
+            sizes: "(min-width: 43rem) 40rem, calc(100vw - 3rem)",
+            width: stored_file.width, height: stored_file.height, loading: :lazy, alt: stored_file.alt.to_s %>
+    <% end %>
   <% when "failed" %>
     <span class="attachment__label text-text-body"><%= t(".failed") %></span>
   <% else %>
-    <span class="attachment__label text-text-body"><%= t(".preparing") %></span>
+    <span class="attachment__label text-text-body"><%= pdf ? t(".preparing_pdf") : t(".preparing") %></span>
   <% end %>
 
   <% if (caption = stored_file.caption).present? %>

@@ -11,8 +11,10 @@ en:
               file_changed: "A file you added changed while you were saving. Reload the page and save again."
   stored_files:
     stored_file:
+      download_pdf: "Download the PDF"
       failed: "This file could not be kept."
       preparing: "This image is being prepared."
+      preparing_pdf: "This PDF is being prepared."
     editor:
       too_large_image: "%{name} is %{size}. Images can be up to %{limit}."
       too_large_pdf: "%{name} is %{size}. PDFs can be up to %{limit}."

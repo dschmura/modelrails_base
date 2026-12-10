@@ -120,6 +120,68 @@ RSpec.describe "A document's stored files", type: :request do
   end
 end
 
+RSpec.describe "A document's stored PDFs", type: :request do
+  include StoredFileFixtures
+  include QpdfHelpers
+
+  def reader_page_with_pdf(state: "ready", caption: "Minutes of the meeting")
+    user = create(:user)
+    project = create(:project, workspace: user.workspaces.sole, created_by: user)
+    resource = create(:resource, project:, created_by: user, resourceable: create(:document))
+    stored_file = create(:stored_file, kind: "pdf", uploader: user, workspace: project.workspace, holder: resource.resourceable, state: state == "ready" ? "waiting" : state)
+    if state == "ready"
+      stored_file.upload.attach(io: StringIO.new(sample_pdf), filename: "upload", content_type: "application/pdf")
+      stored_file.process(stored_file.begin_processing!)
+    end
+    node = { sgid: stored_file.attachable_sgid, "content-type": "application/pdf", filename: "board-minutes.pdf", filesize: 2048, caption: }.compact
+    resource.resourceable.update!(body: ActionText::Content.new(ActionController::Base.helpers.content_tag("action-text-attachment", "", node)))
+    sign_in(user)
+    [ workspace_project_resource_path(project.workspace, project, resource), stored_file ]
+  end
+
+  def figure = Nokogiri::HTML(response.body).at_css("figure.attachment")
+
+  it "draws a ready PDF as a card linking to the served file, named for what it is, never for its file name" do
+    path, stored_file = reader_page_with_pdf
+
+    get path
+
+    link = figure.at_css("a")
+    expect(link["href"]).to eq(served_path(stored_file))
+    expect(link.text.strip).to eq(I18n.t("stored_files.stored_file.download_pdf"))
+    expect(figure.at_css("img")).to be_nil
+    expect(response.body).not_to include("board-minutes")
+  end
+
+  it "shows the writer's caption under a ready PDF's card" do
+    path, = reader_page_with_pdf
+
+    get path
+
+    expect(figure.at_css("figcaption").text).to eq("Minutes of the meeting")
+  end
+
+  %w[waiting processing].each do |state|
+    it "says a #{state} PDF is being prepared, with no link" do
+      path, = reader_page_with_pdf(state:)
+
+      get path
+
+      expect(figure.text).to include(I18n.t("stored_files.stored_file.preparing_pdf"))
+      expect(figure.at_css("a, img")).to be_nil
+    end
+  end
+
+  it "says a failed PDF could not be kept, with no link" do
+    path, = reader_page_with_pdf(state: "failed")
+
+    get path
+
+    expect(figure.text).to include(I18n.t("stored_files.stored_file.failed"))
+    expect(figure.at_css("a, img")).to be_nil
+  end
+end
+
 RSpec.describe StoredFile, "as a document's attachable", type: :model do
   include StoredFileFixtures
 
@@ -134,6 +196,18 @@ RSpec.describe StoredFile, "as a document's attachable", type: :model do
 
     expect(attributes[:url]).to eq(Rails.application.routes.url_helpers.stored_file_path(stored_file.signed_id(purpose: :stored_file), size: StoredFile::DOCUMENT_SIZE))
     expect(attributes.keys).not_to include(:filename, :filesize)
+  end
+
+  it "hands the editor a ready PDF's served file, which has no sized copy" do
+    stored_file = create(:stored_file, kind: "pdf", state: "ready")
+
+    attributes = stored_file.to_rich_text_attributes
+
+    expect(attributes[:url]).to eq(Rails.application.routes.url_helpers.stored_file_path(stored_file.signed_id(purpose: :stored_file)))
+  end
+
+  it "names a PDF when nothing is attached" do
+    expect(create(:stored_file, kind: "pdf").attachable_content_type).to eq("application/pdf")
   end
 
   it "hands the editor the uploader's preview while the file is waiting" do
