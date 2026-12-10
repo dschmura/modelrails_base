@@ -133,6 +133,65 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
     end
   end
 
+  it "runs again from the start after a wait while a file is still processing" do
+    attach_legacy_original(create(:user).avatar_original)
+    freeze_time
+
+    described_class.perform_now
+
+    expect(described_class).to have_been_enqueued.with(no_args).at(described_class::PASS_WAIT.from_now).exactly(:once)
+  end
+
+  it "is safe to run again: a later run makes no second file and purges nothing more" do
+    user = create(:user)
+    attach_legacy_original(user.avatar_original)
+    described_class.perform_now
+    described_class.perform_now
+    clean_rehomed_originals
+    described_class.perform_now
+    rehomed = user.stored_files.sole
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(user.stored_files.to_a).to eq([ rehomed ])
+      expect(rehomed.reload.state).to eq("ready")
+    end
+  end
+
+  it "resumes after its cursor, the last original it reached" do
+    reached = create(:user)
+    attach_legacy_original(reached.avatar_original)
+    after = create(:user)
+    attach_legacy_original(after.avatar_original)
+
+    described_class.perform_now(reached.avatar_original.id)
+
+    expect([ reached.stored_files.count, after.stored_files.count ]).to eq([ 0, 1 ])
+  end
+
+  it "enqueues itself again after a full batch, with the last original as the cursor and whether one is waiting, on the low queue" do
+    stub_const("#{described_class}::BATCH_SIZE", 1)
+    first = create(:user)
+    attach_legacy_original(first.avatar_original)
+    attach_legacy_original(create(:user).avatar_original)
+
+    described_class.perform_now
+
+    expect(described_class).to have_been_enqueued.on_queue("low").with(first.avatar_original.id, true).exactly(:once)
+  end
+
+  it "leaves no avatar or logo original from before stored files once it, its re-enqueues and the cleaning finish" do
+    stub_const("#{described_class}::BATCH_SIZE", 1)
+    2.times { attach_legacy_original(create(:user).avatar_original) }
+    attach_legacy_original(create(:user).workspaces.sole.logo_original)
+    before = described_class.legacy_originals_remaining
+
+    perform_enqueued_jobs(only: [ described_class, StoredFile::ProcessJob ]) { described_class.perform_later }
+
+    expect([ before, described_class.legacy_originals_remaining, StoredFile.where(state: "ready").count ]).to eq([ 3, 0, 3 ])
+  end
+
   it "has nothing to do where no avatar or logo original is left from before stored files" do
     user = create(:user)
     user.avatar.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "avatar.jpg", content_type: "image/jpeg")
