@@ -148,9 +148,25 @@ RSpec.describe "A document's stored PDFs", type: :request do
 
     link = figure.at_css("a")
     expect(link["href"]).to eq(served_path(stored_file))
-    expect(link.text.strip).to eq(I18n.t("stored_files.stored_file.download_pdf"))
+    expect(link.text.squish).to start_with(I18n.t("stored_files.stored_file.download_pdf"))
     expect(figure.at_css("img")).to be_nil
     expect(response.body).not_to include("board-minutes")
+  end
+
+  it "names a captioned PDF's link with its caption, so the link says which PDF it downloads" do
+    path, = reader_page_with_pdf
+
+    get path
+
+    expect(figure.at_css("a").text.squish).to eq("#{I18n.t("stored_files.stored_file.download_pdf")}#{I18n.t("stored_files.stored_file.download_pdf_caption", caption: "Minutes of the meeting")}")
+  end
+
+  it "names an uncaptioned PDF's link by its text alone" do
+    path, = reader_page_with_pdf(caption: nil)
+
+    get path
+
+    expect(figure.at_css("a").text.squish).to eq(I18n.t("stored_files.stored_file.download_pdf"))
   end
 
   it "shows the writer's caption under a ready PDF's card" do

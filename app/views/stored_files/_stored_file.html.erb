@@ -5,7 +5,10 @@
   <% case stored_file.state %>
   <% when "ready" %>
     <% if pdf %>
-      <%= link_to t(".download_pdf"), stored_file_path(signed_id), class: "attachment__label inline-flex min-h-11 items-center rounded-md border border-border bg-surface-raised px-4 text-text-heading underline focus-ring" %>
+      <%# The caption joins the link's name, hidden since the figcaption shows it (WCAG 2.4.9); the readers' sanitizer drops aria-label. %>
+      <%= link_to stored_file_path(signed_id), class: "attachment__label inline-flex min-h-11 items-center rounded-md border border-border bg-surface-raised px-4 text-text-heading underline focus-ring" do %>
+        <%= t(".download_pdf") %><% if stored_file.caption.present? %><span class="sr-only"><%= t(".download_pdf_caption", caption: stored_file.caption) %></span><% end %>
+      <% end %>
     <% else %>
       <%= ui :image, src: stored_file_path(signed_id, size: StoredFile::DOCUMENT_SIZE),
             srcset: StoredFile::SIZES.map { |width| "#{stored_file_path(signed_id, size: width)} #{width}w" }.join(", "),
