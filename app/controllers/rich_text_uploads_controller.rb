@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# A rich-text field's direct-upload route: a subclass authorizes in `create` and names `upload_workspace`.
+# A rich-text field's direct-upload route: a subclass authorizes in `create` and defines a private `upload_workspace`.
 # See /docs/developer/stored-files.
-class StoredFileUploadsController < DirectUploadsController
+class RichTextUploadsController < DirectUploadsController
   CONTENT_TYPES = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
 
   # What the editor reads to refuse a file before it uploads; see /docs/developer/stored-files.
@@ -10,6 +10,7 @@ class StoredFileUploadsController < DirectUploadsController
 
   def create
     verify_authorized
+    @holding_workspace = upload_workspace or raise "#{self.class}#upload_workspace answered no workspace"
     super
   end
 
@@ -31,7 +32,7 @@ class StoredFileUploadsController < DirectUploadsController
   end
 
   def direct_upload_json(blob)
-    stored_file = StoredFile.create!(state: "waiting", kind:, uploader: Current.user, workspace: upload_workspace,
+    stored_file = StoredFile.create!(state: "waiting", kind:, uploader: Current.user, workspace: @holding_workspace,
                                      upload: blob)
     signed_id = stored_file.signed_id(purpose: :stored_file)
     super.merge("attachable_sgid" => stored_file.attachable_sgid, "signed_id" => signed_id,

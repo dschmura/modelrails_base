@@ -1,7 +1,7 @@
 module Workspaces
   module Projects
     # Lexxy's direct-upload target: the browser gets a waiting stored file's ids, never the blob's. See /docs/developer/stored-files.
-    class StoredFileUploadsController < ::StoredFileUploadsController
+    class StoredFileUploadsController < RichTextUploadsController
       include WorkspaceScoped
       include ProjectScoped
 
