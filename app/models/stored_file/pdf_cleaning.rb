@@ -10,7 +10,9 @@ class StoredFile < ApplicationRecord
     DROPPED_KEYS = %w[/AA /OpenAction /JavaScript /JS /EmbeddedFiles /EF /XFA /Metadata].freeze
     DROPPED_ACTIONS = %w[/JavaScript /Launch /SubmitForm /ImportData].freeze
     DROPPED_TRAILER_KEYS = %w[/Info /Encrypt].freeze
+    DECRYPT = %w[--decrypt --remove-restrictions].freeze
     STRUCTURE = %w[--json-output=2 --json-stream-data=none].freeze
+    REWRITE = %w[--object-streams=generate --linearize].freeze
     CUT = Object.new.freeze
 
     module_function
@@ -44,9 +46,9 @@ class StoredFile < ApplicationRecord
     def rewrite(source, destination)
       Tempfile.create([ "decrypted", ".pdf" ]) do |decrypted|
         Tempfile.create([ "structure", ".json" ]) do |structure|
-          qpdf!("--decrypt", "--remove-restrictions", source, decrypted.path)
+          qpdf!(*DECRYPT, source, decrypted.path)
           File.write(structure.path, JSON.generate(scrubbed(JSON.parse(qpdf!(*STRUCTURE, decrypted.path, "-")))))
-          qpdf!(decrypted.path, "--update-from-json=#{structure.path}", "--object-streams=generate", "--linearize", destination)
+          qpdf!(decrypted.path, "--update-from-json=#{structure.path}", *REWRITE, destination)
         end
       end
       raise Refused.new(:not_cleaned) unless cleaned?(JSON.parse(qpdf!(*STRUCTURE, destination, "-")))

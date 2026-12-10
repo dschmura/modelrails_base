@@ -47,4 +47,75 @@ RSpec.describe "The stored files operations" do
   it "answers unreadable input when asked with options" do
     expect { header_of("gps.jpg", access: "random") }.to raise_error(HotCell::UnreadableInput)
   end
+
+  def pdf_operation
+    require Rails.root.join("hotcell/operations/stored_files.rb").to_s
+    StoredFilesPdfQpdf
+  end
+
+  def qpdf(*arguments, input)
+    Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
+      file.write(input)
+      file.flush
+      output, errors, status = Open3.capture3("qpdf", *arguments, file.path, "-", binmode: true)
+      raise "qpdf exited #{status.exitstatus}: #{errors}" unless [ 0, 3 ].include?(status.exitstatus)
+
+      output
+    end
+  end
+
+  def scripted_pdf
+    qpdf("%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n" \
+         "2 0 obj << /Type /Pages /Kids [ 3 0 R ] /Count 1 >> endobj\n" \
+         "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << >> >> endobj\n" \
+         "4 0 obj << /S /JavaScript /JS (app.beep) >> endobj\ntrailer << /Size 5 /Root 1 0 R >>\n%%EOF\n")
+  end
+
+  def locked_pdf = qpdf("--encrypt", "secret", "owner", "256", "--", scripted_pdf)
+
+  def perform_qpdf(inputs, outputs: 2, **options)
+    sources = inputs.map { |bytes| Tempfile.create([ "input", ".pdf" ], binmode: true).tap { it.write(bytes) && it.flush && it.rewind } }
+    results = Array.new(outputs) { Tempfile.create("output", binmode: true) }
+    pdf_operation.new.perform(sources.map { File.open(it.path, "rb") }, results, **options)
+    results.map { it.rewind && it.read }
+  ensure
+    [ *sources, *results ].each { |file| file.close && File.unlink(file.path) }
+  end
+
+  it "runs qpdf with exactly the arguments the app runs it with" do
+    cell = pdf_operation
+
+    expect([ cell::DECRYPT, cell::STRUCTURE, cell::REWRITE, cell::SUCCEEDED ])
+      .to eq([ StoredFile::PdfCleaning::DECRYPT, StoredFile::PdfCleaning::STRUCTURE, StoredFile::PdfCleaning::REWRITE, StoredFile::PdfCleaning::SUCCEEDED ])
+  end
+
+  it "opens a PDF into its decrypted bytes and its structure as JSON" do
+    decrypted, structure = perform_qpdf([ scripted_pdf ], step: "open")
+
+    expect(decrypted).to start_with("%PDF")
+    expect(JSON.parse(structure)["qpdf"].last).to include("trailer")
+  end
+
+  it "rewrites a PDF from its structure and answers the rewritten file's structure" do
+    decrypted, structure = perform_qpdf([ scripted_pdf ], step: "open")
+
+    rewritten, checked = perform_qpdf([ decrypted, structure ], step: "rewrite")
+
+    expect(rewritten).to start_with("%PDF")
+    expect(JSON.parse(checked)["qpdf"].last).to include("trailer")
+  end
+
+  it "answers a PDF that needs a password as protected, so the app can tell it from a broken one" do
+    expect { perform_qpdf([ locked_pdf ], step: "open") }.to raise_error(HotCell::UnreadableInput) { |error| expect(error.class.cause).to eq(HotCell::Codes::PROTECTED) }
+  end
+
+  it "answers unreadable input for a file that starts like a PDF but qpdf cannot read" do
+    expect { perform_qpdf([ "%PDF-1.7\nnothing a reader could use" ], step: "open") }.to raise_error(HotCell::UnreadableInput)
+  end
+
+  it "refuses any option but a step it carries, so a client cannot choose qpdf's arguments" do
+    [ {}, { step: "decrypt" }, { step: "--show-encryption" }, { step: "open", password: "secret" } ].each do |options|
+      expect { perform_qpdf([ scripted_pdf ], **options) }.to raise_error(HotCell::UnreadableInput)
+    end
+  end
 end
