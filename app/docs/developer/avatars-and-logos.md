@@ -107,8 +107,9 @@ The crop interface uses Cropper.js v2 with:
 When a user re-opens the crop view for an existing upload, the uncropped image is loaded, not the previously cropped version. This prevents progressive quality degradation from re-cropping a JPEG multiple times. The picker asks `Identity#cropper_url` where to load it from:
 
 - **A stored original, once ready:** its cleaned copy through the files route (`/files/:id`), never the original and never an Active Storage URL. A user's is served to that user alone. A workspace's is served to its members, so any admin can re-crop it; only the admin who uploaded it gets the original.
-- **While that file is still processing, or if it failed:** the current cropped avatar or logo.
-- **An `avatar_original` or `logo_original` from before stored files:** the attachment's own URL, as before, until the original re-homing job's stored file is ready and the attachment is purged.
+- **Otherwise**, while the newest stored original is `waiting` or `processing`, after it `failed`, or when there is none: `Identity#croppable_image` through its Active Storage URL. That is an `avatar_original` or `logo_original` attachment from before stored files while one is still there, and the current cropped avatar or logo when there is none.
+  - **A new upload:** it purges any old attachment when it saves, so until its file is ready, or if it failed, the cropper gets the current cropped avatar or logo.
+  - **An original from before stored files:** the cropper gets the old attachment while the [re-homing job's](stored-files.md#avatar-and-logo-originals-from-before-release-1) file is `waiting` or `processing`, and for good if that file `failed`. Once it is `ready`, the job purges the attachment and the cropper gets the cleaned copy from `/files/:id`.
 
 ## Removing an Image
 
