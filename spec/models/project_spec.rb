@@ -301,4 +301,20 @@ RSpec.describe Project, type: :model do
       expect(project.errors[:logo]).to be_empty
     end
   end
+
+  describe "logo file" do
+    include ActiveJob::TestHelper
+    include StoredFileFixtures
+
+    it "cleans an uploaded logo" do
+      project = create(:project)
+
+      perform_enqueued_jobs(only: StoredFile::ProcessJob) { project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by) }
+
+      served = project.logo_file.file.download
+      tags = JSON.parse(Open3.capture2("exiftool", "-j", "-n", "-", stdin_data: served, binmode: true).first).first
+      expect(project.logo_file).to have_attributes(state: "ready", uploader: project.created_by, workspace: project.workspace)
+      expect(tags.keys & %w[GPSLatitude GPSLongitude]).to be_empty
+    end
+  end
 end

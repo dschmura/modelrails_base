@@ -118,6 +118,14 @@ class Project < ApplicationRecord
     (kept? && workspace.opens_for?(user)) || reached_by_client?(user)
   end
 
+  def logo_file = stored_files.order(:id).last
+
+  # A new logo is a stored file, cleaned before anyone sees it. See /docs/developer/stored-files.
+  def upload_logo!(io, by:)
+    stored_files.create!(uploader: by, workspace:, kind: "image", state: "processing", upload: { io:, filename: "upload" })
+                .tap { |logo| StoredFile::ProcessJob.perform_later(logo, logo.revision) }
+  end
+
   private
 
   def broadcast_target
