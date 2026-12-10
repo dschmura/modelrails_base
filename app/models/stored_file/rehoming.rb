@@ -11,12 +11,11 @@ class StoredFile < ApplicationRecord
 
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
+      # Called inside the transaction that rewrites the node, whose immediate SQLite lock keeps two callers from racing.
       def rehome_blob!(blob, holder:, uploader:)
         raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless KINDS.key?(blob.content_type)
 
-        transaction do
-          rehomed_from(blob, holder) || rehome(blob, holder:, uploader:)
-        end
+        rehomed_from(blob, holder) || rehome(blob, holder:, uploader:)
       end
 
       # The blob a rich-text node names, by its sgid first, else by either address the editor may have saved for it.
@@ -45,7 +44,7 @@ class StoredFile < ApplicationRecord
       # The raw blob redirect it was uploaded with, or the stripping representation redirect a save from the editor leaves.
       def blob_addressed(url)
         signed_id = URI(url.to_s).path[BLOB_ADDRESS, 1]
-        ActiveStorage::Blob.find_signed(Rack::Utils.unescape_path(signed_id)) if signed_id
+        ActiveStorage::Blob.find_signed(signed_id) if signed_id
       rescue URI::InvalidURIError
         nil
       end

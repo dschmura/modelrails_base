@@ -132,6 +132,17 @@ RSpec.describe StoredFile do
         expect(found).to be_nil
       end
 
+      it "finds the blob by its address when the sgid names a record that no longer exists" do
+        gone = create(:stored_file)
+        sgid = gone.attachable_sgid
+        gone.destroy!
+        blob = blob_from_before
+
+        found = StoredFile.legacy_blob(node_with(sgid:, url: RichTextImage.path(blob, [ 1024, 768 ])))
+
+        expect(found).to eq(blob)
+      end
+
       it "finds nothing for an address that is not a blob's" do
         found = StoredFile.legacy_blob(node_with(url: "/files/preview"))
 
@@ -156,6 +167,15 @@ RSpec.describe StoredFile do
       it "stops counting a document once its node names a stored file instead" do
         document = create(:document, body: body_naming(blob_from_before))
         document.update!(body: body_naming(create(:stored_file, holder: document)))
+
+        remaining = StoredFile.legacy_rows_remaining
+
+        expect(remaining).to eq(0)
+      end
+
+      it "counts only a document's body, which is what re-homing reaches" do
+        ActionText::RichText.create!(record: create(:project), name: "body", body: body_naming(blob_from_before))
+        ActionText::RichText.create!(record: create(:document), name: "summary", body: body_naming(blob_from_before))
 
         remaining = StoredFile.legacy_rows_remaining
 
