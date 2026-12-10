@@ -31,7 +31,7 @@ module WritesRichTextFiles
       release_unnamed(decided)
       copies = copy_held_elsewhere(decided, workspace:)
       rewrite(named, decided, copies)
-      public_send(:"#{rich_text_with_files}=", fragment.to_html)
+      public_send(:"#{written_field}=", fragment.to_html)
       save!
     end
     self
@@ -40,6 +40,9 @@ module WritesRichTextFiles
   rescue StoredFile::Holding::NotClaimable
     refuse([ :file_changed ])
   end
+
+  # Whether a file this holder holds belongs to its written field. A holder holding files for that field alone may answer true.
+  def stored_file_in_rich_text?(stored_file) = saved_stored_file_ids.include?(stored_file.id)
 
   # The posted body as the editor redraws it after a refusal: without each pasted blob, which it would draw and name.
   def without_pasted(html)
@@ -61,7 +64,7 @@ module WritesRichTextFiles
 
   def release_unnamed(decided)
     named_ids = decided.filter_map { |stored_file, verb| stored_file.id if verb.in?(%i[keep claim]) }
-    stored_files.where.not(id: named_ids).find_each(&:release!)
+    stored_files.where.not(id: named_ids).find_each { |stored_file| stored_file.release! if stored_file_in_rich_text?(stored_file) }
   end
 
   # Each copy, by the file it came from, so the node naming that file can name the copy.
@@ -96,7 +99,7 @@ module WritesRichTextFiles
     legacy.each { |node, id| node["sgid"] = sgids[id] }
   end
 
-  # Action Text resets embeds from each saved rich text, so a posted blob they lack was pasted: another holder's, or never saved.
+  # Action Text resets embeds from each saved rich text, so a posted blob the field's lack was pasted: from elsewhere, or never saved.
   def pasted?(legacy) = pasted(legacy).any?
 
   def pasted(legacy)
@@ -108,9 +111,9 @@ module WritesRichTextFiles
 
   def refusals(decided, legacy) = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
 
-  # Every rich text the holder has, whatever its name: a blob embedded in any of its own fields is not pasted.
+  # Only the written field's own embeds: a blob from another of the holder's fields may reach a wider audience here.
   def embedded_blob_ids
-    rich_texts = ActionText::RichText.where(record: self)
+    rich_texts = ActionText::RichText.where(record: self, name: written_field)
     ActiveStorage::Attachment.where(record_type: ActionText::RichText.polymorphic_name, record_id: rich_texts.select(:id), name: "embeds").pluck(:blob_id)
   end
 
@@ -140,13 +143,13 @@ module WritesRichTextFiles
     global_id.model_id.to_i if global_id&.model_name == model.name
   end
 
-  # Only a figure another rich text holds is copied; an avatar or a logo is refused as not the writer's to reuse.
+  # Only a figure another holder's written field names is copied; an avatar or a logo is refused as not the writer's to reuse.
   def decision(stored_file, by:, workspace:)
     if stored_file.nil? then :drop
-    elsif held?(stored_file) then :keep
+    elsif held?(stored_file) then stored_file_in_rich_text?(stored_file) ? :keep : :file_not_visible
     elsif stored_file.workspace_id != workspace.id then :file_from_another_workspace
     elsif stored_file.holder_id.nil? then claimable?(stored_file, by) ? :claim : :drop
-    elsif stored_file.holder.is_a?(WritesRichTextFiles) && stored_file.visible_to?(by) then :copy
+    elsif copyable?(stored_file, by) then :copy
     else :file_not_visible
     end
   end
@@ -154,7 +157,22 @@ module WritesRichTextFiles
   # Only a stale draft or a forged sgid names someone else's unclaimed upload, so it goes without a word.
   def claimable?(stored_file, by) = stored_file.state == "waiting" && stored_file.uploader_id == by.id
 
-  def refuse(reasons) = tap { reasons.each { |reason| errors.add(rich_text_with_files, reason) } }
+  def copyable?(stored_file, by)
+    holder = stored_file.holder
+    holder.is_a?(WritesRichTextFiles) && holder.stored_file_in_rich_text?(stored_file) && stored_file.visible_to?(by)
+  end
+
+  def refuse(reasons) = tap { reasons.each { |reason| errors.add(written_field, reason) } }
+
+  def written_field
+    rich_text_with_files or raise NotImplementedError, "#{self.class.name} includes WritesRichTextFiles but names no rich text: call writes_rich_text_files :field"
+  end
+
+  # Read from the saved field, not the attribute, so a posted body never vouches for itself.
+  def saved_stored_file_ids
+    saved = ActionText::RichText.find_by(record: self, name: written_field)
+    saved ? saved.body.fragment.find_all(ActionText::Attachment.tag_name).filter_map { |node| stored_file_id(node["sgid"]) } : []
+  end
 
   def held?(stored_file) = stored_file.holder_type == self.class.polymorphic_name && stored_file.holder_id == id
 

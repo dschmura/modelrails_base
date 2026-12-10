@@ -10,6 +10,9 @@ class Document < ApplicationRecord
   writes_rich_text_files :body
   has_one :resource, as: :resourceable, dependent: :destroy
 
+  # A document holds files for its body alone, including re-homed ones whose node still names a blob.
+  def stored_file_in_rich_text?(_stored_file) = true
+
   # Whoever could open their document page today, through that page's own gates. See /docs/developer/stored-files.
   def stored_file_visible_to?(user, _stored_file)
     return false unless resource&.kept?
