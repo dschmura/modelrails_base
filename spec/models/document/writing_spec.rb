@@ -318,6 +318,17 @@ RSpec.describe Document do
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
 
+      it "saves an image whose address is no route of the app as the remote image it is" do
+        project = create(:project)
+        document = document_in(project)
+        remote = %(<action-text-attachment content-type="image/jpeg" url="/nowhere/chart.jpg"></action-text-attachment>)
+
+        written = document.write("<p>Typed words</p>#{remote}", by: project.created_by, workspace: project.workspace)
+
+        expect(written.errors).to be_empty
+        expect(stored_nodes(document).sole["url"]).to eq("/nowhere/chart.jpg")
+      end
+
       it "refuses a blob pasted from another document in the workspace, saving and re-homing nothing" do
         project = create(:project)
         document = document_in(project)
@@ -376,7 +387,10 @@ RSpec.describe Document do
         "a doubled slash" => ->(path) { path.sub("/rails/", "/rails//") },
         "backslashes" => ->(path) { path.tr("/", "\\") },
         "a host and a dot segment" => ->(path) { "https://app.example.com/files/./..#{path}" },
-        "a space in its name" => ->(path) { path.sub("file.jpg", "my file.jpg") }
+        "a space in its name" => ->(path) { path.sub("file.jpg", "my file.jpg") },
+        "a newline and a tab inside it" => ->(path) { path.sub("active_storage", "active_\n\tstorage") },
+        "leading whitespace" => ->(path) { "  #{path}" },
+        "a query holding dot segments" => ->(path) { "#{path}?back=/../.." }
       }.each do |shape, address|
         it "refuses another workspace's blob named only by its address through #{shape}" do
           project = create(:project)
@@ -437,11 +451,12 @@ RSpec.describe Document do
         addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
 
         Document.find(document.id).write(addressed, by: project.created_by, workspace: project.workspace)
+        first_save = stored_nodes(document).map { |node| [ node["sgid"], node["url"] ] }
         perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
         Document.find(document.id).write(document.reload.body.body.to_html, by: project.created_by, workspace: project.workspace)
 
         aggregate_failures do
-          expect(stored_nodes(document).map { |node| [ node["sgid"], node["url"] ] }).to eq([ [ stored_file.attachable_sgid, nil ] ])
+          expect(first_save).to eq([ [ stored_file.attachable_sgid, nil ] ])
           expect(stored_file.reload).to have_attributes(state: "ready", holder: document)
         end
       end
@@ -641,6 +656,17 @@ RSpec.describe Document do
         end
 
         expect(reads).to eq(0)
+      end
+
+      it "never reads a stored file's node for the blob its address names" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        allow(StoredFile).to receive(:legacy_blob).and_call_original
+
+        document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        expect(StoredFile).not_to have_received(:legacy_blob)
       end
 
       it "decrypts no file's details on a save whose nodes name no blob" do
