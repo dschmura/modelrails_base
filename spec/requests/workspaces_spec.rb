@@ -467,6 +467,36 @@ RSpec.describe "Workspaces", type: :request do
         expect(response).to have_http_status(:ok)
       end
 
+      it "still gives an uploader who left the workspace their original, but no longer its cleaned copy" do
+        workspace = create(:workspace)
+        membership = add_member(workspace, role: :admin)
+        WorkspaceIdentity.new(workspace, by: membership.user).apply(image: avatar_file, image_original: avatar_file)
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+        membership.update!(discarded_at: Time.current)
+        sign_in(membership.user)
+        signed_id = StoredFile.find_by!(holder: workspace).signed_id(purpose: :stored_file)
+
+        get stored_file_path(signed_id)
+        cleaned = response.status
+        get stored_file_original_path(signed_id)
+
+        expect(cleaned).to eq(404)
+        expect(response).to have_http_status(:ok)
+      end
+
+      it "closes the logo's cleaned copy to its own uploader while the workspace is suspended" do
+        workspace = create(:workspace)
+        uploader = add_member(workspace, role: :admin).user
+        WorkspaceIdentity.new(workspace, by: uploader).apply(image: avatar_file, image_original: avatar_file)
+        perform_enqueued_jobs(only: StoredFile::ProcessJob)
+        workspace.update_columns(suspended_at: Time.current)
+        sign_in(uploader)
+
+        get stored_file_path(StoredFile.find_by!(holder: workspace).signed_id(purpose: :stored_file))
+
+        expect(response).to have_http_status(:not_found)
+      end
+
       it "gives a non-member not found for the logo's cleaned copy" do
         workspace = create(:workspace)
         WorkspaceIdentity.new(workspace, by: add_member(workspace, role: :admin).user).apply(image: avatar_file, image_original: avatar_file)

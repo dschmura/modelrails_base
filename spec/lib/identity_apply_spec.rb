@@ -387,7 +387,6 @@ RSpec.describe "Identity#apply" do
     describe "the original" do
       it "keeps a new original only as a stored file the workspace holds, uploaded by the admin saving it" do
         workspace = create(:workspace)
-        create(:user)
         admin = create(:user)
 
         WorkspaceIdentity.new(workspace, by: admin).apply(image: avatar_upload, image_original: avatar_upload,
@@ -401,7 +400,7 @@ RSpec.describe "Identity#apply" do
         expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
       end
 
-      it "keeps no browser-drawn image from the original: the job cleans and seals it" do
+      it "is cleaned and sealed by the job, leaving no upload and no logo_original attachment" do
         workspace = create(:workspace)
         WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
 
@@ -432,6 +431,22 @@ RSpec.describe "Identity#apply" do
         expect(result.error_message).to eq(ActiveModel::Error.new(workspace, :logo_original, :invalid).full_message)
         expect([ StoredFile.where(holder: workspace).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
         expect(workspace.reload.logo).not_to be_attached
+      end
+
+      it "refuses a PDF or an SVG named as an image before writing anything, keeping the earlier logo original" do
+        workspace = create(:workspace)
+        WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
+        earlier = StoredFile.find_by!(holder: workspace)
+        blobs = ActiveStorage::Blob.count
+
+        results = [ pdf_named_as_png, svg_named_as_png ].map do |upload|
+          WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: upload)
+        end
+
+        expect(results.map(&:error)).to eq([ :invalid, :invalid ])
+        expect(results.map(&:error_message)).to all(eq(ActiveModel::Error.new(workspace, :logo_original, :invalid).full_message))
+        expect(StoredFile.where(holder: workspace)).to eq([ earlier ])
+        expect(ActiveStorage::Blob.count).to eq(blobs)
       end
 
       it "refuses an original past the logo's stored file limit before writing any blob" do
