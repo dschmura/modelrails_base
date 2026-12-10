@@ -138,9 +138,7 @@ class Project < ApplicationRecord
   private
 
   # From the bytes, never the name, as the cleaner reads them.
-  def image?(io)
-    IMAGE_CONTENT_TYPES.include?(Marcel::MimeType.for(io)).tap { io.rewind }
-  end
+  def image?(io) = IMAGE_CONTENT_TYPES.include?(Marcel::MimeType.for(io))
 
   def broadcast_target
     workspace
