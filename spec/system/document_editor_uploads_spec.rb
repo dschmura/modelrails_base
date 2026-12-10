@@ -30,7 +30,7 @@ RSpec.describe "Uploading into the document editor", type: :system do
     expect(page).to have_no_text("Error uploading")
   end
 
-  # The toolbar's file input opens a native chooser that freezes headless Chrome; this hands Lexxy the same File list.
+  # Setting the toolbar's file input to an accepted file freezes the page's scripts under Cuprite; this calls what its onchange calls.
   def attach_through_editor(name, type)
     bytes = Base64.strict_encode64(file_fixture("stored_files/#{name}").binread)
     cdp_execute(<<~JS)
