@@ -20,7 +20,10 @@ RSpec.describe "A rich-text editor with no upload route", type: :system do
     JS
     cdp_execute(<<~JS)
       const file = new File([new Uint8Array([1])], "dropped.pdf", { type: "application/pdf" });
-      document.querySelector("#note_editor").contents.uploadFiles([ file ]);
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      const target = document.querySelector("#note_editor [contenteditable='true']");
+      target.dispatchEvent(new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true }));
     JS
 
     expect(page).to have_css("lexxy-editor#note_editor [contenteditable='true']")
