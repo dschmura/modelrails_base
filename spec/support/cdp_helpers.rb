@@ -62,6 +62,11 @@ module CdpHelpers
     cdp_browser.page.resize(width: width, height: height)
   end
 
+  # Ferrum can list an exchange before its request is filled in.
+  def search_index_fetched?(traffic)
+    traffic.any? { |exchange| exchange.request&.url&.include?("search_index") && !exchange.response.nil? }
+  end
+
   def cdp_emulate_reduced_motion
     cdp_command("Emulation.setEmulatedMedia", features: [ { name: "prefers-reduced-motion", value: "reduce" } ])
   end
