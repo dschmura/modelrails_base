@@ -256,6 +256,27 @@ RSpec.describe HoldsFiles do
       expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(true)
     end
 
+    it "does not show a figure to a project member once the project's docs tool is off" do
+      resource = create(:resource, status: "published")
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.project.update!(enabled_tools: resource.project.enabled_tools - [ "docs" ])
+
+      expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(false)
+    end
+
+    it "does not show a client-visible figure to a client once the project's docs tool is off" do
+      project = create(:project, clientside_enabled: true)
+      document = create(:resource, project: project, status: "published", shared_with_client: true).resourceable
+      client = create(:client_access, project: project).user
+      figure = create(:stored_file, holder: document, workspace: project.workspace)
+
+      project.update!(enabled_tools: project.enabled_tools - [ "docs" ])
+
+      expect(project.reached_by_client?(client)).to be(true)
+      expect(document.stored_file_visible_to?(client, figure)).to be(false)
+    end
+
     it "shows nothing to anyone when the document has no resource" do
       document = create(:document)
       stored_file = create(:stored_file, holder: document)
