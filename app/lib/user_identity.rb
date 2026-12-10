@@ -40,15 +40,31 @@ class UserIdentity < Identity
   def save_result
     return super unless @incoming_original
 
+    stored_file = StoredFile.new(holder: model, uploader: model, kind: "image", state: "processing", edits: @incoming_crop ? { "crop" => @incoming_crop } : {})
+    refusal = refused_original(stored_file)
+    return refusal if refusal
+
     blob = uploaded_blob
     result = nil
     model.transaction do
-      result = store_original(blob)
+      result = store_original(stored_file, blob)
       result = super if result.success?
       raise ActiveRecord::Rollback unless result.success?
     end
     result.success? ? image_original.purge : blob.purge
     result
+  end
+
+  # Refused before any blob is written: a param that is not an uploaded file, or one past the limit the job would refuse it at.
+  def refused_original(stored_file)
+    return refused(:invalid) unless %i[read content_type size].all? { |reader| @incoming_original.respond_to?(reader) }
+
+    limit = stored_file.limit_for(:size)
+    refused(:less_than_or_equal_to, count: ActiveSupport::NumberHelper.number_to_human_size(limit)) if @incoming_original.size > limit
+  end
+
+  def refused(type, **options)
+    Result.new(success: false, error: :invalid, error_message: ActiveModel::Error.new(model, :avatar_original, type, **options).full_message)
   end
 
   # Under a neutral name, and never analyzed here: the job is what opens its bytes.
@@ -57,10 +73,9 @@ class UserIdentity < Identity
                                            identify: false, metadata: { identified: true, analyzed: true })
   end
 
-  def store_original(blob)
+  def store_original(stored_file, blob)
     earlier = model.stored_files.order(:id).to_a
-    stored_file = StoredFile.new(holder: model, uploader: model, kind: "image", state: "processing",
-                                 edits: @incoming_crop ? { "crop" => @incoming_crop } : {}, upload: blob)
+    stored_file.upload = blob
     unless stored_file.save
       return Result.new(success: false, error: :invalid, error_message: stored_file.errors.full_messages.to_sentence)
     end

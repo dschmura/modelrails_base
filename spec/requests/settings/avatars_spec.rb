@@ -169,6 +169,22 @@ RSpec.describe "Account Avatars", type: :request do
       end
     end
 
+    describe "PATCH /account/avatar with an original that is not a file" do
+      it "answers 422 with the refusal, for a string or a hash" do
+        user = signed_in_user
+        message = ERB::Util.html_escape(ActiveModel::Error.new(user, :avatar_original, :invalid).full_message)
+
+        statuses = [ "not a file", { "io" => "x" } ].map do |original|
+          patch settings_avatar_path, params: { avatar: fixture_file_upload("avatar.png", "image/png"), avatar_original: original },
+                                      headers: { "Accept" => "text/vnd.turbo-stream.html" }
+          [ response.status, response.body.include?(message) ]
+        end
+
+        expect(statuses).to eq([ [ 422, true ], [ 422, true ] ])
+        expect(StoredFile.where(holder: user)).to be_empty
+      end
+    end
+
     describe "PATCH /account/avatar with cropped image" do
       it "saves the avatar and keeps the original only as a stored file" do
         user = signed_in_user

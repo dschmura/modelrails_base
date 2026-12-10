@@ -66,6 +66,39 @@ RSpec.describe "Identity#apply" do
         expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
       end
 
+      it "refuses an original that is not an uploaded file, writing nothing" do
+        user = create(:user)
+        blobs = ActiveStorage::Blob.count
+
+        result = user.identity.apply(image: avatar_upload, image_original: "not a file")
+
+        expect(result.error).to eq(:invalid)
+        expect(result.error_message).to eq(ActiveModel::Error.new(user, :avatar_original, :invalid).full_message)
+        expect([ StoredFile.where(holder: user).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+        expect(user.reload.avatar).not_to be_attached
+      end
+
+      it "refuses an original past the avatar's stored file limit before writing any blob" do
+        user = create(:user)
+        allow(user).to receive(:stored_file_limits).and_return(image: { size: 500 })
+        blobs = ActiveStorage::Blob.count
+
+        result = user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(result.error).to eq(:invalid)
+        expect(result.error_message).to eq(ActiveModel::Error.new(user, :avatar_original, :less_than_or_equal_to, count: "500 Bytes").full_message)
+        expect([ StoredFile.where(holder: user).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
+      end
+
+      it "keeps an original exactly at the limit" do
+        user = create(:user)
+        allow(user).to receive(:stored_file_limits).and_return(image: { size: 803 })
+
+        result = user.identity.apply(image: avatar_upload, image_original: avatar_upload)
+
+        expect(result).to be_success
+      end
+
       it "never analyzes the raw original in the app" do
         user = create(:user)
 
