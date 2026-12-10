@@ -32,7 +32,7 @@ The identity picker is a two-view component:
 
 | Source | How it works |
 |--------|-------------|
-| **Upload** | User selects an image, crops it, both cropped and original are stored |
+| **Upload** | User selects an image and crops it. The cropped `avatar` is kept as an attachment, and the original as the user's sealed stored file |
 | **Gravatar** | Fetched from gravatar.com based on email hash. Only shown if a Gravatar exists (checked async via `CheckGravatarJob`) |
 | **Initials** | Two-letter initials from first and last name, rendered on a colored circle |
 
@@ -40,7 +40,7 @@ The identity picker is a two-view component:
 
 - `avatar` is the cropped image everyone sees, drawn by the browser (max 5 MB).
 - The full upload, kept for re-cropping, is a [stored file](stored-files.md#avatar-originals) the user holds, cleaned and sealed like any image. Its crop coordinates are in the stored file's `edits["crop"]`.
-- Users who uploaded before stored files still have an `avatar_original` attachment, with the crop in its blob's metadata, until it is re-homed. A new upload purges it.
+- Users who uploaded before stored files still have an `avatar_original` attachment, with the crop in its blob's metadata, until it is re-homed (a later slice moves it onto a stored file the user holds). A new upload purges it.
 
 When switching away from the upload source, both attachments are purged to save storage, after the save succeeds: a failed save keeps both.
 
