@@ -81,6 +81,10 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Drawing it.** The document form sets `data-blob-url-template` to the preview route (`stored_file_preview_path(":signed_id")`), so the editor draws a new image from it; Lexxy's default template would point at an Active Storage blob route that does not know the stored file's signed id. A PDF is drawn as a file figure and never reads the template.
 - **Unclaimed.** The file stays `waiting` until its document is saved, which claims it; a later change sweeps uploads never saved. The global `/rails/active_storage/direct_uploads` route refuses images and PDFs, so a document can only upload through its project.
 
+## Rich text without files
+
+A rich-text field gets attachments only when it passes its own upload route (`data: { direct_upload_url: }`, as the document form does). Any other `rich_text_area` renders its editor with Lexxy's `attachments="false"`: no attach buttons, and a dropped or pasted file is ignored. `config/initializers/rich_text_attachments.rb` does this once for every field; a field may still pass `attachments:` itself, but `attachments: true` needs its own `direct_upload_url`: without one, files go to the global route, which refuses images, SVG and PDF. The hook relies on Action Text's editor adapter (the pinned edge Rails); on a Rails without it, Lexxy's own tag helper bypasses it. Adding images to another rich-text field is a later recipe.
+
 ## Processing
 
 `StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
@@ -126,7 +130,7 @@ Blobs a crashed run created but never attached are not this job's: `UnattachedBl
 
 `Document#write(html, by:, workspace:)` (`Document::Writing`, `app/models/document/writing.rb`) sets a document's body and takes up the stored files it names. The caller passes the writer and the workspace (a document's workspace is its resource's project's); the model never reads `Current`.
 
-`Workspaces::Projects::ResourcesController` writes a document's body through `write` on create and update, inside its transaction, so a refused save creates no resource and changes nothing. It re-renders the form with the body the writer submitted and the refusal's message, once in the summary and once under the editor. The editor's `data-direct-upload-url` is the project route (`workspace_project_stored_file_uploads_path`); Lexxy reads it from the element's `data-direct-upload-url` and falls back to the global direct-uploads URL only when none is set.
+`Workspaces::Projects::ResourcesController` writes a document's body through `write` on create and update, inside its transaction, so a refused save creates no resource and changes nothing. It re-renders the form with the body the writer submitted and the refusal's message, once in the summary and once under the editor. The editor's `data-direct-upload-url` is the project route (`workspace_project_stored_file_uploads_path`); Lexxy reads it from the element's `data-direct-upload-url` and a field with no URL gets no attachments at all (see [Rich text without files](#rich-text-without-files)).
 
 Each `action-text-attachment` node whose sgid names a `StoredFile` is decided before anything is written:
 
