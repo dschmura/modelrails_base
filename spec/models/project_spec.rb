@@ -316,5 +316,14 @@ RSpec.describe Project, type: :model do
       expect(project.logo_file).to have_attributes(state: "ready", uploader: project.created_by, workspace: project.workspace)
       expect(tags.keys & %w[GPSLatitude GPSLongitude]).to be_empty
     end
+
+    it "refuses a logo over 5 MB, which any other image up to 20 MB would pass" do
+      project = create(:project)
+      over_five = fixture_bytes("gps.jpg").ljust(5.megabytes + 1, "\0")
+
+      perform_enqueued_jobs(only: StoredFile::ProcessJob) { project.upload_logo!(StringIO.new(over_five), by: project.created_by) }
+
+      expect(project.logo_file).to have_attributes(state: "failed", failure: "too_large")
+    end
   end
 end

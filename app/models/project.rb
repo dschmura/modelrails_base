@@ -120,6 +120,8 @@ class Project < ApplicationRecord
 
   def logo_file = stored_files.order(:id).last
 
+  def stored_file_limits = { image: { size: 5.megabytes } }
+
   # A new logo is a stored file, cleaned before anyone sees it. See /docs/developer/stored-files.
   def upload_logo!(io, by:)
     stored_files.create!(uploader: by, workspace:, kind: "image", state: "processing", upload: { io:, filename: "upload" })
