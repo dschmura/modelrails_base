@@ -445,18 +445,35 @@ RSpec.describe Document do
         end
       end
 
-      it "leaves the node of a blob the upload validations refuse, saving the rest of the body" do
+      it "leaves the node of a blob over the upload cap, saving the rest of the body and making no file" do
         project = create(:project)
-        blob = legacy_blob_upload
-        document, html = legacy_body_in(project, blob)
-        allow(StoredFile).to receive(:rehome_blob!).and_raise(ActiveRecord::RecordInvalid.new(StoredFile.new))
+        oversized = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("\0" * (50.megabytes + 1)), filename: "huge.jpg", content_type: "image/jpeg", identify: false)
+        document, html = legacy_body_in(project, oversized)
 
         written = document.write("#{html}<p>Added later</p>", by: project.created_by, workspace: project.workspace)
 
         aggregate_failures do
           expect(written.errors).to be_empty
           expect(document.reload.body.to_plain_text).to include("Added later")
-          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ blob.attachable_sgid ])
+          expect(StoredFile.count).to eq(0)
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ oversized.attachable_sgid ])
+        end
+      end
+
+      it "leaves the node of a blob whose bytes are missing from storage, still re-homing the body's other blobs" do
+        project = create(:project)
+        missing = legacy_blob_upload
+        present = legacy_blob_upload
+        document, html = legacy_body_in(project, missing, present)
+        missing.service.delete(missing.key)
+
+        written = document.write("#{html}<p>Added later</p>", by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(written.errors).to be_empty
+          expect(document.reload.body.to_plain_text).to include("Added later")
+          expect(document.stored_files.map { |stored_file| stored_file.details["rehomed_from_blob_id"] }).to eq([ present.id ])
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ missing.attachable_sgid, present.attachable_sgid ])
         end
       end
     end
@@ -549,6 +566,19 @@ RSpec.describe Document do
         Document.find(document.id).write(figure(upload.attachable_sgid) + figure("not-an-sgid") + figure(unrelated), by: project.created_by, workspace: project.workspace)
 
         expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ upload.attachable_sgid, "not-an-sgid", unrelated ])
+      end
+
+      it "reads no saved embeds on a save whose nodes name no blob" do
+        project = create(:project)
+        document = document_in(project)
+        upload = waiting_upload(uploader: project.created_by, workspace: project.workspace)
+        document.write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+
+        reads = count_selects_touching(%("active_storage_attachments"."blob_id")) do
+          Document.find(document.id).write(figure(upload.attachable_sgid), by: project.created_by, workspace: project.workspace)
+        end
+
+        expect(reads).to eq(0)
       end
 
       it "decrypts no file's details on a save whose nodes name no blob" do

@@ -13,7 +13,7 @@ class Document < ApplicationRecord
       named = stored_files_named(nodes)
       legacy = blobs_named(nodes.reject { |node| named.key?(node) })
       decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
-      refused = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
+      refused = refusals(decided, legacy)
       return refuse(refused) if refused.any?
 
       transaction do
@@ -67,7 +67,9 @@ class Document < ApplicationRecord
     def blobs_named(nodes) = nodes.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
 
     # Action Text resets embeds from each saved body, so a posted blob they lack was pasted: another document's, or never a body's.
-    def pasted?(legacy) = legacy.values.difference(embedded_blob_ids).any?
+    def pasted?(legacy) = legacy.any? && legacy.values.difference(embedded_blob_ids).any?
+
+    def refusals(decided, legacy) = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
 
     def embedded_blob_ids
       rich_texts = ActionText::RichText.where(record: self)
@@ -78,7 +80,7 @@ class Document < ApplicationRecord
     def rehome(legacy)
       ActiveStorage::Blob.where(id: legacy.values).filter_map do |blob|
         StoredFile.rehome_blob!(blob, holder: self)
-      rescue StoredFile::Rehoming::NotRehomable, ActiveRecord::RecordInvalid
+      rescue StoredFile::Rehoming::NotRehomable, ActiveRecord::RecordInvalid, ActiveStorage::FileNotFoundError
         nil
       end
     end
