@@ -30,4 +30,51 @@ RSpec.describe StoredFile::RehomeJob do
       expect(document.body.to_plain_text).to include("Quarterly notes")
     end
   end
+
+  it "re-homes and rewrites in one transaction, so a raise after re-homing leaves neither the stored file nor the new node" do
+    chart = bare_blob
+    document = document_embedding(chart)
+    allow(Rails.error).to receive(:report)
+    allow(StoredFile).to receive(:rehome_blob!).and_wrap_original { |rehome, *args, **options| rehome.call(*args, **options) && raise("after re-homing") }
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(StoredFile.count).to eq(0)
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq([ chart ])
+      expect(StoredFile.legacy_rows_remaining).to eq(1)
+    end
+  end
+
+  it "reports a document that fails and goes on to re-home the next" do
+    failing = document_embedding(bare_blob("failing.jpg"))
+    next_one = document_embedding(bare_blob("next.jpg"))
+    allow(Rails.error).to receive(:report)
+    allow(StoredFile).to receive(:rehome_blob!).and_wrap_original do |rehome, blob, **options|
+      blob.filename.to_s == "failing.jpg" ? raise(ActiveRecord::RecordInvalid) : rehome.call(blob, **options)
+    end
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(Rails.error).to have_received(:report).with(ActiveRecord::RecordInvalid, hash_including(context: { document_id: failing.id }))
+      expect(failing.stored_files).to be_empty
+      expect(next_one.stored_files.count).to eq(1)
+    end
+  end
+
+  it "leaves a blob it may not re-home as it was, still counted, and re-homes the rest of that document" do
+    pasted = bare_blob("pasted.jpg")
+    own = bare_blob("own.jpg")
+    document = document_embedding(pasted, own)
+    document_embedding(pasted)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq([ pasted, document.stored_files.sole ])
+      expect(document.stored_files.sole.details["rehomed_from_blob_id"]).to eq(own.id)
+      expect(StoredFile.legacy_rows_remaining).to eq(2)
+    end
+  end
 end
