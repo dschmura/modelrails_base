@@ -102,7 +102,7 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **The public copy.** For a file whose holder answers `stored_file_cropped?`, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
 - **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
-- **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. Nothing sweeps them yet.
+- **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. [Sweeping](#sweeping) marks them failed.
 
 ## Holding
 
@@ -111,6 +111,16 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **`claim!(holder:)`.** A `waiting` file nobody holds becomes the holder's and `processing` in one guarded `UPDATE ... WHERE holder_id IS NULL AND state = 'waiting'`, so two saves cannot both claim it. `StoredFile::ProcessJob` is enqueued with the resulting revision once the surrounding transaction commits: Rails defers `perform_later` to the commit, so a rolled-back save enqueues nothing. A file already held, or not waiting, raises `StoredFile::Holding::NotClaimable` and is left as it was.
 - **`release!`.** The file is held by nothing now, so its row is destroyed. Active Storage purges its blobs afterwards, in its own `purge_later` jobs.
 - **`copy_for(holder:, workspace:)`.** A new `processing` stored file for another holder, with the same uploader, kind, details, shown details, edits and description. Its `upload` is this file's original, decrypted. The job then cleans it, makes its sized copies and seals the original again under the copy's id, so it does not open under the source's. It raises `StoredFile::Holding::NotCopyable`, creating nothing, when the file is not `ready`, has no original, or `workspace` is not the file's own: a figure is never copied across workspaces.
+
+## Sweeping
+
+`StoredFilesSweepJob` runs every hour on the `low` queue and does three things, each in batches. One row's failure is reported with `Rails.error.report` and the sweep carries on.
+
+- **Unclaimed uploads.** A `waiting` file with no holder, created more than `sweep_after` ago, is destroyed, and its attachments are purged. `sweep_after` is 2 days, in `config/stored_files.yml`. A younger file is kept, and so is a `waiting` file that has a holder. The check and the destroy happen in one transaction, so a save that claims the file first wins. A draft left open past the grace period therefore loses its unsaved uploads, and they are dropped on save.
+- **Stuck files.** A file left `processing` for longer than `StoredFile::Processing::STUCK_AFTER` (30 minutes) is marked `failed` with the failure `stuck`, and its raw upload is purged. The write is guarded on the state and the revision, so a job that finishes at the same moment wins.
+- **Leftover raw uploads.** A `ready` file that still holds its `upload` (a job crashed after it committed) has the upload purged, once it has been `ready` for longer than the stuck threshold, so the sweep never races a live job's own purge. Its `file`, `original` and sized copies are untouched.
+
+Blobs a crashed run created but never attached are not this job's: `UnattachedBlobsSweepJob` purges them after its own 2-day grace.
 
 ## Writing a document
 
