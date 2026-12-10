@@ -68,6 +68,71 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
     end
   end
 
+  it "keeps the old original and its bytes for good when processing refuses its stored file, reports it, and does not pass again" do
+    user = create(:user)
+    blob = attach_legacy_original(user.avatar_original)
+    described_class.perform_now
+    stored_file = user.stored_files.sole
+    stored_file.fail_unavailable!(stored_file.revision)
+    clear_enqueued_jobs
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(user.reload.avatar_original.blob).to eq(blob)
+      expect(ActiveStorage::Blob.service.exist?(blob.key)).to be(true)
+      expect(Rails.error).to have_received(:report).with(described_class::NotRehomed, hash_including(context: { attachment_id: user.avatar_original.id }))
+      expect(described_class).not_to have_been_enqueued
+    end
+  end
+
+  it "leaves an old original whose bytes are a PDF, though named an image, and reports it" do
+    owner = create(:user)
+    workspace = owner.workspaces.sole
+    workspace.logo_original.attach(io: StringIO.new(fixture_bytes("sample.pdf")), filename: "logo.png", content_type: "image/png", identify: false)
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(workspace.stored_files).to be_empty
+      expect(workspace.reload.logo_original).to be_attached
+      expect(Rails.error).to have_received(:report).with(described_class::NotRehomed, hash_including(context: { attachment_id: workspace.logo_original.id }))
+    end
+  end
+
+  it "makes no second original for a user who already holds a stored one, and leaves their old attachment" do
+    user = create(:user)
+    held = ready_stored_file(holder: user, uploader: user)
+    attach_legacy_original(user.avatar_original)
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(user.stored_files.to_a).to eq([ held ])
+      expect(user.reload.avatar_original).to be_attached
+    end
+  end
+
+  it "reports an original whose bytes are gone and goes on to re-home the next" do
+    lost = create(:user)
+    lost_blob = attach_legacy_original(lost.avatar_original)
+    ActiveStorage::Blob.service.delete(lost_blob.key)
+    next_one = create(:user)
+    attach_legacy_original(next_one.avatar_original)
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(Rails.error).to have_received(:report).with(ActiveStorage::FileNotFoundError, hash_including(context: { attachment_id: lost.avatar_original.id }))
+      expect(lost.stored_files).to be_empty
+      expect(next_one.stored_files.count).to eq(1)
+    end
+  end
+
   it "has nothing to do where no avatar or logo original is left from before stored files" do
     user = create(:user)
     user.avatar.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "avatar.jpg", content_type: "image/jpeg")

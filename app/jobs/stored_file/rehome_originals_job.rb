@@ -5,6 +5,8 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
   PASS_WAIT = StoredFile::RehomeJob::PASS_WAIT
   ORIGINALS = { User.polymorphic_name => "avatar_original", Workspace.polymorphic_name => "logo_original" }.freeze
 
+  class NotRehomed < StandardError; end
+
   # Avatar and logo originals still kept as Active Storage attachments from before stored files.
   def self.legacy_originals = ORIGINALS.map { |record_type, name| ActiveStorage::Attachment.where(record_type:, name:) }.reduce(:or)
 
@@ -24,9 +26,14 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
   # Purged only once its stored file is ready, so a file processing refuses never loses the original. Answers whether it waits.
   def rehome(attachment)
     stored_file = attachment.record.transaction { rehomed_file(attachment) || rehome_onto(attachment) }
-    return stored_file.state.in?(%w[waiting processing]) unless stored_file.state == "ready"
-
-    attachment.purge
+    case stored_file.state
+    when "ready" then attachment.purge
+    when "failed" then raise NotRehomed, "its stored file #{stored_file.id} failed: #{stored_file.failure}"
+    else return true
+    end
+    false
+  rescue StandardError => error
+    Rails.error.report(error, context: { attachment_id: attachment.id })
     false
   end
 
@@ -37,12 +44,17 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
   # An avatar is its user's own picture; nobody recorded which admin uploaded a logo, so its original goes to nobody.
   def rehome_onto(attachment)
     holder = attachment.record
+    raise NotRehomed, "#{holder.class.name} #{holder.id} already holds a stored original" if holder.stored_files.exists?
+
     blob = attachment.blob
+    bytes = StringIO.new(blob.download)
+    raise NotRehomed, "its bytes are not an image" unless StoredFile::Cleaning.image_bytes?(bytes)
+
     crop = blob.metadata["crop"]
     stored_file = StoredFile.create!(holder:, uploader: (holder if holder.is_a?(User)), workspace: (holder if holder.is_a?(Workspace)),
                                      kind: "image", state: "processing", edits: crop.is_a?(Hash) ? { "crop" => crop } : {},
                                      details: { "rehomed_from_blob_id" => blob.id },
-                                     upload: { io: StringIO.new(blob.download), filename: "upload", content_type: blob.content_type,
+                                     upload: { io: bytes, filename: "upload", content_type: blob.content_type,
                                                identify: false, metadata: { identified: true, analyzed: true } })
     StoredFile::ProcessJob.perform_later(stored_file, stored_file.revision)
     stored_file
