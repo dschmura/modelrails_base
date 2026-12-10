@@ -11,6 +11,8 @@ class StoredFile < ApplicationRecord
     PARSING = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
     # A detailed illustration runs to a few thousand elements; 1 MB of empty groups would be 250,000 for librsvg to walk.
     ELEMENT_CAP = 20_000
+    # A CSS url() not to a #fragment, any @import, and any escape, which could spell either.
+    CSS_REFERENCE = /url\s*\(\s*(?!['"]?#)|@import|\\/i
 
     module_function
 
@@ -34,10 +36,17 @@ class StoredFile < ApplicationRecord
       root = document.root
       raise Refused.new(:not_allowed) unless root&.name == "svg" && SVG_NAMESPACES.include?(root.namespace&.href)
       raise Refused.new(:not_allowed) if document.internal_subset || document.xpath("//processing-instruction()").any?
+      raise Refused.new(:not_allowed) if external_reference?(document)
 
       document
     rescue Nokogiri::XML::SyntaxError
       raise Refused.new(:not_allowed)
+    end
+
+    # librsvg with no base address loads nothing outside the document today; refusing every such reference keeps that ours.
+    def external_reference?(document)
+      document.xpath("//@*").any? { |attribute| (attribute.name == "href" && !attribute.value.start_with?("#")) || attribute.value.match?(CSS_REFERENCE) } ||
+        document.xpath("//*[local-name() = 'style']").any? { it.text.match?(CSS_REFERENCE) }
     end
 
     # Rails blocks libvips's untrusted loaders, SVG among them: only the buffer loader opens, only while a checked SVG draws.
@@ -61,6 +70,6 @@ class StoredFile < ApplicationRecord
       Cleaned.new(bytes:, content_type: "image/png", extension: "png", width: image.width, height: image.height)
     end
 
-    private_class_method :checked, :opened, :drawn
+    private_class_method :checked, :external_reference?, :opened, :drawn
   end
 end
