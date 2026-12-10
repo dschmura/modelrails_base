@@ -55,11 +55,24 @@ class StoredFile < ApplicationRecord
 
       def rehome(blob, holder:, uploader:)
         workspace = holder.resource&.project&.workspace or raise NotRehomable, "document #{holder.id} has no workspace"
+        raise NotRehomable, "blob #{blob.id} is not embedded by this document, or was first embedded elsewhere" unless embedded_here?(blob, holder, workspace)
+
         stored_file = create!(uploader:, workspace:, holder:, kind: KINDS[blob.content_type], state: "processing",
                               details: { "filename" => blob.filename.to_s, "rehomed_from_blob_id" => blob.id },
                               upload: { io: StringIO.new(blob.download), filename: "upload", content_type: blob.content_type })
         ProcessJob.perform_later(stored_file, stored_file.revision)
         stored_file
+      end
+
+      # A posted sgid can name any blob: the holder's saved body must embed it, nothing but rich text may attach it,
+      # and the body that embedded it first, where it was uploaded, must be a document's in the holder's workspace.
+      def embedded_here?(blob, holder, workspace)
+        attachments = ActiveStorage::Attachment.where(blob_id: blob.id)
+        return false unless attachments.exists?(record: holder.body, name: "embeds")
+        return false if attachments.where.not(record_type: ActionText::RichText.polymorphic_name, name: "embeds").exists?
+
+        first = attachments.order(:id).first.record
+        first.name == "body" && first.record.is_a?(Document) && first.record.resource&.project&.workspace_id == workspace.id
       end
     end
   end

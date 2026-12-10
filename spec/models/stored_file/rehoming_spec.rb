@@ -110,6 +110,69 @@ RSpec.describe StoredFile do
           .to raise_error(StoredFile::Rehoming::NotRehomable, /no workspace/)
       end
 
+      it "refuses another document's blob, which this document's saved body does not embed, while that document re-homes it" do
+        blob = blob_from_before
+        owner = resource_embedding(blob)
+        other = resource_embedding(blob_from_before, project: owner.project)
+
+        expect { StoredFile.rehome_blob!(blob, holder: other.resourceable, uploader: other.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+        expect(StoredFile.rehome_blob!(blob, holder: owner.resourceable, uploader: owner.created_by).holder).to eq(owner.resourceable)
+      end
+
+      it "refuses a blob embedded nowhere" do
+        blob = blob_from_before
+        resource = create(:resource)
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+        expect(StoredFile.count).to eq(0)
+      end
+
+      it "refuses another workspace's blob even once a body here embeds it too, while its own workspace's document re-homes it" do
+        blob = blob_from_before
+        owner = resource_embedding(blob)
+        pasted_into = resource_embedding(blob)
+
+        expect { StoredFile.rehome_blob!(blob, holder: pasted_into.resourceable, uploader: pasted_into.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+        expect(StoredFile.rehome_blob!(blob, holder: owner.resourceable, uploader: owner.created_by).workspace).to eq(owner.project.workspace)
+      end
+
+      it "refuses a stored file's own blobs, its file and its original, even when a body embeds them, while a blob from before re-homes" do
+        resource = create(:resource)
+        stored_file = ready_stored_file(workspace: resource.project.workspace, holder: create(:resource, project: resource.project).resourceable)
+        legacy = blob_from_before
+        resource.resourceable.update!(body: body_naming(stored_file.file.blob, stored_file.original.blob, legacy))
+        document = resource.resourceable
+
+        expect { StoredFile.rehome_blob!(stored_file.file.blob, holder: document, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+        expect { StoredFile.rehome_blob!(stored_file.original.blob, holder: document, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable)
+        expect(StoredFile.rehome_blob!(legacy, holder: document, uploader: resource.created_by).holder).to eq(document)
+      end
+
+      it "refuses a blob another record attaches as well, such as an avatar" do
+        blob = blob_from_before
+        resource = resource_embedding(blob)
+        ActiveStorage::Attachment.create!(record: create(:user), name: "avatar", blob:)
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+      end
+
+      it "still returns the file already made once the document's body no longer embeds the blob, as when an old form is posted again" do
+        blob = blob_from_before
+        resource = resource_embedding(blob)
+        first = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+        resource.resourceable.update!(body: body_naming(first))
+
+        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
+
+        expect(again).to eq(first)
+      end
+
       it "keeps the blob's own name as the file's filename detail" do
         blob = blob_from_before(filename: "chart.jpg")
         resource = resource_embedding(blob)
