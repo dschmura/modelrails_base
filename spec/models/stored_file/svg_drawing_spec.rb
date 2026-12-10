@@ -127,6 +127,38 @@ RSpec.describe StoredFile::SvgDrawing do
     end
   end
 
+  describe ".suggested_alt" do
+    def suggested(source) = described_class.suggested_alt(StringIO.new(source))
+
+    it "joins the title and the description" do
+      expect(suggested(plain_svg)).to eq("A blue square — On a white page")
+    end
+
+    it "suggests the title alone" do
+      expect(suggested(svg("<title>A blue square</title>"))).to eq("A blue square")
+    end
+
+    it "suggests the description alone" do
+      expect(suggested(svg("<desc>On a white page</desc>"))).to eq("On a white page")
+    end
+
+    it "squashes the whitespace" do
+      expect(suggested(svg("<title>\n  A   blue\tsquare  </title><desc>  </desc>"))).to eq("A blue square")
+    end
+
+    it "reads only the drawing's own title, not a part's" do
+      expect(suggested(svg("<g><title>A part</title></g>"))).to be_nil
+    end
+
+    it "suggests nothing when there is neither" do
+      expect(suggested(svg)).to be_nil
+    end
+
+    it "refuses what drawing refuses" do
+      expect { suggested(%(<!DOCTYPE svg>#{plain_svg})) }.to raise_error(StoredFile::Cleaning::Refused)
+    end
+  end
+
   describe "never fetching" do
     # A real listener, not WebMock: librsvg's own requests never pass through Ruby.
     def connections_while_drawing

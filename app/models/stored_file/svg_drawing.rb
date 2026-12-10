@@ -17,19 +17,24 @@ class StoredFile < ApplicationRecord
     module_function
 
     def draw(io)
-      limit = StoredFiles.config.svg[:size]
-      source = io.read(limit + 1).to_s
-      raise Refused.new(:too_large) if source.bytesize > limit
-
-      raise Refused.new(:too_large) if checked(source).xpath("count(//*)") > ELEMENT_CAP
-
+      source, = checked(io)
       opened { drawn(source) }
     rescue Vips::Error
       raise Refused.new(:not_cleaned)
     end
 
+    # Only a suggestion for the person adding the file: nothing here writes an alt.
+    def suggested_alt(io)
+      _, document = checked(io)
+      parts = %w[title desc].filter_map { |name| document.root.elements.find { it.name == name }&.text&.squish.presence }
+      parts.join(" — ").presence
+    end
+
     # Undefined entities fail the strict parse, and declared ones need the DOCTYPE that is refused.
-    def checked(source)
+    def checked(io)
+      limit = StoredFiles.config.svg[:size]
+      source = io.read(limit + 1).to_s
+      raise Refused.new(:too_large) if source.bytesize > limit
       raise Refused.new(:not_allowed) if source.b.start_with?(GZIP)
 
       document = Nokogiri::XML(source, nil, nil, PARSING)
@@ -37,8 +42,9 @@ class StoredFile < ApplicationRecord
       raise Refused.new(:not_allowed) unless root&.name == "svg" && SVG_NAMESPACES.include?(root.namespace&.href)
       raise Refused.new(:not_allowed) if document.internal_subset || document.xpath("//processing-instruction()").any?
       raise Refused.new(:not_allowed) if external_reference?(document)
+      raise Refused.new(:too_large) if document.xpath("count(//*)") > ELEMENT_CAP
 
-      document
+      [ source, document ]
     rescue Nokogiri::XML::SyntaxError
       raise Refused.new(:not_allowed)
     end
