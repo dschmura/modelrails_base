@@ -31,6 +31,20 @@ RSpec.describe StoredFile::RehomeJob do
     end
   end
 
+  it "is no one's edit: the resource the page shows keeps its time, and no activity is logged" do
+    document = travel_to(2.days.ago) { document_embedding(bare_blob) }
+    resource = document.resource
+    edited_at = resource.reload.updated_at
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(document.stored_files.count).to eq(1)
+      expect(resource.reload.updated_at).to eq(edited_at)
+      expect(ActivityLog.where(created_at: 1.minute.ago..)).to be_empty
+    end
+  end
+
   it "is safe to run twice: the second run makes no file and leaves each node naming the first run's" do
     document = document_embedding(bare_blob)
     described_class.perform_now
