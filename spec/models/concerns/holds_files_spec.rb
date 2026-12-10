@@ -296,11 +296,11 @@ RSpec.describe HoldsFiles do
     expect(create(:workspace).stored_file_limits).to eq({})
   end
 
-  it "crops the public copy of a user's avatar and a workspace's logo, and of nothing else by default" do
-    holders = [ create(:user), create(:workspace), create(:document) ]
+  it "crops the public copy of a user's avatar and a workspace's or project's logo, and of nothing else by default" do
+    holders = [ create(:user), create(:workspace), create(:project), create(:document) ]
 
     cropped = holders.map { |holder| holder.stored_file_cropped?(create(:stored_file)) }
 
-    expect(cropped).to eq([ true, true, false ])
+    expect(cropped).to eq([ true, true, true, false ])
   end
 end
