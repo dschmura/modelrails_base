@@ -70,7 +70,9 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **What is kept.** Pages, their content and annotations other than file attachments. A link to a web address (a `/URI` action) is kept.
 - **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams. Every file it hands qpdf is named `.pdf` or `.json`: Ubuntu's AppArmor profile for qpdf (26.04 and later) refuses to open anything else.
 - **Checked before it is handed back.** The rewritten file is read back with `qpdf --json`. If anything it should have dropped is still there, it is refused as `:not_cleaned` and never returned.
-- **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI and the dev container install it beside exiftool, and the Hot Cell image already carries it.
+- **Where qpdf runs.** In the [Hot Cell](/docs/developer/hot-cell) when it is on, as the `stored_files.pdf.qpdf` operation, in two steps: `open` (decrypt, and write the structure) and `rewrite` (rewrite from the cut structure, and write the result's structure). The app cuts the structure between them, so that logic lives only in `StoredFile::PdfCleaning`. The cell takes no option but the step's name and owns qpdf's arguments; a spec keeps them equal to the app's. Each step must finish within 20 seconds, 1 GB of memory and 64 MB per file (the cell's own ceiling; the largest PDF accepted is 50 MB).
+- **Cell failures.** A PDF the cell answers as protected is refused as `:locked`, and any other permanent failure as `:not_cleaned`. A transient failure (the cell restarting or unreachable) is raised, so the job retries the file.
+- **qpdf is required.** With the cell off it runs in the app process, killed after 30 seconds per call. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`. CI and the dev container install it beside exiftool, and the Hot Cell image carries it.
 
 ## Details
 
