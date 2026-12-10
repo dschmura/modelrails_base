@@ -67,11 +67,11 @@ class Document < ApplicationRecord
     def blobs_named(nodes) = nodes.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
 
     # Action Text resets embeds from each saved body, so a posted blob they lack was pasted: another document's, or never a body's.
-    def pasted?(legacy) = legacy.any? && legacy.values.difference(embedded_blob_ids).any?
+    def pasted?(legacy) = legacy.values.difference(embedded_blob_ids).any?
 
     def embedded_blob_ids
-      bodies = ActionText::RichText.where(record: self, name: "body")
-      ActiveStorage::Attachment.where(record_type: ActionText::RichText.polymorphic_name, record_id: bodies.select(:id), name: "embeds").pluck(:blob_id)
+      rich_texts = ActionText::RichText.where(record: self)
+      ActiveStorage::Attachment.where(record_type: ActionText::RichText.polymorphic_name, record_id: rich_texts.select(:id), name: "embeds").pluck(:blob_id)
     end
 
     # The node stays on its blob until the file is ready, and the file counts as named in any state, so no save redoes its cleaning.
