@@ -365,6 +365,32 @@ RSpec.describe Document do
         expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
         expect(document.reload.body.to_plain_text).to eq("Default content")
       end
+
+      {
+        "the representation route without redirect" => ->(path) { path.sub("/representations/redirect/", "/representations/") },
+        "the representation proxy route" => ->(path) { path.sub("/representations/redirect/", "/representations/proxy/") },
+        "the blob route without redirect" => ->(path) { path.sub(%r{/representations/redirect/([^/]+)/[^/]+/}, '/blobs/\1/') },
+        "the blob proxy route" => ->(path) { path.sub(%r{/representations/redirect/([^/]+)/[^/]+/}, '/blobs/proxy/\1/') },
+        "a dot segment" => ->(path) { "/files/..#{path}" },
+        "an encoded dot segment" => ->(path) { "/files/%2E%2e#{path}" },
+        "a doubled slash" => ->(path) { path.sub("/rails/", "/rails//") },
+        "backslashes" => ->(path) { path.tr("/", "\\") },
+        "a host and a dot segment" => ->(path) { "https://app.example.com/files/./..#{path}" },
+        "a space in its name" => ->(path) { path.sub("file.jpg", "my file.jpg") }
+      }.each do |shape, address|
+        it "refuses another workspace's blob named only by its address through #{shape}" do
+          project = create(:project)
+          document = document_in(project)
+          blob = legacy_blob_upload
+          legacy_body_in(create(:project), blob)
+          node = %(<action-text-attachment content-type="image/jpeg" url="#{address.call(RichTextImage.path(blob, [ 1024, 768 ]))}"></action-text-attachment>)
+
+          document.write("<p>Typed words</p>#{node}", by: project.created_by, workspace: project.workspace)
+
+          expect(document.errors.details[:body]).to eq([ { error: :file_pasted } ])
+          expect(document.reload.body.to_plain_text).to eq("Default content")
+        end
+      end
     end
 
     describe "a node naming a blob its saved body embeds" do

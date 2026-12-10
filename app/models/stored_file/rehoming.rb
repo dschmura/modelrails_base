@@ -7,7 +7,6 @@ class StoredFile < ApplicationRecord
 
     # What the document upload route takes. Any other blob, an SVG included, is left a bare blob, as before.
     KINDS = ApplicationRecord::IMAGE_CONTENT_TYPES.index_with("image").merge("application/pdf" => "pdf").freeze
-    BLOB_ADDRESS = %r{\A/rails/active_storage/(?:blobs|representations)/redirect/([^/]+)/}
 
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
@@ -19,7 +18,7 @@ class StoredFile < ApplicationRecord
         rehomed_from(blob, holder) || rehome(blob, holder)
       end
 
-      # The blob a rich-text node names, by its sgid first, else by either address the editor may have saved for it.
+      # The blob a rich-text node names, by its sgid first, else by any Active Storage address its url reaches.
       def legacy_blob(node)
         named = attachable_named(node["sgid"])
         return named if named.is_a?(ActiveStorage::Blob)
@@ -44,12 +43,27 @@ class StoredFile < ApplicationRecord
         nil
       end
 
-      # The raw blob redirect it was uploaded with, or the stripping representation redirect a save from the editor leaves.
+      # Whichever Active Storage route the address reaches once a browser resolves it, so no spelling of it is a remote image.
       def blob_addressed(url)
-        signed_id = URI(url.to_s).path[BLOB_ADDRESS, 1]
-        ActiveStorage::Blob.find_signed(signed_id) if signed_id
-      rescue URI::InvalidURIError
+        route = Rails.application.routes.recognize_path(browser_path(url.to_s))
+        signed_id = route[:signed_id] || route[:signed_blob_id]
+        ActiveStorage::Blob.find_signed(signed_id) if route[:controller].to_s.start_with?("active_storage/") && signed_id
+      rescue ActionController::RoutingError, ActionController::BadRequest, URI::Error, ArgumentError
         nil
+      end
+
+      # The path as a browser requests it: tabs and newlines gone, backslashes as slashes, unsafe characters escaped,
+      # and dot segments (encoded too) resolved.
+      def browser_path(url)
+        url = url.strip.delete("\t\n\r").tr("\\", "/").gsub(/[^!-~]|["<>`{}|^\[\]]/) { |character| ERB::Util.url_encode(character) }
+        path = url.split(/[?#]/, 2).first.to_s.sub(%r{\A[a-z][a-z\d+.-]*:}i, "").sub(%r{\A//[^/]*}, "")
+        path.split("/", -1).each_with_object([]) do |segment, kept|
+          case segment.gsub(/%2e/i, ".")
+          when "." then next
+          when ".." then kept.pop
+          else kept << segment
+          end
+        end.join("/").prepend("/")
       end
 
       # The blob's id sits in the file's details beside its name: no column to migrate, and never a detail anyone is shown.
