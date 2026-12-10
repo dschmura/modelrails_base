@@ -91,7 +91,7 @@ Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Qu
 | `expired_sessions_sweep` | Daily at 4am | `low` | Batched delete of sessions past the idle/absolute timeouts (expiry is already enforced at read time) |
 | `webauthn_challenges_sweep` | Daily at 4:30am | `low` | Deletes WebAuthn challenge rows past a 1-day grace, consumed or not |
 | `unattached_blobs_sweep` | Daily at 5am | `low` | Purges direct-upload blobs that were never attached, after a 2-day grace |
-| `stored_files_sweep` | Every hour | `low` | Destroys uploads nobody saved, marks files a crash left `processing` as failed, and purges raw uploads a `ready` file still holds; see [Stored files](/docs/developer/stored-files#sweeping) |
+| `stored_files_sweep` | Every hour at :42 | `low` | Destroys uploads nobody saved, marks files a crash left `processing` as failed, and purges raw uploads a `ready` file still holds; see [Stored files](/docs/developer/stored-files#sweeping) |
 | `activity_log_retention_sweep` | Weekly, Sunday 3:30am | `low` | Bounds the activity trail at the job's `RETENTION_WINDOW`, minus the security retention floor |
 
 ### Why the sweeps are on the `low` queue
