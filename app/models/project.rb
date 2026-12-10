@@ -122,9 +122,6 @@ class Project < ApplicationRecord
 
   def stored_file_limits = { image: { size: 5.megabytes } }
 
-  # Cut to a centred square, as the round logo already draws it: projects have no crop picker.
-  def stored_file_cropped?(_stored_file) = true
-
   # A new logo is a stored file, cleaned before anyone sees it, and replaces the earlier one. See /docs/developer/stored-files.
   def upload_logo!(io, by:)
     transaction do
