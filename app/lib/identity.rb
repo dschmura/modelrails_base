@@ -55,6 +55,9 @@ class Identity
     image_original.attached? ? image_original : image
   end
 
+  # Where the cropper loads the re-crop image from; the block resolves an attachment with the view's route context.
+  def cropper_url(&attachment_url) = attachment_url.call(croppable_image)
+
   def gravatar_url(size: 256) = nil
 
   def resolve_source(requested)
