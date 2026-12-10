@@ -79,36 +79,41 @@ RSpec.describe "Project stored file uploads", type: :request do
     )
   end
 
-  it "answers a PDF with the plain blob's own sgid and filename, creating no stored file" do
+  it "creates a waiting PDF held by the uploader and workspace, named upload, and answers as it does for an image" do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect { upload(project, filename: "a.pdf", content_type: "application/pdf") }.not_to change { StoredFile.count }
+    upload(project, filename: "board-minutes.pdf", content_type: "application/pdf")
 
-    blob = ActiveStorage::Blob.last
-    expect(blob.filename.to_s).to eq("a.pdf")
-    expect(response.parsed_body["attachable_sgid"]).to eq(blob.attachable_sgid)
-    expect(response.parsed_body["signed_id"]).to eq(blob.signed_id)
-    expect(response.parsed_body.dig("direct_upload", "url")).to be_present
+    stored_file = StoredFile.last
+    signed_id = response.parsed_body["signed_id"]
+    expect(stored_file).to have_attributes(state: "waiting", kind: "pdf", uploader: user, workspace: project.workspace)
+    expect(stored_file.upload.blob.filename.to_s).to eq("upload")
+    expect(response.parsed_body).to include("attachable_sgid" => stored_file.attachable_sgid, "url" => stored_file_preview_path(signed_id))
+    expect(StoredFile.find_signed(signed_id, purpose: :stored_file)).to eq(stored_file)
+    expect(response.body).not_to include(stored_file.upload.blob.signed_id, "board-minutes")
   end
 
-  it "accepts a PDF declared at 10 MB" do
+  it "accepts a PDF declared at the configured PDF size" do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: 10.megabytes)
+    upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: StoredFiles.config.pdf[:size])
 
     expect(response).to have_http_status(:ok)
+    expect(StoredFile.last).to have_attributes(kind: "pdf", state: "waiting")
   end
 
-  it "refuses a PDF over 10 MB, creating nothing" do
+  it "refuses a PDF over the configured PDF size, creating nothing" do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect_nothing_created { upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: 10.megabytes + 1) }
+    expect_nothing_created { upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: StoredFiles.config.pdf[:size] + 1) }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.too_large", max: "10 MB"))
+    expect(response.parsed_body["error"]).to eq(
+      I18n.t("direct_uploads.too_large", max: ActiveSupport::NumberHelper.number_to_human_size(StoredFiles.config.pdf[:size]))
+    )
   end
 
   it "refuses an SVG, creating nothing" do
@@ -189,5 +194,6 @@ RSpec.describe "Project stored file uploads", type: :request do
 
     expect([ over_pdf, over_image, response.status ]).to eq([ 422, 422, 200 ])
     expect(limits[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf])
+    expect(limits.slice(:image, :pdf)).to eq(image: StoredFiles.config.image[:size], pdf: StoredFiles.config.pdf[:size])
   end
 end
