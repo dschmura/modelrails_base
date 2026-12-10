@@ -4,9 +4,10 @@
 # giving documents a dedicated type in the resource hierarchy.
 class Document < ApplicationRecord
   include HoldsFiles
-  include Writing
+  include WritesRichTextFiles
 
   has_rich_text :body
+  writes_rich_text_files :body
   has_one :resource, as: :resourceable, dependent: :destroy
 
   # Whoever could open their document page today, through that page's own gates. See /docs/developer/stored-files.
