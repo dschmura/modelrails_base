@@ -5,6 +5,12 @@ module Workspaces
       include WorkspaceScoped
       include ProjectScoped
 
+      CONTENT_TYPES = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
+      PDF_MAX_BYTE_SIZE = 10.megabytes
+
+      # What the editor reads to refuse a file before it uploads; see /docs/developer/stored-files.
+      def self.editor_limits = { types: CONTENT_TYPES, image: StoredFiles.config.image[:size], pdf: PDF_MAX_BYTE_SIZE }
+
       def create
         authorize Resource.new(project: @project), :create?
         super
@@ -13,9 +19,9 @@ module Workspaces
       private
 
       # PDFs take the plain blob path, capped at 10 MB, until PDFs are cleaned.
-      def allowed_content_types = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
+      def allowed_content_types = CONTENT_TYPES
 
-      def max_byte_size = pdf? ? 10.megabytes : StoredFiles.config.image[:size]
+      def max_byte_size = pdf? ? PDF_MAX_BYTE_SIZE : StoredFiles.config.image[:size]
 
       def pdf? = params.dig(:blob, :content_type) == "application/pdf"
 

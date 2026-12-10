@@ -81,6 +81,10 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Drawing it.** The document form sets `data-blob-url-template` to the preview route (`stored_file_preview_path(":signed_id")`), so the editor draws a new image from it; Lexxy's default template would point at an Active Storage blob route that does not know the stored file's signed id. A PDF is drawn as a file figure and never reads the template.
 - **Unclaimed.** The file stays `waiting` until its document is saved, which claims it; a later change sweeps uploads never saved. The global `/rails/active_storage/direct_uploads` route refuses images and PDFs, so a document can only upload through its project.
 
+## Rich text without files
+
+A rich-text field gets attachments only when it passes its own upload route (`data: { direct_upload_url: }`, as the document form does). Any other `rich_text_area` renders its editor with Lexxy's `attachments="false"`: no attach buttons, and a dropped or pasted file is ignored. `config/initializers/rich_text_attachments.rb` does this once for every field; a field may still pass `attachments:` itself, but `attachments: true` needs its own `direct_upload_url`: without one, files go to the global route, which refuses images, SVG and PDF. The hook relies on Action Text's editor adapter (the pinned edge Rails); on a Rails without it, Lexxy's own tag helper bypasses it. Adding images to another rich-text field is a later recipe.
+
 ## Processing
 
 `StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
@@ -102,7 +106,7 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **The public copy.** For a file whose holder answers `stored_file_cropped?`, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
 - **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
-- **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. Nothing sweeps them yet.
+- **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. [Sweeping](#sweeping) marks them failed.
 
 ## Holding
 
@@ -112,11 +116,21 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **`release!`.** The file is held by nothing now, so its row is destroyed. Active Storage purges its blobs afterwards, in its own `purge_later` jobs.
 - **`copy_for(holder:, workspace:)`.** A new `processing` stored file for another holder, with the same uploader, kind, details, shown details, edits and description. Its `upload` is this file's original, decrypted. The job then cleans it, makes its sized copies and seals the original again under the copy's id, so it does not open under the source's. It raises `StoredFile::Holding::NotCopyable`, creating nothing, when the file is not `ready`, has no original, or `workspace` is not the file's own: a figure is never copied across workspaces.
 
+## Sweeping
+
+`StoredFilesSweepJob` does three things, each in batches. One row's failure is reported with `Rails.error.report` and the sweep carries on.
+
+- **Unclaimed uploads.** A `waiting` file with no holder, created more than `sweep_after` ago, is destroyed, and its attachments are purged. `sweep_after` is 2 days, in `config/stored_files.yml`. A younger file is kept, and so is a `waiting` file that has a holder. The check and the destroy happen in one transaction, so a save that claims the file first wins. A draft left open past the grace period therefore loses its unsaved uploads, and they are dropped on save.
+- **Stuck files.** A file left `processing` for longer than `StoredFile::Processing::STUCK_AFTER` (30 minutes) is marked `failed` with the failure `stuck`, and its raw upload is purged. The write is guarded on the state and the revision, so a job that finishes at the same moment wins.
+- **Leftover raw uploads.** A `ready` file that still holds its `upload` (a job crashed after it committed) has the upload purged, once it has been `ready` for longer than the stuck threshold, so the sweep never races a live job's own purge. Its `file`, `original` and sized copies are untouched.
+
+Blobs a crashed run created but never attached are not this job's: `UnattachedBlobsSweepJob` purges them after its own 2-day grace.
+
 ## Writing a document
 
 `Document#write(html, by:, workspace:)` (`Document::Writing`, `app/models/document/writing.rb`) sets a document's body and takes up the stored files it names. The caller passes the writer and the workspace (a document's workspace is its resource's project's); the model never reads `Current`.
 
-`Workspaces::Projects::ResourcesController` writes a document's body through `write` on create and update, inside its transaction, so a refused save creates no resource and changes nothing. It re-renders the form with the body the writer submitted and the refusal's message, once in the summary and once under the editor. The editor's `data-direct-upload-url` is the project route (`workspace_project_stored_file_uploads_path`); Lexxy reads it from the element's `data-direct-upload-url` and falls back to the global direct-uploads URL only when none is set.
+`Workspaces::Projects::ResourcesController` writes a document's body through `write` on create and update, inside its transaction, so a refused save creates no resource and changes nothing. It re-renders the form with the body the writer submitted and the refusal's message, once in the summary and once under the editor. The editor's `data-direct-upload-url` is the project route (`workspace_project_stored_file_uploads_path`); Lexxy reads it from the element's `data-direct-upload-url` and a field with no URL gets no attachments at all (see [Rich text without files](#rich-text-without-files)).
 
 Each `action-text-attachment` node whose sgid names a `StoredFile` is decided before anything is written:
 
