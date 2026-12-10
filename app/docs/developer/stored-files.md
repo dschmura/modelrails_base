@@ -66,7 +66,7 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **Locked PDFs.** A PDF that needs a password to open is refused as `:locked`. One that opens without a password but carries owner restrictions (no printing, no copying) is cleaned, and the copy has no encryption and no restrictions.
 - **What is dropped.** Document JavaScript and JavaScript actions, `/OpenAction`, every `/AA` additional-actions entry, Launch, SubmitForm and ImportData actions, embedded files and file-attachment annotations, a form's XFA, the trailer's document info (`/Info`) and XMP metadata (`/Metadata`).
 - **What is kept.** Pages, their content and annotations other than file attachments. A link to a web address (a `/URI` action) is kept.
-- **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams.
+- **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams. Every file it hands qpdf is named `.pdf` or `.json`: Ubuntu's AppArmor profile for qpdf (26.04 and later) refuses to open anything else.
 - **Checked before it is handed back.** The rewritten file is read back with `qpdf --json`. If anything it should have dropped is still there, it is refused as `:not_cleaned` and never returned.
 - **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI and the dev container install it beside exiftool, and the Hot Cell image already carries it.
 

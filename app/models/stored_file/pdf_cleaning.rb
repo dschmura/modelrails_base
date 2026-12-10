@@ -16,7 +16,7 @@ class StoredFile < ApplicationRecord
     module_function
 
     def clean(io)
-      Tempfile.create("upload", binmode: true) do |source|
+      Tempfile.create([ "upload", ".pdf" ], binmode: true) do |source|
         IO.copy_stream(io, source)
         source.flush
         raise Refused.new(:not_allowed) unless sniffed_type(source) == CONTENT_TYPE

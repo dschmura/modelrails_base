@@ -66,7 +66,7 @@ RSpec.describe StoredFile::PdfCleaning do
   end
 
   def qpdf(*arguments, input)
-    Tempfile.create("input", binmode: true) do |file|
+    Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
       file.write(input)
       file.flush
       output, errors, status = Open3.capture3("qpdf", *arguments, file.path, "-", binmode: true)
@@ -77,7 +77,7 @@ RSpec.describe StoredFile::PdfCleaning do
   end
 
   def qpdf_status(*arguments, input)
-    Tempfile.create("input", binmode: true) do |file|
+    Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
       file.write(input)
       file.flush
       Open3.capture2("qpdf", *arguments, file.path, binmode: true, err: File::NULL).last.exitstatus
@@ -145,6 +145,20 @@ RSpec.describe StoredFile::PdfCleaning do
 
       expect(cleaned.values).to include("value" => include("/Dest" => [ a_string_matching(/\A\d+ 0 R\z/), "/XYZ", nil, nil, nil ]))
       expect(cleaned.values).to include("value" => include("/Extend" => [ true, false ]))
+    end
+
+    it "hands qpdf only files named .pdf or .json, the only ones Ubuntu's AppArmor profile lets it open" do
+      pdf = plain_pdf
+      paths = []
+      allow(Open3).to receive(:popen3).and_wrap_original do |original, *arguments, &block|
+        paths.concat(arguments.select { |argument| argument.start_with?("/") })
+        original.call(*arguments, &block)
+      end
+
+      described_class.clean(StringIO.new(pdf))
+
+      expect(paths).not_to be_empty
+      expect(paths).to all(match(/\.(pdf|json)\z/))
     end
 
     it "refuses with not cleaned when qpdf is not installed" do
