@@ -10,8 +10,9 @@ class Document < ApplicationRecord
     def write(html, by:, workspace:)
       fragment = ActionText::Fragment.wrap(html)
       nodes = fragment.find_all(ActionText::Attachment.tag_name)
-      named = stored_files_named(nodes)
-      legacy = blobs_named(nodes.reject { |node| named.key?(node) })
+      blobs = blobs_named(nodes)
+      named = stored_files_named(nodes, blobs)
+      legacy = blobs.except(*named.keys)
       decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
       refused = refusals(decided, legacy)
       return refuse(refused) if refused.any?
@@ -19,6 +20,7 @@ class Document < ApplicationRecord
       transaction do
         save! if new_record?
         decided.merge!(rehome(legacy).index_with(:keep))
+        name_by_sgid(legacy)
         claim_waiting(decided)
         release_unnamed(decided)
         copies = copy_held_elsewhere(decided, workspace:)
@@ -56,15 +58,26 @@ class Document < ApplicationRecord
       end
     end
 
-    def stored_files_named(nodes)
-      rehomed = rehomed_files_for(nodes)
-      ids = nodes.to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed[blob_id(node["sgid"])]&.id ] }.compact
+    def stored_files_named(nodes, blobs)
+      rehomed = rehomed_files_for(blobs.values)
+      ids = nodes.to_h { |node| [ node, stored_file_id(node["sgid"]) || rehomed[blobs[node]]&.id ] }.compact
       stored_files = StoredFile.where(id: ids.values).index_by(&:id)
       ids.transform_values { |id| stored_files[id] }
     end
 
-    # A node naming a blob, by the id in its sgid, else by the address it carries.
-    def blobs_named(nodes) = nodes.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
+    # A node naming a blob, by the id in its sgid, else by the address it carries; a stored file's node names none.
+    def blobs_named(nodes)
+      nodes.reject { |node| stored_file_id(node["sgid"]) }.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
+    end
+
+    # A node naming its blob by address alone is a remote image to Action Text, which would drop the blob from embeds.
+    def name_by_sgid(legacy)
+      addressed = legacy.reject { |node, _| blob_id(node["sgid"]) }
+      return if addressed.empty?
+
+      blobs = ActiveStorage::Blob.where(id: addressed.values).index_by(&:id)
+      addressed.each { |node, id| node["sgid"] = blobs[id].attachable_sgid if blobs[id] }
+    end
 
     # Action Text resets embeds from each saved body, so a posted blob they lack was pasted: another document's, or never a body's.
     def pasted?(legacy) = legacy.any? && legacy.values.difference(embedded_blob_ids).any?
@@ -91,8 +104,7 @@ class Document < ApplicationRecord
     def blob_id(sgid) = model_id(sgid, ActiveStorage::Blob)
 
     # Only a ready file takes the node, as in the re-homing job. Read only when a node names a blob, since it decrypts each file's details.
-    def rehomed_files_for(nodes)
-      blob_ids = nodes.filter_map { |node| blob_id(node["sgid"]) }
+    def rehomed_files_for(blob_ids)
       return {} if blob_ids.empty?
 
       stored_files.where(state: "ready").to_h { |stored_file| [ stored_file.details.to_h["rehomed_from_blob_id"], stored_file ] }.slice(*blob_ids)

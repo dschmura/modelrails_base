@@ -427,6 +427,42 @@ RSpec.describe Document do
         end
       end
 
+      it "names the ready re-homed file from a node naming its blob only by address, so a purge of the blob loses nothing" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, html = legacy_body_in(project, blob)
+        document.write(html, by: project.created_by, workspace: project.workspace)
+        stored_file = document.stored_files.sole
+        stored_file.process(stored_file.revision)
+        addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
+
+        Document.find(document.id).write(addressed, by: project.created_by, workspace: project.workspace)
+        perform_enqueued_jobs(only: ActiveStorage::PurgeJob)
+        Document.find(document.id).write(document.reload.body.body.to_html, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(stored_nodes(document).map { |node| [ node["sgid"], node["url"] ] }).to eq([ [ stored_file.attachable_sgid, nil ] ])
+          expect(stored_file.reload).to have_attributes(state: "ready", holder: document)
+        end
+      end
+
+      it "keeps a blob named only by its address embedded while its re-homed file processes, naming it by sgid" do
+        project = create(:project)
+        blob = legacy_blob_upload
+        document, html = legacy_body_in(project, blob)
+        document.write(html, by: project.created_by, workspace: project.workspace)
+        processing = document.stored_files.sole
+        addressed = %(<action-text-attachment content-type="image/jpeg" url="#{RichTextImage.path(blob, [ 1024, 768 ])}"></action-text-attachment>)
+
+        Document.find(document.id).write(addressed, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ blob.attachable_sgid ])
+          expect(document.body.embeds.blobs).to eq([ blob ])
+          expect(processing.reload).to have_attributes(state: "processing", holder: document)
+        end
+      end
+
       it "hands the editor the blob's stripping representation while the re-homed file processes, never the file's preview" do
         project = create(:project)
         blob = legacy_blob_upload
