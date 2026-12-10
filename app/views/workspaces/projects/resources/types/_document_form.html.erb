@@ -31,7 +31,7 @@
     <% end %>
     <div role="status" aria-live="polite" data-editor-messages-target="status"></div>
     <template data-editor-messages-target="message">
-      <p class="mt-2 rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-warning"></p>
+      <%= render UI::AlertComponent.new(tone: :warning, description: " ", class: "mt-2") %>
     </template>
   </div>
 <% end %>

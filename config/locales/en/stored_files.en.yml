@@ -17,4 +17,4 @@ en:
       too_large_image: "%{name} is %{size}. Images can be up to %{limit}."
       too_large_pdf: "%{name} is %{size}. PDFs can be up to %{limit}."
       type_not_allowed: "%{name} can't be added. Add an image or a PDF."
-      upload_failed: "%{name} couldn't be added. Check your connection and try again."
+      upload_failed: "%{name} couldn't be added. Try again, or add a smaller file of a supported type."

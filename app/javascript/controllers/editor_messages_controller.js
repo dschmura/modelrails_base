@@ -15,7 +15,7 @@ export default class extends Controller {
   refuse(event) {
     const { file } = event.detail
     const message = this.#refusal(file)
-    if (!message) return this.#clear()
+    if (!message) return
 
     event.preventDefault()
     this.#show(message)
@@ -38,16 +38,21 @@ export default class extends Controller {
 
     return this.#format(pdf ? this.messagesValue.too_large_pdf : this.messagesValue.too_large_image, {
       name: file.name,
-      size: this.#megabytes(file.size),
+      size: this.#megabytes(file.size, limit),
       limit: pdf ? this.pdfLimitLabelValue : this.imageLimitLabelValue
     })
   }
 
-  #megabytes(bytes) {
-    const formatter = new Intl.NumberFormat(document.documentElement.lang || undefined, {
-      style: "unit", unit: "megabyte", unitDisplay: "short", maximumFractionDigits: 1
-    })
-    return formatter.format(bytes / (1024 * 1024))
+  // Three significant digits, as number_to_human_size writes them, and more only while a file just over would read as the limit.
+  #megabytes(bytes, limit) {
+    const format = (value, digits) => new Intl.NumberFormat(document.documentElement.lang || undefined, {
+      style: "unit", unit: "megabyte", unitDisplay: "short", maximumSignificantDigits: digits
+    }).format(value / (1024 * 1024))
+
+    for (let digits = 3; digits < 9; digits++) {
+      if (format(bytes, digits) !== format(limit, digits)) return format(bytes, digits)
+    }
+    return format(bytes, 9)
   }
 
   #format(template, values) {
@@ -55,9 +60,11 @@ export default class extends Controller {
   }
 
   #show(text) {
-    const paragraph = this.messageTarget.content.firstElementChild.cloneNode(true)
-    paragraph.textContent = text
-    this.statusTarget.replaceChildren(paragraph)
+    const alert = this.messageTarget.content.firstElementChild.cloneNode(true)
+    alert.removeAttribute("role") // The region around it announces; a second live region would say it twice.
+    alert.removeAttribute("aria-live")
+    alert.querySelector("[data-slot='alert-description']").textContent = text
+    this.statusTarget.replaceChildren(alert)
   }
 
   #clear() {
