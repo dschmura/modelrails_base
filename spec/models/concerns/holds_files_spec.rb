@@ -48,6 +48,36 @@ RSpec.describe HoldsFiles do
       expect(workspace.stored_file_visible_to?(membership.user, stored_file)).to be(false)
     end
 
+    it "does not show a logo file to a member once the workspace is deleted" do
+      workspace = create(:workspace)
+      member = add_member(workspace).user
+      stored_file = create(:stored_file, holder: workspace, workspace: workspace)
+
+      workspace.discard!
+
+      expect(workspace.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "does not show a logo file to a member while the workspace is suspended" do
+      workspace = create(:workspace)
+      member = add_member(workspace).user
+      stored_file = create(:stored_file, holder: workspace, workspace: workspace)
+
+      workspace.suspend!
+
+      expect(workspace.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "still shows a logo file to a member of an archived workspace, whose pages still open" do
+      workspace = create(:workspace)
+      member = add_member(workspace).user
+      stored_file = create(:stored_file, holder: workspace, workspace: workspace)
+
+      workspace.archive!
+
+      expect(workspace.stored_file_visible_to?(member, stored_file)).to be(true)
+    end
+
     it "gives the logo original to its uploader alone" do
       workspace = create(:workspace)
       uploader = add_member(workspace).user
