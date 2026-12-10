@@ -68,7 +68,7 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **What is kept.** Pages, their content and annotations other than file attachments. A link to a web address (a `/URI` action) is kept.
 - **How.** `qpdf` decrypts the file and writes its structure as JSON, the app cuts the parts above from that JSON, and `qpdf` rewrites the file from it, linearized with object streams.
 - **Checked before it is handed back.** The rewritten file is read back with `qpdf --json`. If anything it should have dropped is still there, it is refused as `:not_cleaned` and never returned.
-- **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI installs it beside exiftool, and the Hot Cell image already carries it.
+- **qpdf is required.** It runs in the app process for now, killed after 30 seconds per step. If `qpdf` is missing, fails or times out, the file is refused as `:not_cleaned`, never raising anything else. CI and the dev container install it beside exiftool, and the Hot Cell image already carries it.
 
 ## Details
 
