@@ -126,7 +126,7 @@ class Project < ApplicationRecord
 
   # A new logo is a stored file, cleaned before anyone sees it, and replaces the earlier one. See /docs/developer/stored-files.
   def upload_logo!(io, by:)
-    raise NotAnImage unless image?(io)
+    raise NotAnImage unless StoredFile::Cleaning.image_bytes?(io)
 
     transaction do
       stored_files.destroy_all
@@ -136,9 +136,6 @@ class Project < ApplicationRecord
   end
 
   private
-
-  # From the bytes, never the name, as the cleaner reads them.
-  def image?(io) = IMAGE_CONTENT_TYPES.include?(Marcel::MimeType.for(io))
 
   def broadcast_target
     workspace

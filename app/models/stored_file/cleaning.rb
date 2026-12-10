@@ -60,6 +60,9 @@ class StoredFile < ApplicationRecord
       end
     end
 
+    # For a holder refusing a non-image before it takes the upload: SVG and PDF are not images here.
+    def image_bytes?(source) = ApplicationRecord::IMAGE_CONTENT_TYPES.include?(sniffed_type(source))
+
     # What the bytes are, whatever they were named: the name is never given to Marcel, which would fall back to it.
     def sniffed_type(source)
       source.rewind
