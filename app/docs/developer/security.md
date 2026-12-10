@@ -538,7 +538,7 @@ Uploads backing user avatars, workspace logos and project logos are restricted b
 
 The global `DirectUploadsController` shadows the Active Storage engine's direct-upload endpoint. The engine's own controller is **unauthenticated** — it inherits `ActionController::Base`, not the app's `ApplicationController` — and mints signed storage-write URLs from client-declared metadata with no type or size gate. The shadow inherits `ApplicationController` (bringing `Authenticatable`, `Current`, and the global `rescue_from`s along for free): it requires a signed-in session and rate-limits per user. It refuses every type rich text embeds (images, SVG and PDF all get a 422 and no blob), so a form that forgets `data-direct-upload-url` fails closed instead of storing an uncleaned image.
 
-A document uploads through its project instead: `Workspaces::Projects::StoredFileUploadsController` inherits the shadow and states what it allows. Its knobs (`allowed_content_types`, `max_byte_size`) and `config/stored_files.yml` are THE place a fork widens or narrows rich-text uploads; Office formats stay out by default because they are a real parser surface.
+A document uploads through its project instead: `Workspaces::Projects::StoredFileUploadsController` inherits the shadow through `StoredFileUploadsController`, the base that states what a rich-text upload route allows. The base's knobs (`allowed_content_types`, `max_byte_size`) and `config/stored_files.yml` are THE place a fork widens or narrows rich-text uploads; Office formats stay out by default because they are a real parser surface.
 
 Enforcement reality — what each check actually buys (panel, 2026-08-13):
 
