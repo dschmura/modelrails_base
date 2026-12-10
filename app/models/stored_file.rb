@@ -15,7 +15,7 @@ class StoredFile < ApplicationRecord
 
   belongs_to :workspace, optional: true
   belongs_to :holder, polymorphic: true, optional: true
-  belongs_to :uploader, class_name: "User"
+  belongs_to :uploader, class_name: "User", optional: true
 
   has_one_attached :upload
   has_one_attached :file

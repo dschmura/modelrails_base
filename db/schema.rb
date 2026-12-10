@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.2].define(version: 2026_12_08_162538) do
+ActiveRecord::Schema[8.2].define(version: 2026_12_10_190000) do
   create_table "access_requests", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "note"
@@ -308,7 +308,7 @@ ActiveRecord::Schema[8.2].define(version: 2026_12_08_162538) do
     t.integer "workspace_id"
     t.string "holder_type"
     t.bigint "holder_id"
-    t.integer "uploader_id", null: false
+    t.integer "uploader_id"
     t.string "kind", null: false
     t.string "state", null: false
     t.string "failure"
