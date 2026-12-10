@@ -182,20 +182,39 @@ RSpec.describe "Workspace Projects", type: :request do
         expect(logo_src_in(card)).to eq(served_path(logo, size: 320))
       end
 
-      # Bullet raises on a per-row stored_files or logo_attachment load; each kind of logo appears on two rows.
-      it "draws ready, processing and pre-stored-files logos without N+1 queries" do
-        owner = sign_in_owner
+      def projects_with_every_kind_of_logo(owner)
         workspace = owner.workspace
         workspace.update!(max_projects: 6)
         projects = (1..6).map { |i| create(:project, workspace:, created_by: owner.user, name: "Logo Project #{i}") }
         projects.first(2).each { |project| ready_logo_for(project) }
         projects[2, 2].each { |project| create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "processing") }
         projects.last(2).each { |project| attach_legacy_logo(project) }
+        workspace
+      end
+
+      # Bullet raises on an eager load a row never reads, as when a ready logo wins over an attached one.
+      it "draws ready, processing and pre-stored-files logos side by side" do
+        workspace = projects_with_every_kind_of_logo(sign_in_owner)
 
         get workspace_projects_path(workspace)
 
-        expect(response).to have_http_status(:ok)
         expect(Capybara.string(response.body).all("img[src^='/files/']", visible: :all).size).to eq(2)
+      end
+
+      it "reads every project's stored logo in one query" do
+        workspace = projects_with_every_kind_of_logo(sign_in_owner)
+
+        queries = count_selects_touching("stored_files") { get workspace_projects_path(workspace) }
+
+        expect(queries).to eq(1)
+      end
+
+      it "reads every pre-stored-files logo's blob in one query" do
+        workspace = projects_with_every_kind_of_logo(sign_in_owner)
+
+        queries = count_selects_touching("active_storage_blobs") { get workspace_projects_path(workspace) }
+
+        expect(queries).to eq(1)
       end
 
       # Bullet.raise fails this on a per-row logo_attachment N+1; only the
