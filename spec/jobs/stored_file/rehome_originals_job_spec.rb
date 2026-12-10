@@ -102,17 +102,35 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
     end
   end
 
-  it "makes no second original for a user who already holds a stored one, and leaves their old attachment" do
+  it "purges the old original of a user whose newer stored original is ready, making no second one and reporting nothing" do
     user = create(:user)
     held = ready_stored_file(holder: user, uploader: user)
-    attach_legacy_original(user.avatar_original)
+    blob = attach_legacy_original(user.avatar_original)
     allow(Rails.error).to receive(:report)
 
     described_class.perform_now
 
     aggregate_failures do
       expect(user.stored_files.to_a).to eq([ held ])
-      expect(user.reload.avatar_original).to be_attached
+      expect(user.reload.avatar_original).not_to be_attached
+      expect(ActiveStorage::Blob.exists?(blob.id)).to be(false)
+      expect(Rails.error).not_to have_received(:report)
+    end
+  end
+
+  it "keeps the old original of a workspace whose newer stored original is still processing, and passes again after a wait" do
+    owner = create(:user)
+    workspace = owner.workspaces.sole
+    held = create(:stored_file, holder: workspace, uploader: owner, workspace:, state: "processing")
+    blob = attach_legacy_original(workspace.logo_original)
+    freeze_time
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(workspace.stored_files.to_a).to eq([ held ])
+      expect(workspace.reload.logo_original.blob).to eq(blob)
+      expect(described_class).to have_been_enqueued.with(no_args).at(described_class::PASS_WAIT.from_now).exactly(:once)
     end
   end
 

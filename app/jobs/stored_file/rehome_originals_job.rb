@@ -23,9 +23,9 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
 
   private
 
-  # Purged only once its stored file is ready, so a file processing refuses never loses the original. Answers whether it waits.
+  # Purged only once the stored original replacing it is ready, so a file processing refuses never loses it. Answers whether it waits.
   def rehome(attachment)
-    stored_file = attachment.record.transaction { rehomed_file(attachment) || rehome_onto(attachment) }
+    stored_file = attachment.record.transaction { held_original(attachment) || rehome_onto(attachment) }
     case stored_file.state
     when "ready" then attachment.purge
     when "failed" then raise NotRehomed, "its stored file #{stored_file.id} failed: #{stored_file.failure}"
@@ -37,15 +37,12 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
     false
   end
 
-  def rehomed_file(attachment)
-    attachment.record.stored_files.find { |stored_file| stored_file.details.to_h["rehomed_from_blob_id"] == attachment.blob_id }
-  end
+  # One made from this attachment on an earlier pass, or a new upload's, which supersedes an attachment its save did not purge.
+  def held_original(attachment) = attachment.record.stored_files.order(:id).last
 
   # An avatar is its user's own picture; nobody recorded which admin uploaded a logo, so its original goes to nobody.
   def rehome_onto(attachment)
     holder = attachment.record
-    raise NotRehomed, "#{holder.class.name} #{holder.id} already holds a stored original" if holder.stored_files.exists?
-
     blob = attachment.blob
     bytes = StringIO.new(blob.download)
     raise NotRehomed, "its bytes are not an image" unless StoredFile::Cleaning.image_bytes?(bytes)
