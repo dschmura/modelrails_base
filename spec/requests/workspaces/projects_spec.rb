@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Workspace Projects", type: :request do
+  include StoredFileFixtures
+
   def sign_in_owner
     owner = create(:membership, :owner)
     Current.workspace = owner.workspace
@@ -11,6 +13,14 @@ RSpec.describe "Workspace Projects", type: :request do
   def project_in(owner)
     create(:project, workspace: owner.workspace, created_by: owner.user)
   end
+
+  def ready_logo_for(project) = ready_stored_file(holder: project, workspace: project.workspace, uploader: project.created_by)
+
+  def attach_legacy_logo(project)
+    project.logo.attach(io: File.open(Rails.root.join("spec/fixtures/files/avatar.png")), filename: "logo.png", content_type: "image/png")
+  end
+
+  def logo_src_in(card) = card.find("[data-controller='avatar'] img", visible: :all)[:src]
 
   describe "unauthenticated access" do
     it "redirects GET /workspaces/:slug/projects to sign in" do
@@ -109,6 +119,85 @@ RSpec.describe "Workspace Projects", type: :request do
         expect(card).to have_css("span[data-avatar-target='fallback']", visible: :hidden)
       end
 
+      it "draws a ready logo from its smallest sized copy through the files route, never Active Storage" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        logo = ready_logo_for(project)
+
+        get workspace_projects_path(workspace)
+
+        card = Capybara.string(response.body).find(:link, href: workspace_project_path(workspace, project))
+        expect(logo_src_in(card)).to eq(served_path(logo, size: 320))
+      end
+
+      it "shows the no-logo fallback while the logo is still processing" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "processing")
+
+        get workspace_projects_path(workspace)
+
+        card = Capybara.string(response.body).find(:link, href: workspace_project_path(workspace, project))
+        expect(card).to have_no_css("img", visible: :all)
+        expect(card).to have_css("span.w-10.h-10[aria-hidden='true']", exact_text: project.initials)
+      end
+
+      it "shows the no-logo fallback for a logo the job refused" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "failed", failure: "too_large")
+
+        get workspace_projects_path(workspace)
+
+        card = Capybara.string(response.body).find(:link, href: workspace_project_path(workspace, project))
+        expect(card).to have_no_css("img", visible: :all)
+      end
+
+      it "keeps drawing a logo attached before stored files while the new one processes" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        attach_legacy_logo(project)
+        create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "processing")
+
+        get workspace_projects_path(workspace)
+
+        card = Capybara.string(response.body).find(:link, href: workspace_project_path(workspace, project))
+        expect(logo_src_in(card)).to include("/rails/active_storage/")
+      end
+
+      it "draws the ready stored logo over a logo attached before stored files" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        attach_legacy_logo(project)
+        logo = ready_logo_for(project)
+
+        get workspace_projects_path(workspace)
+
+        card = Capybara.string(response.body).find(:link, href: workspace_project_path(workspace, project))
+        expect(logo_src_in(card)).to eq(served_path(logo, size: 320))
+      end
+
+      # Bullet raises on a per-row stored_files or logo_attachment load; each kind of logo appears on two rows.
+      it "draws ready, processing and pre-stored-files logos without N+1 queries" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        workspace.update!(max_projects: 6)
+        projects = (1..6).map { |i| create(:project, workspace:, created_by: owner.user, name: "Logo Project #{i}") }
+        projects.first(2).each { |project| ready_logo_for(project) }
+        projects[2, 2].each { |project| create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "processing") }
+        projects.last(2).each { |project| attach_legacy_logo(project) }
+
+        get workspace_projects_path(workspace)
+
+        expect(response).to have_http_status(:ok)
+        expect(Capybara.string(response.body).all("img[src^='/files/']", visible: :all).size).to eq(2)
+      end
+
       # Bullet.raise fails this on a per-row logo_attachment N+1; only the
       # multi-row fixture trips Bullet's threshold detector.
       it "renders without N+1 queries (regression guard)" do
@@ -193,6 +282,28 @@ RSpec.describe "Workspace Projects", type: :request do
         expect(html).to have_selector(:element, "h1", text: project.name)
       end
 
+      it "draws the header's ready logo from its smallest sized copy through the files route" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        logo = ready_logo_for(project)
+
+        get workspace_project_path(workspace, project)
+
+        expect(logo_src_in(Capybara.string(response.body))).to eq(served_path(logo, size: 320))
+      end
+
+      it "shows the header's no-logo fallback while the logo is still processing" do
+        owner = sign_in_owner
+        workspace = owner.workspace
+        project = project_in(owner)
+        create(:stored_file, holder: project, workspace:, uploader: owner.user, state: "processing")
+
+        get workspace_project_path(workspace, project)
+
+        expect(Capybara.string(response.body)).to have_css("span.w-16.h-16[aria-hidden='true']", exact_text: project.initials)
+      end
+
       it "denies non-project-members" do
         owner = sign_in_owner
         workspace = owner.workspace
@@ -272,6 +383,18 @@ RSpec.describe "Workspace Projects", type: :request do
         project.discard!
         get workspace_project_path(workspace, project)
         expect(response).to redirect_to(workspace_projects_path(workspace))
+      end
+    end
+
+    describe "a project's logo on the files route" do
+      it "serves the logo to a client with access" do
+        project = create(:project, clientside_enabled: true)
+        logo = ready_logo_for(project)
+        sign_in(create(:client_access, project:).user)
+
+        get served_path(logo, size: 320)
+
+        expect(response).to have_http_status(:ok)
       end
     end
   end
