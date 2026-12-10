@@ -153,6 +153,15 @@ RSpec.describe StoredFile do
         expect(StoredFile.rehome_blob!(legacy, holder: document, uploader: resource.created_by).holder).to eq(document)
       end
 
+      it "refuses a blob a rich text that is no document's embedded first" do
+        blob = blob_from_before
+        ActionText::RichText.create!(record: create(:project), name: "body", body: body_naming(blob))
+        resource = resource_embedding(blob)
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /not embedded/)
+      end
+
       it "refuses a blob another record attaches as well, such as an avatar" do
         blob = blob_from_before
         resource = resource_embedding(blob)

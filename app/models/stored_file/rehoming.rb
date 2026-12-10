@@ -65,14 +65,14 @@ class StoredFile < ApplicationRecord
       end
 
       # A posted sgid can name any blob: the holder's saved body must embed it, nothing but rich text may attach it,
-      # and the body that embedded it first, where it was uploaded, must be a document's in the holder's workspace.
+      # and the rich text that embedded it first, where it was uploaded, must be a document's in the holder's workspace.
       def embedded_here?(blob, holder, workspace)
         attachments = ActiveStorage::Attachment.where(blob_id: blob.id)
         return false unless attachments.exists?(record: holder.body, name: "embeds")
         return false if attachments.where.not(record_type: ActionText::RichText.polymorphic_name, name: "embeds").exists?
 
-        first = attachments.order(:id).first.record
-        first.name == "body" && first.record.is_a?(Document) && first.record.resource&.project&.workspace_id == workspace.id
+        uploaded_in = attachments.order(:id).first.record.record
+        uploaded_in.is_a?(Document) && uploaded_in.resource&.project&.workspace_id == workspace.id
       end
     end
   end
