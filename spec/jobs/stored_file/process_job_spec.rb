@@ -142,6 +142,21 @@ RSpec.describe StoredFile::ProcessJob do
       expect(StoredFile::PdfCleaning).not_to have_received(:clean)
     end
 
+    it "refuses a PDF whose cleaned copy is past its limit as too_large, making and attaching nothing" do
+      holder = create(:user)
+      stored_file, revision = processing_pdf(holder:, uploader: holder)
+      allow(stored_file.holder).to receive(:stored_file_limits).and_return(pdf: { size: 1.kilobyte })
+      grown = StoredFile::Cleaning::Cleaned.new(bytes: "%PDF-1.7\n" + ("\0" * 2.kilobytes), content_type: "application/pdf", extension: "pdf", width: nil, height: nil)
+      allow(StoredFile::PdfCleaning).to receive(:clean).and_return(grown)
+      allow(ActiveStorage::Blob).to receive(:create_and_upload!).and_call_original
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "too_large" ])
+      expect(ActiveStorage::Blob).not_to have_received(:create_and_upload!)
+      expect([ stored_file.upload, stored_file.file, stored_file.original ]).to all(satisfy { |attached| !attached.attached? })
+    end
+
     it "keeps a PDF processing with its upload, and retries, when the cell fails transiently" do
       stored_file, revision = processing_pdf
       allow(StoredFile::PdfCleaning).to receive(:clean).and_raise(HotCell::TransientFailure, "restarting")

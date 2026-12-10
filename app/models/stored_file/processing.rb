@@ -67,6 +67,9 @@ class StoredFile < ApplicationRecord
 
         original_content_type = Marcel::MimeType.for(rewound(source))
         cleaned = cleaned_from(rewound(source))
+        # A rewrite can grow a file, so the cleaned copy is held to the same limit before anything is stored.
+        return refuse(revision, "too_large") if cleaned.bytes.bytesize > limit_for(:size)
+
         found = details_from(rewound(source))
         made = made_blobs(cleaned, rewound(source).read)
         return purge_made(made) unless committed?(revision, made, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
