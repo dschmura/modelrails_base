@@ -308,12 +308,14 @@ RSpec.describe Project, type: :model do
 
     it "cleans an uploaded logo" do
       project = create(:project)
+      uploader = create(:user)
 
-      perform_enqueued_jobs(only: StoredFile::ProcessJob) { project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by) }
+      perform_enqueued_jobs(only: StoredFile::ProcessJob) { project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: uploader) }
 
-      served = project.logo_file.file.download
+      logo = project.reload.logo_file
+      served = logo.file.download
       tags = JSON.parse(Open3.capture2("exiftool", "-j", "-n", "-", stdin_data: served, binmode: true).first).first
-      expect(project.logo_file).to have_attributes(state: "ready", uploader: project.created_by, workspace: project.workspace)
+      expect(logo).to have_attributes(state: "ready", uploader:, workspace: project.workspace)
       expect(tags.keys & %w[GPSLatitude GPSLongitude]).to be_empty
     end
 
@@ -323,7 +325,7 @@ RSpec.describe Project, type: :model do
 
       perform_enqueued_jobs(only: StoredFile::ProcessJob) { project.upload_logo!(StringIO.new(over_five), by: project.created_by) }
 
-      expect(project.logo_file).to have_attributes(state: "failed", failure: "too_large")
+      expect(project.reload.logo_file).to have_attributes(state: "failed", failure: "too_large")
     end
 
     it "lets go of the earlier logo once a new one is uploaded" do
@@ -332,7 +334,7 @@ RSpec.describe Project, type: :model do
 
       newer = project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by)
 
-      expect(project.stored_files).to eq([ newer ])
+      expect(project.reload.stored_files).to eq([ newer ])
       expect(StoredFile.exists?(earlier.id)).to be(false)
     end
 

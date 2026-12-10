@@ -118,7 +118,7 @@ class Project < ApplicationRecord
     (kept? && workspace.opens_for?(user)) || reached_by_client?(user)
   end
 
-  def logo_file = stored_files.order(:id).last
+  def logo_file = stored_files.take
 
   def stored_file_limits = { image: { size: 5.megabytes } }
 
