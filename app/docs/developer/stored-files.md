@@ -89,7 +89,7 @@ A rich-text field gets attachments only when it passes its own upload route (`da
 
 ## Processing
 
-`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. Nothing enqueues the job yet; the parts that claim uploads arrive in later changes.
+`StoredFile::Processing` (`app/models/stored_file/processing.rb`) and `StoredFile::ProcessJob` take an uploaded image from `processing` to `ready` or `failed`. A holder claiming a waiting file (`claim!`) and a copy for another holder (`copy_for`) each enqueue the job, in `StoredFile::Holding`.
 
 - **Starting.** `begin_processing!` moves a `waiting` file to `processing` and answers its revision, and raises `StoredFile::NotWaiting` for a file in any other state. The caller then enqueues `StoredFile::ProcessJob.perform_later(stored_file, revision)`. `bump_revision!` moves the revision on, for an edit to call.
 - **The order.** The job:
@@ -102,11 +102,12 @@ A rich-text field gets attachments only when it passes its own upload route (`da
   7. In one transaction, commits `ready`, with the details, `width` and `height` of the cleaned copy, `original_content_type` (sniffed from the bytes) and `original_key_fingerprint`, then attaches the blobs as `file` and `original`.
   8. Purges `upload`, only after the commit.
 - **A later edit always wins.** The commit, and every refusal, writes only `WHERE state = 'processing' AND revision = ?`. When the row has moved on, by an edit or by another run that committed first, the job attaches nothing and writes nothing. It purges only its own unattached blobs and their variants, so the winner's `file` and `original` stay, and it leaves `upload` alone.
-- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned` or `no_upload`. Its upload is purged once that commits.
+- **Refusals.** A refusal sets `state` to `failed` and `failure` to its key: `too_large`, `not_allowed`, `too_many_pixels`, `not_cleaned`, `no_upload` or `cleaner_unavailable`. Its upload is purged once that commits.
 - **Limits.** `limit_for(key)` is the lower of the kind's value in `config/stored_files.yml` and the holder's `stored_file_limits` for that kind.
 - **Sized copies.** `StoredFile::SIZES` is `[320, 640, 1280, 2048]`. `sized(width)` is the variant of `file` fitted within that width on both sides, with metadata stripped, and raises `ArgumentError` for any other width. All four are made once, through Active Storage's configured transformer, so in the cell when it is on.
 - **The public copy.** For a file whose holder answers `stored_file_cropped?`, `public_variant` is `file` cut to `edits["crop"]` (`x`, `y`, `w`, `h`, in `file`'s own pixels), or to a centred square when the crop is missing or does not fit. A file any other record holds has none.
 - **The queue.** The job runs on `stored_files`, polled by a worker of its own with one thread (see [Background Jobs](/docs/developer/background-jobs)). Solid Queue's `limits_concurrency` holds a second job for the same stored file while one runs, for up to 30 minutes, when a row still processing counts as stuck. A job whose stored file is gone is discarded.
+- **Retries.** A `HotCell::TransientFailure` (the cell restarting, full or unreachable), raised while cleaning or making the sized and public copies, is not the file's fault, so it is never a refusal. The row stays `processing` with its upload, and the job runs again at the same revision. It makes five attempts in all, waiting about 3 s, 18 s, 83 s and 258 s between them (Active Job's `:polynomially_longer`, with up to 15% jitter): six to seven minutes of waiting, inside the 30 minutes after which a processing row counts as stuck. When the fifth attempt fails too, the file fails as `cleaner_unavailable` through the same guarded write as any refusal, so its upload is purged and its holder refreshes. A permanent failure (`HotCell::PermanentFailure`, `Vips::Error`, `ImageProcessing::Error`, or a refusal) fails at once, with no retry.
 - **Unexpected errors.** Any other error, such as a missing Active Record encryption key, raises. Solid Queue records the failed job, and the row stays `processing`.
 - **Stuck rows.** `StoredFile.stuck` is the rows still `processing` whose `updated_at` is more than 30 minutes old. [Sweeping](#sweeping) marks them failed.
 
