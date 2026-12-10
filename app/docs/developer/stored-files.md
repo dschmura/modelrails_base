@@ -160,7 +160,7 @@ The save, the claims, the releases and the copies run in one transaction, so a r
 A stored file is an `ActionText::Attachable`, so Action Text draws it with `app/views/stored_files/_stored_file.html.erb`. The partial's `stored_file` local is the document's attachment: its `alt` and `caption` come from the node the writer saved, and everything else delegates to the stored file. The markup carries no file name, `url` or file size, and the readers' sanitizer strips `url` and `filename` as well.
 
 - **`ready`.** A figure with an image from the serving route: `src` is the 1280 copy, `srcset` names all four sized copies, with the row's width and height and `loading="lazy"`. The alt text is the writer's, empty when they gave none, never the file name.
-- **`waiting` or `processing`.** A figure saying the image is being prepared, and no image request. It is drawn as it is when the page renders; nothing swaps it live yet.
+- **`waiting` or `processing`.** A figure saying the image is being prepared, and no image request. When processing concludes, the figure becomes the image or the failure line without a reload: the document page subscribes to its document's signed stream (`turbo_stream_from`), and the write that concludes the file broadcasts a refresh to its holder. The refresh carries no content, so the page fetches itself again as the reader, and a file no document holds yet refreshes nothing.
 - **`failed`.** A figure saying the image could not be kept, never the `failure` code, and no image request.
 - **Every state.** The caption, if any, as a `figcaption`.
 
