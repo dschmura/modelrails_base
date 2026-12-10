@@ -38,5 +38,51 @@ RSpec.describe StoredFile::SvgDrawing do
 
       expect { Vips::Image.new_from_buffer(plain_svg, "") }.to raise_error(Vips::Error)
     end
+
+    it "draws the five entities XML itself defines" do
+      cleaned = drawn(svg(%(<title>Salt &amp; pepper &lt;&gt; &quot;&apos;</title>)))
+
+      expect(cleaned.width).to eq(40)
+    end
+  end
+
+  describe "refusing what is not a plain SVG" do
+    def refused_reason(source)
+      drawn(source)
+    rescue StoredFile::Cleaning::Refused => refusal
+      refusal.reason
+    end
+
+    it "refuses a root that is not svg" do
+      expect(refused_reason(%(<html xmlns="http://www.w3.org/1999/xhtml"><body/></html>))).to eq(:not_allowed)
+    end
+
+    it "refuses a document that is not XML" do
+      expect(refused_reason("not an image")).to eq(:not_allowed)
+    end
+
+    it "refuses a DOCTYPE" do
+      source = %(<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">#{plain_svg})
+
+      expect(refused_reason(source)).to eq(:not_allowed)
+    end
+
+    it "refuses an entity declared in a DOCTYPE" do
+      source = %(<!DOCTYPE svg [<!ENTITY word "boom">]>#{svg('<title>&word;</title>')})
+
+      expect(refused_reason(source)).to eq(:not_allowed)
+    end
+
+    it "refuses an entity XML does not define" do
+      expect(refused_reason(svg("<title>&word;</title>"))).to eq(:not_allowed)
+    end
+
+    it "refuses a processing instruction" do
+      expect(refused_reason(%(<?xml-stylesheet type="text/css" href="style.css"?>#{plain_svg}))).to eq(:not_allowed)
+    end
+
+    it "refuses SVGZ" do
+      expect(refused_reason(ActiveSupport::Gzip.compress(plain_svg))).to eq(:not_allowed)
+    end
   end
 end
