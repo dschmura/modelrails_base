@@ -39,10 +39,10 @@ The four holders in the base:
 
 - **`User`:** an avatar's original is visible to that user alone.
 - **`Workspace`:** a logo file is visible to that workspace's current members, while the workspace is neither deleted nor suspended (`Workspace#opens_for?`). The original stays with its uploader.
-- **`Project`:** a logo is visible to the members of the project's workspace, and to a client whose access reaches the project while its client area is on.
+- **`Project`:** a logo is visible to the current members of the project's workspace, not only the project's own members, because the workspace's project list draws every project's logo. It closes once the project or its workspace is deleted, or while the workspace is suspended (`Workspace#opens_for?`); an archived project still shows it. A client sees it while their access reaches the project and its client area is on.
 - **`Document`:** a figure is visible to a member of the document's project, or to a client of a project whose client area is on, when the document's resource is shown to clients.
 
-A document member's answer follows the same gates as the document page: no once the document, its project or its workspace is deleted, or while the workspace is suspended. An archived project or workspace still opens that page, so its figures still show.
+A document member's answer follows the same gates as the document page: no once the document, its project or its workspace is deleted, while the workspace is suspended, or while the project's docs tool is off (`Project#tool_enabled?(:docs)`, the check the document page redirects on). A client's answer follows the client area's document page, which does not check the docs tool, so a client still sees a shared document's figures while it is off. An archived project or workspace still opens that page, so its figures still show.
 
 An unclaimed file, with no holder yet, is visible to its uploader alone.
 
