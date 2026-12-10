@@ -69,8 +69,8 @@ RSpec.describe StoredFile::PdfCleaning do
     Tempfile.create("input", binmode: true) do |file|
       file.write(input)
       file.flush
-      output, status = Open3.capture2("qpdf", *arguments, file.path, "-", binmode: true, err: File::NULL)
-      raise "qpdf exited #{status.exitstatus}" unless [ 0, 3 ].include?(status.exitstatus)
+      output, errors, status = Open3.capture3("qpdf", *arguments, file.path, "-", binmode: true)
+      raise "qpdf exited #{status.exitstatus}: #{errors}" unless [ 0, 3 ].include?(status.exitstatus)
 
       output
     end
