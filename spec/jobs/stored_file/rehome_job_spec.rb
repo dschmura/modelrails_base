@@ -201,6 +201,16 @@ RSpec.describe StoredFile::RehomeJob do
     end
   end
 
+  it "does not run again for a document that fails, so an error that recurs cannot keep it going" do
+    document_embedding(bare_blob)
+    allow(Rails.error).to receive(:report)
+    allow(StoredFile).to receive(:rehome_blob!).and_raise(ActiveRecord::RecordInvalid)
+
+    described_class.perform_now
+
+    expect(described_class).not_to have_been_enqueued
+  end
+
   it "leaves a blob it may not re-home as it was, still counted, and re-homes the rest of that document" do
     pasted = bare_blob("pasted.jpg")
     own = bare_blob("own.jpg")
