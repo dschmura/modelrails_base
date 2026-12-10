@@ -126,5 +126,22 @@ RSpec.describe StoredFile::PdfCleaning do
       expect(catalog_of(cleaned)).to include("/Pages")
       expect(catalog_of(cleaned)).not_to include("/Metadata")
     end
+
+    it "keeps a link to a web address" do
+      cleaned = structure_of(described_class.clean(StringIO.new(booby_trapped_pdf)).bytes)
+
+      expect(cleaned.values).to include("value" => include("/Subtype" => "/Link", "/A" => { "/S" => "/URI", "/URI" => "u:https://example.com/" }))
+    end
+
+    it "refuses with not cleaned when qpdf is not installed" do
+      pdf = plain_pdf
+      allow(Open3).to receive(:popen3).and_raise(Errno::ENOENT)
+
+      expect(refusal_of(pdf)).to eq(:not_cleaned)
+    end
+
+    it "refuses with not cleaned a file that starts like a PDF but qpdf cannot read" do
+      expect(refusal_of("%PDF-1.7\nnothing a reader could use")).to eq(:not_cleaned)
+    end
   end
 end

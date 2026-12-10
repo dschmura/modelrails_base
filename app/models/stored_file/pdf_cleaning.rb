@@ -26,6 +26,11 @@ class StoredFile < ApplicationRecord
           StoredFile::Cleaning::Cleaned.new(bytes: File.binread(cleaned.path), content_type: CONTENT_TYPE, extension: "pdf", width: nil, height: nil)
         end
       end
+    rescue Refused
+      raise
+    rescue StandardError => error
+      Rails.logger.warn("StoredFile PDF was not cleaned: #{error.class}")
+      raise Refused.new(:not_cleaned)
     end
 
     # qpdf exits 0 from --requires-password only when a password it was not given is needed to open the file.
