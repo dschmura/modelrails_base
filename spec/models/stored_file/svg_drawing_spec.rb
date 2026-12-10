@@ -45,6 +45,10 @@ RSpec.describe StoredFile::SvgDrawing do
       expect { Vips::Image.new_from_buffer(plain_svg, "") }.to raise_error(Vips::Error)
     end
 
+    it "draws an svg root that names no namespace" do
+      expect(drawn(%(<svg width="40" height="20"><rect width="40" height="20"/></svg>)).width).to eq(40)
+    end
+
     it "draws the five entities XML itself defines" do
       cleaned = drawn(svg(%(<title>Salt &amp; pepper &lt;&gt; &quot;&apos;</title>)))
 
