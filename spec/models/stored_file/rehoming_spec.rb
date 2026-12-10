@@ -173,6 +173,16 @@ RSpec.describe StoredFile do
         expect(again).to eq(first)
       end
 
+      it "raises the upload validation, not NotRehomable, for a blob over the 50 MB upload cap" do
+        blob = blob_from_before
+        resource = resource_embedding(blob)
+        allow(blob).to receive(:download).and_return("x" * (50.megabytes + 1))
+
+        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
+          .to raise_error(ActiveRecord::RecordInvalid)
+        expect(StoredFile.count).to eq(0)
+      end
+
       it "keeps the blob's own name as the file's filename detail" do
         blob = blob_from_before(filename: "chart.jpg")
         resource = resource_embedding(blob)
@@ -260,9 +270,12 @@ RSpec.describe StoredFile do
 
       it "stops counting a document once its node names a stored file instead" do
         document = create(:document, body: body_naming(blob_from_before))
+        counted_before = StoredFile.legacy_rows_remaining
         document.update!(body: body_naming(create(:stored_file, holder: document)))
 
         remaining = StoredFile.legacy_rows_remaining
+
+        expect(counted_before).to eq(1)
 
         expect(remaining).to eq(0)
       end
