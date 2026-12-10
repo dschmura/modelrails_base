@@ -338,11 +338,41 @@ RSpec.describe Project, type: :model do
       expect(StoredFile.exists?(earlier.id)).to be(false)
     end
 
-    it "keeps the earlier logo when the new upload is not a file it can take" do
+    it "enqueues the cleaning of the new logo at its revision" do
+      project = create(:project)
+
+      logo = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      expect(StoredFile::ProcessJob).to have_been_enqueued.with(logo, logo.revision)
+    end
+
+    it "refuses a PDF, whatever it is named, and keeps the earlier logo" do
       project = create(:project)
       earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      pdf = ActionDispatch::Http::UploadedFile.new(tempfile: Tempfile.new("logo", binmode: true).tap { |file| file.write(fixture_bytes("sample.pdf")) && file.rewind },
+                                                   filename: "logo.png", type: "image/png")
 
-      expect { project.upload_logo!(StringIO.new("not an image"), by: project.created_by) }.to raise_error(ActiveRecord::RecordInvalid)
+      expect { project.upload_logo!(pdf, by: project.created_by) }.to raise_error(Project::NotAnImage)
+
+      expect(project.reload.logo_file).to eq(earlier)
+    end
+
+    it "refuses an SVG and keeps the earlier logo" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      svg = StringIO.new(%(<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>))
+
+      expect { project.upload_logo!(svg, by: project.created_by) }.to raise_error(Project::NotAnImage)
+
+      expect(project.reload.logo_file).to eq(earlier)
+    end
+
+    it "keeps the earlier logo when the new upload is over what any stored file takes" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      over_fifty = fixture_bytes("gps.jpg").ljust(50.megabytes + 1, "\0")
+
+      expect { project.upload_logo!(StringIO.new(over_fifty), by: project.created_by) }.to raise_error(ActiveRecord::RecordInvalid)
 
       expect(project.reload.logo_file).to eq(earlier)
     end

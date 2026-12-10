@@ -7,6 +7,8 @@ class Project < ApplicationRecord
   include Sluggable
   include HoldsFiles
 
+  class NotAnImage < StandardError; end
+
   belongs_to :created_by, class_name: "User"
   has_many :project_memberships, dependent: :destroy
   has_many :users, through: :project_memberships
@@ -124,6 +126,8 @@ class Project < ApplicationRecord
 
   # A new logo is a stored file, cleaned before anyone sees it, and replaces the earlier one. See /docs/developer/stored-files.
   def upload_logo!(io, by:)
+    raise NotAnImage unless image?(io)
+
     transaction do
       stored_files.destroy_all
       stored_files.create!(uploader: by, workspace:, kind: "image", state: "processing", upload: { io:, filename: "upload" })
@@ -132,6 +136,11 @@ class Project < ApplicationRecord
   end
 
   private
+
+  # From the bytes, never the name, as the cleaner reads them.
+  def image?(io)
+    IMAGE_CONTENT_TYPES.include?(Marcel::MimeType.for(io)).tap { io.rewind }
+  end
 
   def broadcast_target
     workspace
