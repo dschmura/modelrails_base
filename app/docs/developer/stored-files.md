@@ -38,9 +38,11 @@ A model holding stored files includes `HoldsFiles`, which gives it `has_many :st
 The four holders in the base:
 
 - **`User`:** an avatar's original is visible to that user alone.
-- **`Workspace`:** a logo file is visible to that workspace's current members. The original stays with its uploader.
+- **`Workspace`:** a logo file is visible to that workspace's current members, while the workspace is neither deleted nor suspended (`Workspace#opens_for?`). The original stays with its uploader.
 - **`Project`:** a logo is visible to the members of the project's workspace, and to a client whose access reaches the project while its client area is on.
 - **`Document`:** a figure is visible to a member of the document's project, or to a client of a project whose client area is on, when the document's resource is shown to clients.
+
+A document member's answer follows the same gates as the document page: no once the document, its project or its workspace is deleted, or while the workspace is suspended. An archived project or workspace still opens that page, so its figures still show.
 
 An unclaimed file, with no holder yet, is visible to its uploader alone.
 

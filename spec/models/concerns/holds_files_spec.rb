@@ -48,6 +48,36 @@ RSpec.describe HoldsFiles do
       expect(workspace.stored_file_visible_to?(membership.user, stored_file)).to be(false)
     end
 
+    it "does not show a logo file to a member once the workspace is deleted" do
+      workspace = create(:workspace)
+      member = add_member(workspace).user
+      stored_file = create(:stored_file, holder: workspace, workspace: workspace)
+
+      workspace.discard!
+
+      expect(workspace.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "does not show a logo file to a member while the workspace is suspended" do
+      workspace = create(:workspace)
+      member = add_member(workspace).user
+      stored_file = create(:stored_file, holder: workspace, workspace: workspace)
+
+      workspace.suspend!
+
+      expect(workspace.stored_file_visible_to?(member, stored_file)).to be(false)
+    end
+
+    it "still shows a logo file to a member of an archived workspace, whose pages still open" do
+      workspace = create(:workspace)
+      member = add_member(workspace).user
+      stored_file = create(:stored_file, holder: workspace, workspace: workspace)
+
+      workspace.archive!
+
+      expect(workspace.stored_file_visible_to?(member, stored_file)).to be(true)
+    end
+
     it "gives the logo original to its uploader alone" do
       workspace = create(:workspace)
       uploader = add_member(workspace).user
@@ -116,6 +146,63 @@ RSpec.describe HoldsFiles do
       figure = create(:stored_file, holder: document, workspace: project.workspace)
 
       expect(document.stored_file_visible_to?(access.user, figure)).to be(false)
+    end
+
+    it "does not show a figure to a project member once the document is deleted" do
+      resource = create(:resource, status: "published")
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.discard!
+
+      expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(false)
+    end
+
+    it "does not show a figure to a project member once the project is deleted" do
+      resource = create(:resource, status: "published")
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.project.discard!
+
+      expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(false)
+    end
+
+    it "does not show a figure to a project member once the workspace alone is deleted" do
+      resource = create(:resource, status: "published")
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.project.workspace.update!(discarded_at: Time.current)
+
+      expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(false)
+    end
+
+    it "does not show a figure to a project member while the workspace is suspended" do
+      resource = create(:resource, status: "published")
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.project.workspace.suspend!
+
+      expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(false)
+    end
+
+    it "does not show a figure to a project member whose workspace membership alone was removed" do
+      resource = create(:resource, status: "published")
+      member = create(:project_membership, project: resource.project).user
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.project.workspace.memberships.find_by!(user: member).update!(discarded_at: Time.current)
+
+      expect(resource.project.project_memberships.exists?(user: member)).to be(true)
+      expect(resource.resourceable.stored_file_visible_to?(member, figure)).to be(false)
+    end
+
+    it "still shows a figure to a project member when the project and its workspace are archived, as the document page still opens" do
+      resource = create(:resource, status: "published")
+      figure = create(:stored_file, holder: resource.resourceable, workspace: resource.project.workspace)
+
+      resource.project.archive!
+      resource.project.workspace.archive!
+
+      expect(resource.resourceable.stored_file_visible_to?(resource.project.created_by, figure)).to be(true)
     end
 
     it "shows nothing to anyone when the document has no resource" do
