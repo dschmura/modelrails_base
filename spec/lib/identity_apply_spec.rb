@@ -54,6 +54,7 @@ RSpec.describe "Identity#apply" do
 
     describe "the original" do
       it "keeps a new original only as a stored file the user holds and uploaded, waiting for its job" do
+        create(:user)
         user = create(:user)
 
         user.identity.apply(image: avatar_upload, image_original: avatar_upload)
