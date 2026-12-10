@@ -47,8 +47,8 @@ class StoredFile < ApplicationRecord
       def blob_addressed(url)
         route = Rails.application.routes.recognize_path(browser_path(url.to_s))
         signed_id = route[:signed_id] || route[:signed_blob_id]
-        ActiveStorage::Blob.find_signed(signed_id) if route[:controller].to_s.start_with?("active_storage/") && signed_id
-      rescue ActionController::RoutingError, ActionController::BadRequest, URI::Error, ArgumentError
+        ActiveStorage::Blob.find_signed(signed_id) if signed_id
+      rescue ActionController::RoutingError
         nil
       end
 

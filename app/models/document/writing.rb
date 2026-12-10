@@ -84,11 +84,8 @@ class Document < ApplicationRecord
 
     # A node naming its blob by address alone is a remote image to Action Text, which would drop the blob from embeds.
     def name_by_sgid(legacy)
-      addressed = legacy.reject { |node, _| blob_id(node["sgid"]) }
-      return if addressed.empty?
-
-      blobs = ActiveStorage::Blob.where(id: addressed.values).index_by(&:id)
-      addressed.each { |node, id| node["sgid"] = blobs[id].attachable_sgid if blobs[id] }
+      sgids = ActiveStorage::Blob.where(id: legacy.values).to_h { |blob| [ blob.id, blob.attachable_sgid ] }
+      legacy.each { |node, id| node["sgid"] = sgids.fetch(id, node["sgid"]) }
     end
 
     # Action Text resets embeds from each saved body, so a posted blob they lack was pasted: another document's, or never a body's.
