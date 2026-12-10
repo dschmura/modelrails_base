@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe StoredFile::PdfCleaning do
+  include QpdfHelpers
+
   def pdf_from(*objects, trailer: "")
     body = objects.each_with_index.map { |object, index| "#{index + 1} 0 obj #{object} endobj\n" }.join
     source = "%PDF-1.7\n#{body}trailer << /Size #{objects.size + 1} /Root 1 0 R #{trailer} >>\n%%EOF\n"
@@ -63,25 +65,6 @@ RSpec.describe StoredFile::PdfCleaning do
 
   def encrypted?(bytes)
     qpdf_status("--is-encrypted", bytes).zero?
-  end
-
-  def qpdf(*arguments, input)
-    Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
-      file.write(input)
-      file.flush
-      output, errors, status = Open3.capture3("qpdf", *arguments, file.path, "-", binmode: true)
-      raise "qpdf exited #{status.exitstatus}: #{errors}" unless [ 0, 3 ].include?(status.exitstatus)
-
-      output
-    end
-  end
-
-  def qpdf_status(*arguments, input)
-    Tempfile.create([ "input", ".pdf" ], binmode: true) do |file|
-      file.write(input)
-      file.flush
-      Open3.capture2("qpdf", *arguments, file.path, binmode: true, err: File::NULL).last.exitstatus
-    end
   end
 
   def refusal_of(bytes)

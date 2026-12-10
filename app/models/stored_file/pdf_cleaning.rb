@@ -10,7 +10,9 @@ class StoredFile < ApplicationRecord
     DROPPED_KEYS = %w[/AA /OpenAction /JavaScript /JS /EmbeddedFiles /EF /XFA /Metadata].freeze
     DROPPED_ACTIONS = %w[/JavaScript /Launch /SubmitForm /ImportData].freeze
     DROPPED_TRAILER_KEYS = %w[/Info /Encrypt].freeze
+    DECRYPT = %w[--decrypt --remove-restrictions].freeze
     STRUCTURE = %w[--json-output=2 --json-stream-data=none].freeze
+    REWRITE = %w[--object-streams=generate --linearize].freeze
     CUT = Object.new.freeze
 
     module_function
@@ -20,36 +22,63 @@ class StoredFile < ApplicationRecord
         IO.copy_stream(io, source)
         source.flush
         raise Refused.new(:not_allowed) unless sniffed_type(source) == CONTENT_TYPE
-        raise Refused.new(:locked) if locked?(source.path)
 
-        Tempfile.create([ "cleaned", ".pdf" ], binmode: true) do |cleaned|
-          rewrite(source.path, cleaned.path)
-          StoredFile::Cleaning::Cleaned.new(bytes: File.binread(cleaned.path), content_type: CONTENT_TYPE, extension: "pdf", width: nil, height: nil)
-        end
+        StoredFile::Cleaning::Cleaned.new(bytes: rewritten(source.path), content_type: CONTENT_TYPE, extension: "pdf", width: nil, height: nil)
       end
-    rescue Refused
+    rescue Refused, ::HotCell::TransientFailure
       raise
     rescue StandardError => error
       Rails.logger.warn("StoredFile PDF was not cleaned: #{error.class}")
       raise Refused.new(:not_cleaned)
     end
 
+    # qpdf has no option that drops scripts or attachments, so they are cut from its JSON and the file rewritten from that.
+    def rewritten(source)
+      Dir.mktmpdir("pdf") do |directory|
+        decrypted, structure, scrubbed, cleaned, checked = %w[decrypted.pdf structure.json scrubbed.json cleaned.pdf checked.json].map { File.join(directory, it) }
+        step("open", [ source ], [ decrypted, structure ])
+        File.write(scrubbed, JSON.generate(scrubbed(JSON.parse(File.read(structure)))))
+        step("rewrite", [ decrypted, scrubbed ], [ cleaned, checked ])
+        raise Refused.new(:not_cleaned) unless cleaned?(JSON.parse(File.read(checked)))
+
+        File.binread(cleaned)
+      end
+    end
+
+    # In the Hot Cell when it is on, here otherwise; the cell runs the same two steps with the same arguments.
+    def step(name, inputs, outputs)
+      return step_in_cell(name, inputs, outputs) if StoredFiles::HotCell::Pdf::Qpdf.enabled?
+
+      name == "open" ? decrypt(*inputs, *outputs) : rewrite(*inputs, *outputs)
+    end
+
+    def step_in_cell(name, inputs, outputs)
+      files = inputs.map { File.open(it, "rb") } + outputs.map { File.open(it, "wb") }
+      StoredFiles::HotCell::Pdf::Qpdf.perform_in_hotcell(files.first(inputs.size), files.last(outputs.size), { step: name })
+    rescue ::HotCell::PermanentFailure => error
+      raise Refused.new(:locked) if error.try(:hot_cell_failure)&.cause == ::HotCell::Codes::PROTECTED
+
+      raise
+    ensure
+      files&.each(&:close)
+    end
+
+    def decrypt(source, decrypted, structure)
+      raise Refused.new(:locked) if locked?(source)
+
+      qpdf!(*DECRYPT, source, decrypted)
+      qpdf!(*STRUCTURE, decrypted, structure)
+    end
+
+    def rewrite(decrypted, scrubbed, cleaned, structure)
+      qpdf!(decrypted, "--update-from-json=#{scrubbed}", *REWRITE, cleaned)
+      qpdf!(*STRUCTURE, cleaned, structure)
+    end
+
     # qpdf exits 0 from --requires-password only when a password it was not given is needed to open the file.
     def locked?(source)
       _, status = run_qpdf("--requires-password", source)
       status&.zero?
-    end
-
-    # qpdf has no option that drops scripts or attachments, so they are cut from its JSON and the file rewritten from that.
-    def rewrite(source, destination)
-      Tempfile.create([ "decrypted", ".pdf" ]) do |decrypted|
-        Tempfile.create([ "structure", ".json" ]) do |structure|
-          qpdf!("--decrypt", "--remove-restrictions", source, decrypted.path)
-          File.write(structure.path, JSON.generate(scrubbed(JSON.parse(qpdf!(*STRUCTURE, decrypted.path, "-")))))
-          qpdf!(decrypted.path, "--update-from-json=#{structure.path}", "--object-streams=generate", "--linearize", destination)
-        end
-      end
-      raise Refused.new(:not_cleaned) unless cleaned?(JSON.parse(qpdf!(*STRUCTURE, destination, "-")))
     end
 
     # Objects that are a dropped action or attachment lose every reference to them, so qpdf leaves them out when it writes.
@@ -120,6 +149,6 @@ class StoredFile < ApplicationRecord
       Marcel::MimeType.for(source)
     end
 
-    private_class_method :locked?, :rewrite, :scrubbed, :without, :dropped?, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
+    private_class_method :rewritten, :step, :step_in_cell, :decrypt, :rewrite, :locked?, :scrubbed, :without, :dropped?, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
   end
 end
