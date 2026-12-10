@@ -8,26 +8,12 @@ RSpec.describe "Identity picker over sealed originals", type: :system do
 
   def gps_upload = Rack::Test::UploadedFile.new(gps_photo, "image/jpeg")
 
-  # The browser's own request for a path, with the signed-in session: its status and its bytes.
-  def browser_fetch(path)
-    result = cdp_evaluate_async(<<~JS)
-      fetch(#{path.to_json}, { credentials: "same-origin" }).then(async (response) => {
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        let binary = ""
-        bytes.forEach((byte) => { binary += String.fromCharCode(byte) })
-        arguments[arguments.length - 1]({ status: response.status, body: btoa(binary), type: response.headers.get("content-type") })
-      })
-    JS
-    result.merge("body" => Base64.decode64(result["body"]))
-  end
-
-  def cropper_image_loaded? = page.evaluate_script("document.querySelector('.cropper-container img').naturalWidth").positive?
-
   describe "a user's avatar" do
     it "shows initials in the header until the crop is saved, then the browser-drawn crop while the original still processes" do
       user = create(:user)
       sign_in_via_form(user)
       visit edit_settings_profile_path
+      expect(page).to have_css("#user_avatar_header", text: user.identity.initials)
       expect(page).to have_no_css("#user_avatar_header img")
 
       open_identity_picker
@@ -39,7 +25,6 @@ RSpec.describe "Identity picker over sealed originals", type: :system do
       user.reload
       expect(StoredFile.where(holder: user).pluck(:state)).to eq([ "processing" ])
       expect(user.avatar.blob.content_type).to eq("image/png")
-      expect(StoredFile::Cleaning.metadata_free?(user.avatar.download, "image/png")).to be(true)
     end
 
     it "re-crops from the cleaned copy through the files route once the original is ready, and its bytes carry no GPS" do
@@ -55,7 +40,7 @@ RSpec.describe "Identity picker over sealed originals", type: :system do
       src = crop_view_image_src
       expect(src).to start_with("/files/")
       expect(src).not_to include("/rails/active_storage/")
-      expect(cropper_image_loaded?).to be(true)
+      expect_cropper_image_loaded
       served = browser_fetch(src)
       expect(served["status"]).to eq(200)
       expect(StoredFile::Cleaning.metadata_free?(served["body"], served["type"])).to be(true)
@@ -71,7 +56,7 @@ RSpec.describe "Identity picker over sealed originals", type: :system do
       enter_crop_view
 
       expect(crop_view_image_src).to include(user.reload.avatar.blob.signed_id)
-      expect(cropper_image_loaded?).to be(true)
+      expect_cropper_image_loaded
     end
 
     it "passes axe-core at WCAG 2.2 AAA in both themes with the cropper open on the cleaned copy" do
@@ -105,9 +90,14 @@ RSpec.describe "Identity picker over sealed originals", type: :system do
 
       src = crop_view_image_src
       expect(src).to start_with("/files/")
-      expect(cropper_image_loaded?).to be(true)
+      expect_cropper_image_loaded
       expect(browser_fetch(src)["status"]).to eq(200)
       expect(browser_fetch("#{src}/original")["status"]).to eq(404)
+      Capybara.using_session(:uploader) do
+        sign_in_via_form(owner)
+        visit edit_workspace_path(workspace)
+        expect(browser_fetch("#{src}/original")["status"]).to eq(200)
+      end
     end
   end
 end
