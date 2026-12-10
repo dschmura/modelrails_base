@@ -8,11 +8,18 @@ RSpec.describe StoredFile do
     ActiveStorage::Blob.create_and_upload!(io: StringIO.new(bytes), filename:, content_type:)
   end
 
+  def body_naming(*attachables) = attachables.map { |attachable| ActionText::Attachment.from_attachable(attachable).to_html }.join
+
+  # A document whose saved body embeds these blobs, as Action Text kept them before stored files.
+  def resource_embedding(*blobs, **attributes)
+    create(:resource, **attributes).tap { |resource| resource.resourceable.update!(body: body_naming(*blobs)) }
+  end
+
   describe "rehoming" do
     describe ".rehome_blob!" do
       it "makes the blob's bytes a processing stored file the document holds, in its workspace, uploaded by the given user" do
-        resource = create(:resource)
         blob = blob_from_before
+        resource = resource_embedding(blob)
 
         stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
 
@@ -23,16 +30,17 @@ RSpec.describe StoredFile do
       end
 
       it "enqueues processing at the new file's revision" do
-        resource = create(:resource)
+        blob = blob_from_before
+        resource = resource_embedding(blob)
 
-        stored_file = StoredFile.rehome_blob!(blob_from_before, holder: resource.resourceable, uploader: resource.created_by)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
 
         expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
       end
 
       it "returns the same stored file, processed since, and enqueues nothing more, when the same blob is re-homed again for the same document" do
-        resource = create(:resource)
         blob = blob_from_before
+        resource = resource_embedding(blob)
         first = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
         first.process(first.revision)
         clear_enqueued_jobs
@@ -46,9 +54,9 @@ RSpec.describe StoredFile do
       end
 
       it "makes another document its own stored file from the same blob" do
-        first = create(:resource)
-        second = create(:resource, project: first.project)
         blob = blob_from_before
+        first = resource_embedding(blob)
+        second = resource_embedding(blob, project: first.project)
         held_by_first = StoredFile.rehome_blob!(blob, holder: first.resourceable, uploader: first.created_by)
 
         held_by_second = StoredFile.rehome_blob!(blob, holder: second.resourceable, uploader: second.created_by)
@@ -58,8 +66,8 @@ RSpec.describe StoredFile do
       end
 
       it "makes a PDF blob a PDF stored file" do
-        resource = create(:resource)
         blob = blob_from_before(fixture_bytes("sample.pdf"), filename: "report.pdf", content_type: "application/pdf")
+        resource = resource_embedding(blob)
 
         stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
 
@@ -68,8 +76,8 @@ RSpec.describe StoredFile do
       end
 
       it "refuses a blob that is neither an image nor a PDF, and makes no stored file" do
-        resource = create(:resource)
         blob = blob_from_before("notes", filename: "notes.txt", content_type: "text/plain")
+        resource = resource_embedding(blob)
 
         expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
           .to raise_error(StoredFile::Rehoming::NotRehomable)
@@ -77,17 +85,36 @@ RSpec.describe StoredFile do
       end
 
       it "refuses an SVG blob, which stored files do not take from a document yet" do
-        resource = create(:resource)
         blob = blob_from_before("<svg xmlns='http://www.w3.org/2000/svg'/>", filename: "mark.svg", content_type: "image/svg+xml")
+        resource = resource_embedding(blob)
 
         expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by) }
           .to raise_error(StoredFile::Rehoming::NotRehomable)
       end
 
-      it "keeps the blob's own name as the file's filename detail" do
-        resource = create(:resource)
+      it "refuses a holder that is not a document, by name, and makes no stored file" do
+        blob = blob_from_before
+        resource_embedding(blob)
+        user = create(:user)
 
-        stored_file = StoredFile.rehome_blob!(blob_from_before(filename: "chart.jpg"), holder: resource.resourceable, uploader: resource.created_by)
+        expect { StoredFile.rehome_blob!(blob, holder: user, uploader: user) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /only a document/)
+        expect(StoredFile.count).to eq(0)
+      end
+
+      it "refuses a document that is no resource's, which has no workspace" do
+        blob = blob_from_before
+        document = create(:document, body: body_naming(blob))
+
+        expect { StoredFile.rehome_blob!(blob, holder: document, uploader: create(:user)) }
+          .to raise_error(StoredFile::Rehoming::NotRehomable, /no workspace/)
+      end
+
+      it "keeps the blob's own name as the file's filename detail" do
+        blob = blob_from_before(filename: "chart.jpg")
+        resource = resource_embedding(blob)
+
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable, uploader: resource.created_by)
 
         expect(stored_file.reload.details).to include("filename" => "chart.jpg")
       end
@@ -157,8 +184,6 @@ RSpec.describe StoredFile do
     end
 
     describe ".legacy_rows_remaining" do
-      def body_naming(*attachables) = attachables.map { |attachable| ActionText::Attachment.from_attachable(attachable).to_html }.join
-
       it "counts each document body that still names an image or a PDF blob, once" do
         pdf = blob_from_before(fixture_bytes("sample.pdf"), filename: "report.pdf", content_type: "application/pdf")
         create(:document, body: body_naming(blob_from_before, pdf))
