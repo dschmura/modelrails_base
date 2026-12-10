@@ -3,6 +3,7 @@ require "rails_helper"
 RSpec.describe Document do
   include ActiveJob::TestHelper
   include StoredFileFixtures
+  include QpdfHelpers
 
   def document_in(project) = create(:resource, project:).resourceable
 
@@ -91,6 +92,35 @@ RSpec.describe Document do
       expect(stored_nodes(document)).to be_empty
       expect(document.body.to_plain_text).to eq("Our results")
       expect(theirs.reload).to have_attributes(holder: nil, state: "waiting")
+    end
+
+    it "claims the writer's own waiting PDF as it claims an image, storing its node without url, filename or filesize" do
+      project = create(:project)
+      document = document_in(project)
+      upload = create(:stored_file, kind: "pdf", uploader: project.created_by, workspace: project.workspace)
+      upload.upload.attach(io: StringIO.new("%PDF-1.7\n"), filename: "upload", content_type: "application/pdf")
+      node = %(<action-text-attachment sgid="#{upload.attachable_sgid}" content-type="application/pdf" url="/files/preview" filename="minutes.pdf" filesize="2048" caption="Minutes"></action-text-attachment>)
+
+      document.write(node, by: project.created_by, workspace: project.workspace)
+
+      expect(upload.reload).to have_attributes(holder: document, state: "processing")
+      expect(StoredFile::ProcessJob).to have_been_enqueued.with(upload, upload.revision)
+      expect(stored_nodes(document).sole.to_h).to eq("sgid" => upload.attachable_sgid, "content-type" => "application/pdf", "caption" => "Minutes")
+    end
+
+    it "copies a ready PDF another document holds, as it copies an image" do
+      project = create(:project)
+      document = document_in(project)
+      source = create(:stored_file, kind: "pdf", workspace: project.workspace, holder: document_in(project))
+      source.upload.attach(io: StringIO.new(sample_pdf), filename: "upload", content_type: "application/pdf")
+      source.process(source.begin_processing!)
+      node = %(<action-text-attachment sgid="#{source.attachable_sgid}" content-type="application/pdf"></action-text-attachment>)
+
+      document.write(node, by: project.created_by, workspace: project.workspace)
+
+      copy = document.stored_files.sole
+      expect(copy).to have_attributes(kind: "pdf", state: "processing", original_content_type: "application/pdf")
+      expect(stored_nodes(document).sole["sgid"]).to eq(copy.attachable_sgid)
     end
 
     it "leaves legacy image and PDF blob nodes exactly as they are" do
