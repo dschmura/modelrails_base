@@ -3,6 +3,7 @@
 class StoredFilesController < ApplicationController
   EXTENSIONS = { "image/jpeg" => "jpg", "image/png" => "png", "image/gif" => "gif", "image/webp" => "webp", "image/heic" => "heic",
                  "image/heif" => "heif", "image/avif" => "avif", "image/svg+xml" => "svg", "application/pdf" => "pdf" }.freeze
+  SANDBOX_POLICY = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'".freeze
 
   skip_after_action :prevent_authenticated_html_caching
   before_action :keep_private
@@ -65,7 +66,7 @@ class StoredFilesController < ApplicationController
       response.status = :partial_content
       response.headers["Content-Range"] = "bytes #{range.begin}-#{range.end}/#{of}"
     end
-    response.headers["Content-Security-Policy"] = "sandbox"
+    response.headers["Content-Security-Policy"] = SANDBOX_POLICY
     response.headers["Content-Disposition"] = ActionDispatch::Http::ContentDisposition.format(disposition:, filename: "#{name}.#{EXTENSIONS.fetch(type, "bin")}")
     response.headers["Content-Length"] = bytes.bytesize.to_s
     response.content_type = type
