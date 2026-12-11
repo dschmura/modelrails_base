@@ -12,6 +12,14 @@ Active Storage decodes uploaded images with libvips inside the Rails process, to
 
 The template ships Hot Cell **wired but off**. Nothing changes until a fork sets `HOTCELL_ROOT`; until then Active Storage processes images in the app exactly as before.
 
+## Run it in production
+
+A fork's production should run the cell. Every image or PDF a document takes, and every avatar or logo original, is untrusted bytes that [Stored Files](/docs/developer/stored-files) decodes to clean.
+
+With the cell off, the app still works, and production logs a warning at boot that uploads are processed in the web process. Image cleaning and sized copies (libvips), metadata reading (`exiftool`) and PDF cleaning (`qpdf`) then run in the app's own processes, wherever its job workers run (on the web host, under Puma, by default). An SVG is the one exception: the app's own processes never open libvips's SVG loader, so it is drawn in a child process (`bin/svg-rasterize`) that gets no environment, runs in its own process group, and is killed at a 10-second deadline.
+
+That child is not a sandbox. It runs as the app's user, in the app's container: it can read the app's files (the SQLite databases and the stored uploads), reach the network, and use whatever the container's user can. The cell has none of that: no network, no access to the app's filesystem or environment, no capabilities, a read-only root and memory and process limits, with a fresh worker for every request. The child bounds how long an SVG draws and keeps the loader out of the app's own processes; only the cell keeps a decoder exploit away from the app's data.
+
 ## What it protects, and what it doesn't yet
 
 | Decoding path | Off (default) | On |
@@ -20,6 +28,9 @@ The template ships Hot Cell **wired but off**. Nothing changes until a fork sets
 | Image analysis (width, height) | In the app | In the cell |
 | Stored file details (exiftool, see [Stored Files](/docs/developer/stored-files)) | In the app; the production image and the dev container install `exiftool`, and without it nothing is recorded | In the cell, as the `stored_files.details.exiftool` operation |
 | Stored image header (width, height and alpha, before cleaning) | In the app, with libvips | In the cell, as the `stored_files.images.header` operation |
+| Stored image cleaning and sized copies | In the app, with libvips | In the cell, through Active Storage's transformer |
+| Stored PDF cleaning (`qpdf`) | In the app; the production image and the dev container install `qpdf`, and without it every PDF is refused | In the cell, as the `stored_files.pdf.qpdf` operation |
+| Stored SVG drawing (librsvg through libvips) | In a child process with a 10-second deadline; the app's own processes never open the SVG loader | In the cell, as the `stored_files.svg.check` operation |
 | Previews (PDF, video) | Not installed | Off: `previewers = []`, so a tool later added to the app image can't start decoding there |
 | `active_storage_validations` `content_type:` and `size:` | Declared type only, no decoding | Same |
 

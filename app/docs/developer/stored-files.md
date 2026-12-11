@@ -6,7 +6,31 @@ keywords: stored files upload original encrypted sealed aes gcm nonce key rotati
 
 # Stored Files
 
-Stored files are being built: every uploaded file gets one record, with its original kept encrypted. This page grows as each part lands, and describes only what exists today.
+Every uploaded image or PDF gets one record, with its original kept encrypted and a cleaned copy for everyone else. This page describes only what exists today.
+
+## For forks
+
+What a fork maintainer needs first. Each point links to the section that explains it.
+
+- **The seams.** A model holding files includes `HoldsFiles` and answers who owns a file, who sees it and who gets its original (`stored_file_owner`, `stored_file_visible_to?`, `stored_file_original_for?`), plus its own lower limits and whether it is cropped; see [The record and who may see a file](#the-record-and-who-may-see-a-file). A rich-text field of a fork's own takes files through a subclass of `RichTextUploadsController` that authorizes and names its workspace; see [Uploading into a document](#uploading-into-a-document) and [Images in a Rich-Text Field](/docs/developer/rich-text-images).
+- **The sealer's string.** `StoredFile::Original::KEY_INFO` (`stored file originals`) is part of every original's key. Never change it in an app that has originals: every one sealed before would stop opening. Rotate the Active Record encryption primary key instead, keeping the old one; see [Sealed originals](#sealed-originals).
+- **Run the Hot Cell in production.** With it off, uploads are cleaned in the web process and SVGs are drawn in a child process with a deadline; [Hot Cell](/docs/developer/hot-cell) says what the cell isolates that the child does not, and how to turn it on.
+- **`config/stored_files.yml` is the fork's.** It holds the app's ceilings, and `.gitattributes` marks it `merge=ours`, so once a fork edits it, every sync keeps the fork's copy. A key upstream adds later does not arrive: copy it in by hand, since `StoredFiles.config` answers `nil` for a key the file lacks. See [Fork-owned files](/docs/developer/forking#fork-owned-files).
+- **The ceilings went up.** A rich-text upload was capped at 10 MB of any type. The file now allows 20 MB for an image, 50 MB for a PDF and 1 MB for an SVG; avatar and workspace logo originals take the image size, and a project logo keeps its 5 MB. A workspace's admins can only lower them; see [Processing](#processing), "A workspace's file limits".
+- **An embedded alt is only a suggestion.** An image's own alt text, and an SVG's `<title>` and `<desc>`, are kept in the file's `details` and never written into a figure's alt, because text a file carries can name a person and the writer never saw it. This departs on purpose from upload guidance that fills alt in from the file; don't "correct" it back. See [Drawing SVGs](#drawing-svgs) and [Details](#details).
+- **The migrations a fork runs.** An existing database's next `db:prepare` enqueues two jobs, one for images and PDFs in documents and one for avatar and logo originals; its queue database must be ready first. Watch them with `StoredFile.legacy_rows_remaining` and `StoredFile::RehomeOriginalsJob.legacy_originals_remaining`. See [The re-homing job](#the-re-homing-job) and [Avatar and logo originals from before Release 1](#avatar-and-logo-originals-from-before-release-1).
+- **Merge points.** Where a fork's own code meets this release:
+  - Rich-text code of its own that checks `is_a?(ActiveStorage::Blob)` on attachments, or takes blobs where it now gets stored files, must update those call sites: a new image or PDF in a document is a `StoredFile`.
+  - The global direct-upload route refuses every file. A form of the fork's own with `direct_upload: true`, or a rich-text field that took images through it, needs a route of its own; any other rich-text field shows no attach button ([Rich text without files](#rich-text-without-files)).
+  - `DirectUploadsController`'s `ALLOWED_CONTENT_TYPES` and `MAX_BYTE_SIZE` constants are gone. What rich text takes is `RichTextUploadsController::CONTENT_TYPES` and `config/stored_files.yml`.
+  - A user's or workspace's new original releases every stored file that holder has. A fork whose users or workspaces hold other files must narrow that ([Avatar originals](#avatar-originals)).
+  - A fork that builds its own app image installs `exiftool` and `qpdf`, as the base `Dockerfile` does.
+- **Choices a fork may revisit.** Each is today's behaviour, for a reason:
+  - **An SVG is checked strictly.** Any link outside the file, a `data:` image included, is refused, so some editors' exports are refused. No maintained Ruby SVG sanitizer exists, so the app makes "fetch nothing" its own rule rather than trust a library default ([Drawing SVGs](#drawing-svgs)).
+  - **An SVG's drawing keeps the app's pixel cap and longest side.** The drawer and the Hot Cell own those numbers, held equal to the app's by a spec; a workspace can lower an SVG's size, not its pixels ([Processing](#processing), Limits).
+  - **A workspace's limits cover document files only.** An admin turning images off for documents doesn't mean to block the workspace's own logo, so avatars and logos keep the app's limits ([Processing](#processing), Limits).
+  - **A re-homed original goes to nobody.** Active Storage never recorded who uploaded a blob, and a guess, such as the document's creator, would hand someone else's GPS to them ([Files from before Release 1](#files-from-before-release-1)).
+  - **With the cell off, an SVG is drawn in a child process.** Opening libvips's SVG loader in the web process would open it for every thread there, and a small SVG can draw for minutes; a child with a hard deadline bounds both ([Drawing SVGs](#drawing-svgs)).
 
 ## Sealed originals
 
