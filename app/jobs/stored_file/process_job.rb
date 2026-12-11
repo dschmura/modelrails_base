@@ -8,6 +8,12 @@ class StoredFile::ProcessJob < ApplicationJob
     stored_file.fail_unavailable!(revision)
   end
 
+  # One retry, after a wait for a burst of slow drawings to drain, well inside STUCK_AFTER. See /docs/developer/stored-files.
+  retry_on StoredFile::Processing::SlowDrawing, wait: 5.minutes, attempts: 2 do |job, _error|
+    stored_file, revision = job.arguments
+    stored_file.fail_slow!(revision)
+  end
+
   def perform(stored_file, revision)
     stored_file.process(revision)
   end

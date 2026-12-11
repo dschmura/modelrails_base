@@ -256,6 +256,66 @@ RSpec.describe StoredFile::ProcessJob do
     expect(described_class).not_to have_been_enqueued
   end
 
+  describe "an SVG whose drawing hits the deadline" do
+    def slow_svg_upload = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>), content_type: "image/svg+xml")
+
+    def drawings_stopped_at_the_deadline
+      allow(StoredFile::SvgDrawing).to receive(:draw).and_raise(StoredFile::Cleaning::Refused.new(:too_large, deadline: true))
+    end
+
+    it "keeps the file processing with its upload, and retries once after five minutes, on the first deadline" do
+      stored_file, revision = slow_svg_upload
+      drawings_stopped_at_the_deadline
+
+      waits = []
+      ActiveSupport::Notifications.subscribed(->(*, payload) { waits << payload[:wait] }, "enqueue_retry.active_job") do
+        described_class.perform_now(stored_file, revision)
+      end
+
+      expect(waits.size).to eq(1)
+      expect(waits.first).to be_between(5.minutes.to_i, 6.minutes.to_i)
+      expect(described_class).to have_been_enqueued.with(stored_file, revision)
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "processing", nil ])
+      expect(stored_file.upload).to be_attached
+    end
+
+    it "makes the file ready when the retry draws within the deadline" do
+      stored_file, revision = slow_svg_upload
+      drawings = 0
+      allow(StoredFile::SvgDrawing).to receive(:draw).and_wrap_original do |draw, *arguments, **options|
+        raise StoredFile::Cleaning::Refused.new(:too_large, deadline: true) if (drawings += 1) == 1
+
+        draw.call(*arguments, **options)
+      end
+
+      perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+
+      expect(stored_file.reload.state).to eq("ready")
+    end
+
+    it "fails the file as too_large, purging its upload, at the second deadline, and never draws a third time" do
+      stored_file, revision = slow_svg_upload
+      drawings_stopped_at_the_deadline
+
+      perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+
+      stored_file.reload
+      expect([ stored_file.state, stored_file.failure ]).to eq([ "failed", "too_large" ])
+      expect(stored_file.upload).not_to be_attached
+      expect(StoredFile::SvgDrawing).to have_received(:draw).twice
+    end
+
+    it "fails a drawing refused for its size at once, without a retry" do
+      stored_file, revision = slow_svg_upload
+      allow(StoredFile::SvgDrawing).to receive(:draw).and_raise(StoredFile::Cleaning::Refused.new(:too_large))
+
+      described_class.perform_now(stored_file, revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "too_large" ])
+      expect(described_class).not_to have_been_enqueued
+    end
+  end
+
   def editing_while_cleaning(stored_file)
     allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |clean, *arguments, **options|
       StoredFile.find(stored_file.id).bump_revision!

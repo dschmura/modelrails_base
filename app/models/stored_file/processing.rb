@@ -4,6 +4,8 @@ class StoredFile < ApplicationRecord
     extend ActiveSupport::Concern
 
     class NotWaiting < StandardError; end
+    # A drawing stopped at its deadline, raised so the job tries once more; the file stays processing.
+    class SlowDrawing < StandardError; end
 
     STUCK_AFTER = 30.minutes
     # The srcset widths, made once by the job: the route serves only these and never transforms on request.
@@ -59,6 +61,9 @@ class StoredFile < ApplicationRecord
     # For the job, once its retries of a transient cell failure run out.
     def fail_unavailable!(revision) = refuse(revision, "cleaner_unavailable")
 
+    # For the job, once its second drawing stops at the deadline too.
+    def fail_slow!(revision) = refuse(revision, "too_large")
+
     # Takes the row before opening any bytes.
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)
@@ -83,6 +88,8 @@ class StoredFile < ApplicationRecord
       upload.purge
       refresh_holder
     rescue Cleaning::Refused => refusal
+      raise SlowDrawing, "drawing stopped at its deadline" if refusal.deadline?
+
       refuse(revision, refusal.reason.to_s)
     end
 
