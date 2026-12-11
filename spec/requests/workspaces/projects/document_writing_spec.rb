@@ -144,6 +144,18 @@ RSpec.describe "Writing a document in a project", type: :request do
     expect(resource.reload.title).to eq("Old title")
   end
 
+  it "copies three files, each from a different document, in one save" do
+    project = signed_in_project
+    resource = create(:resource, project:, resourceable: create(:document))
+    sources = Array.new(3) { ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: create(:resource, project:).resourceable) }
+
+    update_document(resource, sources.map { |source| figure(source) }.join)
+
+    expect(response).to redirect_to(workspace_project_resource_path(project.workspace, project, resource))
+    expect(resource.resourceable.stored_files.count).to eq(3)
+    expect(StoredFile::ProcessJob).to have_been_enqueued.exactly(3).times
+  end
+
   it "re-renders the submitted figure when a copied file's resource is then refused for its title" do
     project = signed_in_project
     holder = create(:document)

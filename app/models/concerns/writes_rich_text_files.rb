@@ -19,7 +19,7 @@ module WritesRichTextFiles
     fragment = ActionText::Fragment.wrap(html)
     nodes = fragment.find_all(ActionText::Attachment.tag_name)
     named, legacy = stored_files_and_blobs_named(nodes)
-    decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
+    decided = decide(named.values.uniq, by:, workspace:)
     refused = refusals(decided, legacy)
     return refuse(refused) if refused.any?
     copying = decided.count { |_, verb| verb == :copy }
@@ -72,7 +72,26 @@ module WritesRichTextFiles
 
   # Each copy, by the file it came from, so the node naming that file can name the copy.
   def copy_held_elsewhere(decided, workspace:)
-    decided.filter_map { |stored_file, verb| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] if verb == :copy }.to_h
+    sources = decided.filter_map { |stored_file, verb| stored_file if verb == :copy }
+    # Only a ready source gets past copy_for's first check to read these.
+    preload(sources.select { |stored_file| stored_file.state == "ready" }, [ :uploader, { original_attachment: :blob } ])
+    sources.to_h { |stored_file| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] }
+  end
+
+  # The holder is read only for a file another holder in this workspace holds, so only those load it, with what its visibility reads.
+  def decide(stored_files, by:, workspace:)
+    held_elsewhere = stored_files.select { |stored_file| held_elsewhere_in?(stored_file, workspace) }
+    preload(held_elsewhere, :holder)
+    held_elsewhere.filter_map(&:holder).uniq.group_by(&:class).each { |holder_class, holders| holder_class.try(:preload_stored_file_visibility, holders) }
+    stored_files.index_with { |stored_file| decision(stored_file, by:, workspace:) }
+  end
+
+  def held_elsewhere_in?(stored_file, workspace)
+    stored_file && !held?(stored_file) && stored_file.workspace_id == workspace.id && stored_file.holder_id
+  end
+
+  def preload(records, associations)
+    ActiveRecord::Associations::Preloader.new(records:, associations:).call if records.any?
   end
 
   def rewrite(named, decided, copies)
