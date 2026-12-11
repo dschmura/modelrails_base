@@ -271,6 +271,8 @@ The save, the claims, the releases and the copies run in one transaction, so a r
 - `:file_changed`: the writer's own upload was claimed by another save between deciding and claiming (`NotClaimable`), as on a double submit.
 - `:file_pasted`: a blob the document's saved body does not already embed, and no `ready` file it holds came from, such as an image's sgid copied out of another document. This also meets a stale form whose image was removed, and its blob purged, after the form loaded. The writer sees "An image or PDF in this edit isn't part of the document as it was last saved. Remove it, or upload it here, then save again." This is the server's refusal of a node already in the body; it is not one of the editor's own messages (`stored_files.editor.*`), which refuse a new file by type or size before it uploads, and which never reach `write`.
 
+- `:too_many_copies`: the save would make more than `StoredFile::MAX_COPIES_PER_WRITE` (20) new copies. Each copy is a new processing job, and copies never pass the upload route's rate limit (20 per 3 minutes), so one save copies at most that route's burst. Only new copies count: a file the document already holds is kept, not copied again. The whole save is refused, before anything is copied or enqueued, and the message (with `%{count}`) asks the writer to add the figures in parts.
+
 A PDF's node is decided the same way as an image's: the decision reads the holder, never the kind.
 
 **Not yet.** Nodes whose sgid names anything else (mentions) are left exactly as they are until their own tasks.

@@ -230,6 +230,58 @@ RSpec.describe Document do
       expect(document.body.to_plain_text).to eq("Our results")
     end
 
+    describe "copying at most twenty files in one save" do
+      # Ready with a sealed original, without running the job, so a save has many files to copy cheaply.
+      def copyable_files(count, project:)
+        holder = document_in(project)
+        Array.new(count) do
+          stored_file = create(:stored_file, uploader: project.created_by, workspace: project.workspace, holder:, state: "ready", original_content_type: "image/jpeg")
+          stored_file.original.attach(io: StringIO.new(StoredFile::Original.encrypt(fixture_bytes("gps.jpg"), stored_file_id: stored_file.id)), **StoredFile::Original::STORED_AS)
+          stored_file
+        end
+      end
+
+      it "copies twenty files other documents hold, enqueuing a job for each" do
+        project = create(:project)
+        document = document_in(project)
+        html = copyable_files(20, project:).map { |stored_file| figure(stored_file.attachable_sgid) }.join
+
+        document.write(html, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors).to be_empty
+        expect(document.stored_files.count).to eq(20)
+        expect(StoredFile::ProcessJob).to have_been_enqueued.exactly(20).times
+      end
+
+      it "refuses a save that would copy twenty-one, copying, enqueuing and saving nothing" do
+        project = create(:project)
+        document = document_in(project)
+        html = copyable_files(21, project:).map { |stored_file| figure(stored_file.attachable_sgid) }.join
+
+        document.write(html, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors.details[:body]).to eq([ { error: :too_many_copies, count: 20 } ])
+        expect(document.errors.messages_for(:body)).to eq([ I18n.t("activerecord.errors.models.document.attributes.body.too_many_copies", count: 20) ])
+        expect(document.stored_files).to be_empty
+        expect(document.reload.body.to_plain_text).to eq("Default content")
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      it "counts only new copies, never the copies the document already holds" do
+        project = create(:project)
+        document = document_in(project)
+        held = copyable_files(1, project:).sole.copy_for(holder: document, workspace: project.workspace)
+        clear_enqueued_jobs
+        html = ([ held ] + copyable_files(20, project:)).map { |stored_file| figure(stored_file.attachable_sgid) }.join
+
+        document.write(html, by: project.created_by, workspace: project.workspace)
+
+        expect(document.errors).to be_empty
+        expect(document.stored_files.count).to eq(21)
+        expect(StoredFile::ProcessJob).to have_been_enqueued.exactly(20).times
+      end
+    end
+
     describe "refusing" do
       def body_message(key) = I18n.t("activerecord.errors.models.document.attributes.body.#{key}")
 
