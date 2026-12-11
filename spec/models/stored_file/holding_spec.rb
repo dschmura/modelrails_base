@@ -94,9 +94,18 @@ RSpec.describe StoredFile do
 
         expect(copy).to have_attributes(
           uploader: source.uploader, holder:, workspace:, kind: source.kind, state: "processing",
-          details: source.details, shown_details: source.shown_details, edits: source.edits, description: "A figure", original_content_type: "image/jpeg"
+          details: source.details, edits: source.edits, description: "A figure", original_content_type: "image/jpeg"
         )
         expect(copy.id).not_to eq(source.id)
+      end
+
+      it "starts the copy with nothing shown, keeping the description and details" do
+        workspace = create(:workspace)
+        source = copyable(workspace)
+
+        copy = source.copy_for(holder: create(:user), workspace:)
+
+        expect(copy).to have_attributes(shown_details: [], description: "A figure", details: source.details)
       end
 
       it "gives the copy the source's decrypted original as its upload" do
