@@ -173,7 +173,7 @@ This is the editor from the document form (`app/views/workspaces/projects/resour
 <% end %>
 ```
 
-The `new` and `edit` views each render this partial. Put the label and the button's words in your locale file, as the document form does with `t(...)`.
+A field that leaves out the two `svg` values holds an SVG to the image limit, and the route refuses one over the SVG limit with the generic upload failure. The `new` and `edit` views each render this partial. Put the label and the button's words in your locale file, as the document form does with `t(...)`.
 
 - **`direct_upload_url`** is the route from step 2. Without it, `config/initializers/rich_text_attachments.rb` turns the editor's attachments off.
 - **`blob_url_template`** is the uploader-only preview route, so the editor draws a new image from it. Lexxy's default template points at an Active Storage route that doesn't know the stored file's signed id.
