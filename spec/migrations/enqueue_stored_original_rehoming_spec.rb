@@ -7,7 +7,7 @@ RSpec.describe EnqueueStoredOriginalRehoming do
 
   def attach_photo(attached) = attached.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "photo.jpg", content_type: "image/jpeg")
 
-  def run_up = ActiveRecord::Migration.suppress_messages { described_class.new.migrate(:up) }
+  include MigrationRunner
 
   def enqueued_rehomes = enqueued_jobs.map { |job| job["job_class"] }.grep("StoredFile::RehomeOriginalsJob")
 
