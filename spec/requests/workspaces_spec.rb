@@ -262,7 +262,6 @@ RSpec.describe "Workspaces", type: :request do
         }
 
         stored_file = StoredFile.find_by!(holder: workspace)
-        expect(workspace.reload.logo_original).not_to be_attached
         expect(stored_file.uploader).to eq(admin)
         expect(stored_file.edits).to eq("crop" => { "x" => 10, "y" => 20, "w" => 100, "h" => 100 })
       end
@@ -289,10 +288,12 @@ RSpec.describe "Workspaces", type: :request do
       context "with a logo attached" do
         it "purges logo and original when the source switches away from upload" do
           workspace = signed_in_owned_workspace(:with_logo)
+          create(:stored_file, uploader: workspace.owner, workspace:, holder: workspace)
           patch workspace_path(workspace), params: { avatar_source: "initials" }
           workspace.reload
           expect(workspace.logo).not_to be_attached
           expect(workspace.logo_original).not_to be_attached
+          expect(StoredFile.where(holder: workspace)).to be_empty
           expect(workspace.logo_source).to eq("initials")
         end
       end
