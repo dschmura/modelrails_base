@@ -17,6 +17,13 @@ RSpec.describe StoredFile::SvgDrawing do
     refusal.reason
   end
 
+  def refusal_of(source, **options)
+    drawn(source, **options)
+    nil
+  rescue StoredFile::Cleaning::Refused => refusal
+    refusal
+  end
+
   def turbulent_svg
     turbulence = %(<feTurbulence baseFrequency="0.9" numOctaves="20"/>) * 10
     svg(%(<filter id="f">#{turbulence}</filter><rect width="4096" height="4096" filter="url(#f)"/>), attributes: %(width="4096" height="4096"))
@@ -193,6 +200,10 @@ RSpec.describe StoredFile::SvgDrawing do
       reason, seconds = seconds_to_refuse(many_rects_svg, 1)
 
       expect([ reason, seconds < 4 ]).to eq([ :too_large, true ])
+    end
+
+    it "is told apart from a size cap, so the job can retry it" do
+      expect([ refusal_of(turbulent_svg, deadline: 1).deadline?, refusal_of(svg("<g/>" * (described_class::ELEMENT_CAP + 1))).deadline? ]).to eq([ true, false ])
     end
 
     it "leaves no drawing process behind, running or unreaped" do
