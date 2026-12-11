@@ -6,6 +6,8 @@ class StoredFile < ApplicationRecord
   DOCUMENT_SIZE = 1280
   # Room over the 50 MB cap for the nonce and tag the sealer adds.
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
+  # The most files one write copies from other holders: the upload route's burst, since no copy passes that route's rate limit.
+  MAX_COPIES_PER_WRITE = 20
 
   include Processing
   include Holding

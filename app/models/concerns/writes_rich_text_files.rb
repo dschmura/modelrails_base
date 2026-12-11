@@ -22,6 +22,7 @@ module WritesRichTextFiles
     decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
     refused = refusals(decided, legacy)
     return refuse(refused) if refused.any?
+    return refuse_copying_too_many if decided.count { |_, verb| verb == :copy } > StoredFile::MAX_COPIES_PER_WRITE
 
     transaction do
       save! if new_record?
@@ -163,6 +164,8 @@ module WritesRichTextFiles
   end
 
   def refuse(reasons) = tap { reasons.each { |reason| errors.add(written_field, reason) } }
+
+  def refuse_copying_too_many = tap { errors.add(written_field, :too_many_copies, count: StoredFile::MAX_COPIES_PER_WRITE) }
 
   def written_field
     rich_text_with_files or raise NotImplementedError, "#{self.class.name} includes WritesRichTextFiles but names no rich text: call writes_rich_text_files :field"

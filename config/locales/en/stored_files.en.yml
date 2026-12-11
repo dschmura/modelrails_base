@@ -10,6 +10,7 @@ en:
               file_not_ready: "A file you added is still being prepared. Wait a moment and save again, or remove it."
               file_changed: "A file you added changed while you were saving. Reload the page and save again."
               file_pasted: "An image or PDF in this edit isn't part of the document as it was last saved. Remove it, or upload it here, then save again."
+              too_many_copies: "This edit adds more than %{count} images or PDFs from other documents. Add up to %{count} at a time, saving in between."
   stored_files:
     kind_off: "%{kind} are turned off for this %{workspace}, so they can't be added. An admin can turn them back on."
     limits:
