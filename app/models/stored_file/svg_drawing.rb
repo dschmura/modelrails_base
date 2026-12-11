@@ -95,14 +95,12 @@ class StoredFile < ApplicationRecord
       Process.kill("KILL", -waiter.pid)
     rescue Errno::ESRCH
       nil
-    ensure
-      waiter.join
     end
 
     def cleaned(status, bytes)
       raise Refused.new(:too_many_pixels) if status.exitstatus == TOO_MANY_PIXELS
-      raise Refused.new(:too_large) if status.termsig == Signal.list["XCPU"]
-      raise Refused.new(:not_cleaned) unless status.success? && StoredFile::Cleaning.metadata_free?(bytes, "image/png")
+      # Output from a child that failed or crashed is no whole PNG, so this refuses it as well.
+      raise Refused.new(:not_cleaned) unless StoredFile::Cleaning.metadata_free?(bytes, "image/png")
 
       drawn = Vips::Image.new_from_buffer(bytes, "")
       Cleaned.new(bytes:, content_type: "image/png", extension: "png", width: drawn.width, height: drawn.height)

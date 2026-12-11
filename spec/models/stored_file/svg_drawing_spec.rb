@@ -198,7 +198,7 @@ RSpec.describe StoredFile::SvgDrawing do
       drawing = Thread.new { refused_reason(turbulent_svg, deadline: 60) }
       sleep 0.5
 
-      drawing.kill.join
+      drawing.kill.join(5)
 
       expect { Process.wait(-1, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
     end
