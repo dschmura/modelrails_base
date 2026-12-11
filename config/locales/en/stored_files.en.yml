@@ -15,10 +15,10 @@ en:
     limits:
       errors:
         above_ceiling: "%{kind} can be at most %{max}."
-        below_minimum: "%{kind}: the %{limit} must be at least 1."
+        below_minimum: "%{kind}: the %{limit} must be more than zero."
         invalid: "File limits must be listed by kind of file."
-        not_a_boolean: "%{kind} must be turned on or off."
-        not_an_integer: "%{kind}: the %{limit} must be a whole number."
+        not_a_boolean: "%{kind}: choose whether they are accepted or not."
+        not_an_integer: "%{kind}: the %{limit} must be a number like 2 or 0.5."
         unknown_key: "%{kind} have no %{limit} limit."
         unknown_kind: "\"%{kind}\" isn't a kind of file we keep."
       form:
