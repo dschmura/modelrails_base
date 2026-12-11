@@ -79,15 +79,74 @@ RSpec.describe "Workspace Settings", type: :request do
         patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "51" } } } }
         expect(response).to have_http_status(:unprocessable_entity)
         expect(response.body).to include("PDFs can be at most 50 MB.")
-        expect(response.body).to match(/<input[^>]*name="workspace\[file_limits\]\[pdf\]\[size_mb\]"[^>]*value="51"/)
+        pdf_size = Nokogiri::HTML(response.body).at_css("input[name='workspace[file_limits][pdf][size_mb]']")
+        expect(pdf_size["value"]).to eq("51")
+        expect(pdf_size["aria-invalid"]).to eq("true")
+        expect(Nokogiri::HTML(response.body).at_css("[data-slot='error-summary'] a")["href"]).to eq("##{pdf_size["id"]}")
         expect(workspace.reload.file_limits).to eq({})
       end
 
-      it "refuses a size that is not a number" do
+      [ "lots", "1e5000000", "-1", "+3", "0,5", "2MB", "1_000", ".5", "1e3" ].each do |text|
+        it "refuses #{text.inspect} as a size, answering the form and storing nothing" do
+          workspace = create(:workspace)
+          sign_in_as_owner_of(workspace)
+          patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: text } } } }
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response.body.bytesize).to be < 200_000
+          expect(Nokogiri::HTML(response.body).at_css("input[name='workspace[file_limits][pdf][size_mb]']")["value"]).to eq(text)
+          expect(workspace.reload.file_limits).to eq({})
+        end
+      end
+
+      it "refuses a size that rounds to no bytes" do
         workspace = create(:workspace)
         sign_in_as_owner_of(workspace)
-        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "lots" } } } }
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "0.0000001" } } } }
         expect(response).to have_http_status(:unprocessable_entity)
+        expect(workspace.reload.file_limits).to eq({})
+      end
+
+      it "reads a size with spaces around it" do
+        workspace = create(:workspace)
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: " 2 " } } } }
+        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 2.megabytes } })
+      end
+
+      [ "text", [ "text" ] ].each do |value|
+        it "answers the form, not an error page, when file_limits is #{value.class.name.downcase}" do
+          workspace = create(:workspace)
+          sign_in_as_owner_of(workspace)
+          patch workspace_settings_path(workspace), params: { workspace: { file_limits: value } }
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response.body).to include("File limits must be listed by kind of file.")
+          expect(workspace.reload.file_limits).to eq({})
+        end
+      end
+
+      it "keeps an image's pixel and side limits when the form saves only its size" do
+        workspace = create(:workspace, file_limits: { "image" => { "pixels" => 1000, "longest_side" => 500 } })
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { image: { enabled: "1", size_mb: "2" } } } }
+        expect(workspace.reload.file_limits).to eq({ "image" => { "pixels" => 1000, "longest_side" => 500, "size" => 2.megabytes } })
+      end
+
+      it "lets an admin save limits" do
+        workspace = create(:workspace)
+        admin = create(:user)
+        create(:membership, :admin, user: admin, workspace: workspace)
+        sign_in(admin)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
+        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 20.megabytes } })
+      end
+
+      it "refuses a plain member, leaving the limits alone" do
+        workspace = create(:workspace)
+        member = create(:user)
+        create(:membership, user: member, workspace: workspace)
+        sign_in(member)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
+        expect(response).to redirect_to(workspace_path(workspace))
         expect(workspace.reload.file_limits).to eq({})
       end
 
@@ -106,7 +165,7 @@ RSpec.describe "Workspace Settings", type: :request do
         sign_in_as_owner_of(workspace)
         get edit_workspace_settings_path(workspace)
         expect(response.body).to include("up to 50 MB")
-        expect(response.body).to match(/name="workspace\[file_limits\]\[pdf\]\[size_mb\]"[^>]*value="5"/)
+        expect(Nokogiri::HTML(response.body).at_css("input[name='workspace[file_limits][pdf][size_mb]']")["value"]).to eq("5")
       end
     end
 

@@ -28,7 +28,10 @@ en:
           svg: "Accept SVG images"
         description: "These limits cover files in documents and rich text. Logos and avatars keep the app's own limits."
         size_hint: "Leave empty to use the app's limit: up to %{max}."
-        size_label: "Largest file (MB)"
+        size_label:
+          image: "Largest image (MB)"
+          pdf: "Largest PDF (MB)"
+          svg: "Largest SVG image (MB)"
         submit: "Save file limits"
         title: "File limits"
       kinds:

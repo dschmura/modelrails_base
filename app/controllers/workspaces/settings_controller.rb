@@ -2,6 +2,8 @@ module Workspaces
   class SettingsController < ApplicationController
     include WorkspaceScoped
 
+    PLAIN_MEGABYTES = /\A\d{1,6}(\.\d{1,7})?\z/
+
     helper_method :file_limit_kinds
 
     def edit
@@ -10,6 +12,8 @@ module Workspaces
 
     def update
       authorize @workspace, policy_class: Workspaces::SettingsPolicy
+      return refuse_malformed_file_limits unless file_limits_well_formed?
+
       @workspace.assign_attributes(settings_params)
       @workspace.file_limits = file_limits_from_form if params.dig(:workspace, :file_limits)
       if @workspace.save
@@ -23,6 +27,16 @@ module Workspaces
 
     def settings_params
       params.require(:workspace).permit(:max_members, :max_projects, :join_policy)
+    end
+
+    def file_limits_well_formed?
+      submitted = params.dig(:workspace, :file_limits)
+      submitted.nil? || submitted.is_a?(ActionController::Parameters)
+    end
+
+    def refuse_malformed_file_limits
+      @workspace.errors.add(:file_limits, :invalid, message: t("stored_files.limits.errors.invalid"))
+      render :edit, status: :unprocessable_entity
     end
 
     def file_limit_kinds
@@ -50,8 +64,7 @@ module Workspaces
     def megabytes_to_bytes(text)
       return if text.blank?
 
-      megabytes = BigDecimal(text.strip, exception: false)
-      megabytes&.finite? ? (megabytes * 1.megabyte).round : text
+      text.strip.match?(PLAIN_MEGABYTES) ? (BigDecimal(text.strip) * 1.megabyte).round : text
     end
   end
 end
