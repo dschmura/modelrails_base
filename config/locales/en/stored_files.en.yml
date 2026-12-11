@@ -90,8 +90,12 @@ en:
         description:
           heading: "Description"
           hint: "Say what the file shows, for people who can't see it, in one paragraph of up to 2,000 characters."
+          announced: "The suggested description is in the field, not saved yet. Undo brings back what was there."
           label: "Description of this file"
+          not_saved: "The suggestion is in the field but not saved yet. Edit it if you like, then save. Undo brings back what you had typed."
           save: "Save description"
+          suggestion: "The file suggests this description. It is used only if you choose it and save."
+          use: "Use this description"
         details_heading: "Details"
         hidden: "Only you"
         hide: "Hide"

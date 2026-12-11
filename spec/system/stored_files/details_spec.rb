@@ -60,6 +60,43 @@ RSpec.describe "A stored file's details page", type: :system do
 
     expect(page).to have_text(I18n.t("stored_files.details.show.none"))
     expect(page).to have_no_table
+    expect(page).to have_no_button(I18n.t("stored_files.details.show.description.use"))
+  end
+
+  it "puts the file's own suggestion in the field without a reload, announces it, keeps the owner's words a step of undo away, and saves it only when asked, passing AAA in both themes" do
+    stored_file = owner_on_the_details_page(details: { "alt" => "A lighthouse at dusk" })
+    description = I18n.t("stored_files.details.show.description.label")
+    not_saved = I18n.t("stored_files.details.show.description.not_saved")
+    expect(page).to have_text(I18n.t("stored_files.details.show.description.suggestion"))
+    expect(page).to have_no_text(not_saved)
+    served = page.evaluate_async_script("fetch(location.href).then((answer) => answer.text()).then(arguments[0])")
+    expect(Nokogiri::HTML(served).at_xpath("//button[normalize-space()='#{I18n.t("stored_files.details.show.description.use")}']")["hidden"]).not_to be_nil
+    fill_in description, with: "My own words"
+    page.execute_script("window.stillTheSamePage = true")
+
+    click_button I18n.t("stored_files.details.show.description.use")
+
+    field = find_field(description, with: "A lighthouse at dusk")
+    expect(page.evaluate_script("window.stillTheSamePage")).to be(true)
+    expect(page.evaluate_script("document.activeElement.id")).to eq(field[:id])
+    expect(page).to have_css("[role=status]", text: I18n.t("stored_files.details.show.description.announced"), visible: :all)
+    note = find("p", text: not_saved)
+    expect(field[:"aria-describedby"].split).to include(note[:id])
+    expect(stored_file.reload.description).to be_nil
+    expect_aaa_in_both_themes
+
+    page.execute_script("document.execCommand('undo')")
+
+    expect(page).to have_field(description, with: "My own words")
+
+    click_button I18n.t("stored_files.details.show.description.use")
+    click_button I18n.t("stored_files.details.show.description.save")
+
+    expect(page).to have_no_text(not_saved)
+    expect(page).to have_text(I18n.t("stored_files.details.update.described"))
+    expect(page).to have_field(description, with: "A lighthouse at dusk")
+    expect(page).to have_button(I18n.t("stored_files.details.show.description.use"))
+    expect(stored_file.reload.description).to eq("A lighthouse at dusk")
   end
 
   it "saves a description the owner writes, keeping focus on the save button" do
