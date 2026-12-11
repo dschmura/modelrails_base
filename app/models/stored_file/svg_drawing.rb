@@ -19,11 +19,15 @@ class StoredFile < ApplicationRecord
     PNG_END = [ 0, "IEND", Zlib.crc32("IEND") ].pack("Na4N").freeze
     # Linux only (macOS refuses the limit): 4 GB, since a canvas-wide 4096 px blur failed to draw within 2 GB.
     MEMORY = RUBY_PLATFORM.include?("linux") ? { rlimit_as: 4.gigabytes } : {}
+    # What the cell's failures mean here; another permanent one is :not_cleaned, and a transient one raises for the job's retry.
+    CELL_REFUSALS = { "too_many_pixels" => :too_many_pixels, ::HotCell::Codes::DEADLINE => :too_large, ::HotCell::Codes::MEMORY => :too_large, ::HotCell::Codes::FSIZE => :too_large }.freeze
 
     module_function
 
     def draw(io, deadline: DEADLINE)
       source, = checked(io)
+      return cleaned(drawn_in_cell(source)) if StoredFiles::HotCell::Svg::Draw.enabled?
+
       rasterized(source, deadline)
     end
 
@@ -73,8 +77,23 @@ class StoredFile < ApplicationRecord
         raise Refused.new(:too_large) unless finished
 
         output, = readers.map(&:value)
-        cleaned(waiter.value, output)
+        raise Refused.new(:too_many_pixels) if waiter.value.exitstatus == TOO_MANY_PIXELS
+
+        cleaned(output)
       end
+    end
+
+    # In the Hot Cell when it is on: it keeps the deadline and the pixel cap, and its PNG is checked here like the child's.
+    def drawn_in_cell(source)
+      Dir.mktmpdir("svg") do |directory|
+        input, output = %w[upload.svg drawn.png].map { File.join(directory, it) }
+        File.binwrite(input, source)
+        File.open(input, "rb") { |source_file| File.open(output, "wb") { StoredFiles::HotCell::Svg::Draw.perform_in_hotcell([ source_file ], [ it ]) } }
+        File.binread(output)
+      end
+    rescue ::HotCell::PermanentFailure, ::HotCell::TransientFailure => error
+      reason = CELL_REFUSALS.fetch(error.try(:hot_cell_failure)&.cause) { :not_cleaned if error.is_a?(::HotCell::PermanentFailure) }
+      raise reason ? Refused.new(reason) : error
     end
 
     # A refusal or a killed thread leaves popen3 to close the streams under the readers; that is expected, not reported.
@@ -107,9 +126,8 @@ class StoredFile < ApplicationRecord
       nil
     end
 
-    def cleaned(status, bytes)
-      raise Refused.new(:too_many_pixels) if status.exitstatus == TOO_MANY_PIXELS
-      # Output from a child that failed or crashed is no whole PNG, so this refuses it as well.
+    # Output from a child that failed or crashed is no whole PNG, so this refuses it as well.
+    def cleaned(bytes)
       raise Refused.new(:not_cleaned) unless whole_png?(bytes) && StoredFile::Cleaning.metadata_free?(bytes, "image/png")
 
       drawn = Vips::Image.new_from_buffer(bytes, "")
@@ -135,6 +153,6 @@ class StoredFile < ApplicationRecord
       spec.full_require_paths + spec.runtime_dependencies.flat_map { load_path(it.name, seen) }
     end
 
-    private_class_method :checked, :external_reference?, :rasterized, :reader, :fed, :finished?, :stop, :cleaned, :whole_png?, :load_path
+    private_class_method :checked, :external_reference?, :rasterized, :drawn_in_cell, :reader, :fed, :finished?, :stop, :cleaned, :whole_png?, :load_path
   end
 end
