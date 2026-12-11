@@ -3,6 +3,7 @@
 - An image or PDF uploaded to a document becomes a stored file: cleaned of its metadata (a PDF of its scripts, actions and embedded files), its original sealed with encryption bound to its record, and readers served only the cleaned copy from `/files`.
 - Documents take SVG images, checked strictly and drawn to a PNG; the SVG itself is never shown.
 - Workspace admins can lower the largest image, SVG and PDF their documents take, or turn a kind off, under File limits in workspace settings.
+- A file's uploader gets a details page, reached from a Details link only they see under their own ready image or PDF card, where they choose which of the file's details, each hidden until shown, anyone else sees, and write its description, with an SVG's own title and description offered as a suggestion; the description is the image's alt text when the writer gave none, and names a described PDF's download link.
 - The editor says why a file was not added: a type it does not take, a kind the workspace turned off, or a size over the limit.
 - Images and PDFs in documents from before stored files, and avatar and workspace logo originals, move onto stored files through up to two jobs that migrations enqueue on a fork's next deploy, each only when there is something to move; `StoredFile.legacy_rows_remaining` counts the documents left.
 
