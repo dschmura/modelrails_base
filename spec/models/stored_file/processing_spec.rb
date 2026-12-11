@@ -304,6 +304,12 @@ RSpec.describe StoredFile do
       expect(stored_file.limit_for(:size)).to eq(1_000)
     end
 
+    it "makes limit_for 0 for a kind the workspace turned off" do
+      stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "image" => { "enabled" => false } }))
+
+      expect(stored_file.limit_for(:size)).to eq(0)
+    end
+
     it "refuses a file over the workspace's lowered size that the app's own size would take" do
       stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "size" => 1_000 } }))
 
@@ -364,6 +370,18 @@ RSpec.describe StoredFile do
       stored_file.process(stored_file.begin_processing!)
 
       expect(stored_file.reload.failure).to eq("kind_off")
+    end
+
+    it "refuses an SVG once SVGs alone are off, and still takes other images" do
+      workspace = create(:workspace, file_limits: { "svg" => { "enabled" => false } })
+      svg = create(:stored_file, workspace:)
+      svg.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml", identify: false)
+      photo, photo_revision = processing_in(workspace)
+
+      svg.process(svg.begin_processing!)
+      photo.process(photo_revision)
+
+      expect([ svg.reload.failure, photo.reload.state ]).to eq([ "kind_off", "ready" ])
     end
 
     it "changes nothing about a file already ready when a limit is lowered afterwards" do
