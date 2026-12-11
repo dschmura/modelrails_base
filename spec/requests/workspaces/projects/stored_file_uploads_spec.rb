@@ -116,14 +116,36 @@ RSpec.describe "Project stored file uploads", type: :request do
     )
   end
 
-  it "refuses an SVG, creating nothing" do
+  it "accepts an SVG declared at the SVG size as an image" do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml") }
+    upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: StoredFiles.config.svg[:size])
+
+    expect(response).to have_http_status(:ok)
+    expect(StoredFile.last).to have_attributes(kind: "image", state: "waiting")
+  end
+
+  it "refuses an SVG over the SVG size but under the image size, creating nothing" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: StoredFiles.config.svg[:size] + 1) }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.type_not_allowed"))
+    expect(response.parsed_body["error"]).to eq(
+      I18n.t("direct_uploads.too_large", max: ActiveSupport::NumberHelper.number_to_human_size(StoredFiles.config.svg[:size]))
+    )
+  end
+
+  it "still accepts a PNG between the SVG size and the image size" do
+    user, project = project_with(role: "editor")
+    sign_in(user)
+
+    upload(project, byte_size: StoredFiles.config.svg[:size] + 1)
+
+    expect(response).to have_http_status(:ok)
+    expect(StoredFile.last).to have_attributes(kind: "image")
   end
 
   it "keeps the rate limit" do
@@ -193,7 +215,8 @@ RSpec.describe "Project stored file uploads", type: :request do
     upload(project, content_type: "application/pdf", byte_size: limits[:pdf])
 
     expect([ over_pdf, over_image, response.status ]).to eq([ 422, 422, 200 ])
-    expect(limits[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf])
-    expect(limits.slice(:image, :pdf)).to eq(image: StoredFiles.config.image[:size], pdf: StoredFiles.config.pdf[:size])
+    expect(limits[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf image/svg+xml])
+    expect(limits.slice(:image, :pdf, :svg)).to eq(image: StoredFiles.config.image[:size], pdf: StoredFiles.config.pdf[:size],
+                                                   svg: StoredFiles.config.svg[:size])
   end
 end
