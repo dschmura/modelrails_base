@@ -85,12 +85,11 @@ class StoredFile < ApplicationRecord
 
     # In the Hot Cell when it is on: it keeps the deadline and the pixel cap, and its PNG is checked here like the child's.
     def drawn_in_cell(source)
-      Tempfile.create("svg", binmode: true) do |input|
-        Tempfile.create("drawn", binmode: true) do |output|
-          input.write(source) && input.flush && input.rewind
-          StoredFiles::HotCell::Svg::Draw.perform_in_hotcell([ input ], [ output ])
-          output.rewind && output.read
-        end
+      Dir.mktmpdir("svg") do |directory|
+        input, output = %w[upload.svg drawn.png].map { File.join(directory, it) }
+        File.binwrite(input, source)
+        File.open(input, "rb") { |source_file| File.open(output, "wb") { StoredFiles::HotCell::Svg::Draw.perform_in_hotcell([ source_file ], [ it ]) } }
+        File.binread(output)
       end
     rescue ::HotCell::PermanentFailure, ::HotCell::TransientFailure => error
       reason = CELL_REFUSALS.fetch(error.try(:hot_cell_failure)&.cause) { :not_cleaned if error.is_a?(::HotCell::PermanentFailure) }

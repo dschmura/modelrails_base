@@ -275,13 +275,17 @@ RSpec.describe "The stored files operations" do
   describe "SVG drawing with the cell on" do
     def svg_cell = StoredFiles::HotCell::Svg::Draw
 
-    # The operation runs here, and its refusal travels back as the worker would answer it.
+    it "asks the cell for the operation the cell carries" do
+      expect(svg_cell.operation).to eq(svg_operation.operation)
+    end
+
+    # The operation runs here on descriptors that check their access mode, and a refusal travels back as the worker answers it.
     def svg_drawn_in_the_cell_run_here
       payloads = []
       allow(svg_cell).to receive(:enabled?).and_return(true)
       allow(svg_cell).to receive(:perform_in_hotcell) do |inputs, outputs, payload = {}|
         payloads << payload
-        svg_operation.new.perform(inputs, outputs, **payload)
+        svg_operation.new.perform(inputs.map { HotCell::Input.new(it) }, outputs.map { HotCell::Output.new(it) }, **payload)
       rescue HotCell::UnreadableInput => error
         raise HotCell::Failure::Exception.wrap(HotCell::PermanentFailure.new("unreadable"), HotCell::Failure.new(code: "unreadable", cause: error.class.cause))
       end
