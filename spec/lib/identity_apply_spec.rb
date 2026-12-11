@@ -6,6 +6,7 @@ RSpec.describe "Identity#apply" do
   def avatar_upload = fixture_file_upload("avatar.png", "image/png")
   def pdf_named_as_png = fixture_file_upload("stored_files/sample.pdf", "image/png")
   def svg_named_as_png = Rack::Test::UploadedFile.new(StringIO.new(%(<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>)), "image/png", original_filename: "picture.png")
+  def svg_declared_as_svg = Rack::Test::UploadedFile.new(StringIO.new(%(<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>)), "image/svg+xml", original_filename: "picture.svg")
 
   describe UserIdentity do
     describe "source guard" do
@@ -93,15 +94,15 @@ RSpec.describe "Identity#apply" do
         expect([ StoredFile.where(holder: user).count, ActiveStorage::Blob.count ]).to eq([ 0, blobs ])
       end
 
-      it "refuses a PDF or an SVG named as an image before writing anything, keeping the earlier original" do
+      it "refuses a PDF, an SVG named as an image or an SVG declared as one before writing anything, keeping the earlier original" do
         user = create(:user)
         user.identity.apply(image: avatar_upload, image_original: avatar_upload)
         earlier = StoredFile.find_by!(holder: user)
         blobs = ActiveStorage::Blob.count
 
-        results = [ pdf_named_as_png, svg_named_as_png ].map { |upload| user.identity.apply(image: avatar_upload, image_original: upload) }
+        results = [ pdf_named_as_png, svg_named_as_png, svg_declared_as_svg ].map { |upload| user.identity.apply(image: avatar_upload, image_original: upload) }
 
-        expect(results.map(&:error)).to eq([ :invalid, :invalid ])
+        expect(results.map(&:error)).to eq([ :invalid, :invalid, :invalid ])
         expect(results.map(&:error_message)).to all(eq(ActiveModel::Error.new(user, :avatar_original, :invalid).full_message))
         expect(StoredFile.where(holder: user)).to eq([ earlier ])
         expect(ActiveStorage::Blob.count).to eq(blobs)
@@ -433,17 +434,17 @@ RSpec.describe "Identity#apply" do
         expect(workspace.reload.logo).not_to be_attached
       end
 
-      it "refuses a PDF or an SVG named as an image before writing anything, keeping the earlier logo original" do
+      it "refuses a PDF, an SVG named as an image or an SVG declared as one before writing anything, keeping the earlier logo original" do
         workspace = create(:workspace)
         WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: avatar_upload)
         earlier = StoredFile.find_by!(holder: workspace)
         blobs = ActiveStorage::Blob.count
 
-        results = [ pdf_named_as_png, svg_named_as_png ].map do |upload|
+        results = [ pdf_named_as_png, svg_named_as_png, svg_declared_as_svg ].map do |upload|
           WorkspaceIdentity.new(workspace, by: create(:user)).apply(image: avatar_upload, image_original: upload)
         end
 
-        expect(results.map(&:error)).to eq([ :invalid, :invalid ])
+        expect(results.map(&:error)).to eq([ :invalid, :invalid, :invalid ])
         expect(results.map(&:error_message)).to all(eq(ActiveModel::Error.new(workspace, :logo_original, :invalid).full_message))
         expect(StoredFile.where(holder: workspace)).to eq([ earlier ])
         expect(ActiveStorage::Blob.count).to eq(blobs)
