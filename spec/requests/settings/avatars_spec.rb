@@ -354,7 +354,7 @@ RSpec.describe "Account Avatars", type: :request do
         expect(response).to have_http_status(:unprocessable_content)
         user.reload
         expect(user.avatar).not_to be_attached
-        expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
       end
 
       context "with an existing avatar" do
@@ -528,7 +528,7 @@ RSpec.describe "Account Avatars", type: :request do
 
         user.reload
         expect(user.avatar).not_to be_attached
-        expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
       end
     end
 

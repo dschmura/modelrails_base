@@ -344,7 +344,7 @@ RSpec.describe "Workspaces", type: :request do
           expect(response).to have_http_status(:unprocessable_content)
           workspace.reload
           expect(workspace.logo).not_to be_attached
-          expect(workspace.logo_original).not_to be_attached
+          expect(StoredFile.where(holder: workspace)).to be_empty
           expect(workspace.primary_color).not_to eq(999)
         end
 
