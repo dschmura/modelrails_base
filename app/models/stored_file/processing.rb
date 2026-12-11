@@ -14,7 +14,12 @@ class StoredFile < ApplicationRecord
     SVG_CONTENT_TYPE = "image/svg+xml"
 
     included do
-      scope :stuck, -> { where(state: "processing", updated_at: ...STUCK_AFTER.ago) }
+      # An attempt is stuck 30 minutes after it started; a job that never started, only after sweep_after, so a backlog only delays.
+      scope :stuck, -> {
+        processing = where(state: "processing")
+        processing.where(processing_started_at: ...STUCK_AFTER.ago)
+                  .or(processing.where(processing_started_at: nil, updated_at: ...StoredFiles.config.sweep_after.ago))
+      }
     end
 
     # The revision the job is enqueued with: it writes nothing once an edit has moved it on.

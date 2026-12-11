@@ -149,12 +149,17 @@ RSpec.describe StoredFile do
   end
 
   describe ".stuck" do
-    it "is the files left processing for more than 30 minutes" do
-      stuck = travel_to(31.minutes.ago) { create(:stored_file, state: "processing") }
-      travel_to(29.minutes.ago) { create(:stored_file, state: "processing") }
-      travel_to(31.minutes.ago) { create(:stored_file, state: "waiting") }
+    it "is the files whose attempt started over 30 minutes ago, and those never started past sweep_after" do
+      long_ago = StoredFiles.config.sweep_after.ago - 1.minute
+      started = create(:stored_file, state: "processing", processing_started_at: 31.minutes.ago)
+      never_started = travel_to(long_ago) { create(:stored_file, state: "processing") }
+      create(:stored_file, state: "processing", processing_started_at: 29.minutes.ago)
+      travel_to(31.minutes.ago) { create(:stored_file, state: "processing") }
+      travel_to(long_ago) { create(:stored_file, state: "processing") }.update_columns(processing_started_at: 1.minute.ago)
+      travel_to(long_ago) { create(:stored_file, state: "waiting") }
+      create(:stored_file, state: "failed", processing_started_at: 31.minutes.ago)
 
-      expect(described_class.stuck).to contain_exactly(stuck)
+      expect(described_class.stuck).to contain_exactly(started, never_started)
     end
   end
 
