@@ -13,7 +13,7 @@
 - The upload ceilings rise from 10 MB to 20 MB for images and 50 MB for PDFs, with 1 MB for SVGs, set in `config/stored_files.yml`, which a fork owns (`merge=ours`).
 - The full upload behind an avatar or workspace logo is kept as a sealed stored file; the cropper loads its cleaned copy, and only its uploader can download the original.
 - The global direct-upload route refuses every file, and a rich-text field without its own upload route shows no attach button; `DirectUploadsController`'s `ALLOWED_CONTENT_TYPES` and `MAX_BYTE_SIZE` constants are replaced by `RichTextUploadsController::CONTENT_TYPES` and `config/stored_files.yml`.
-- A file pasted from another document in the workspace is copied into the new one; one from another workspace, or one the writer cannot see, is refused with a message.
+- A file pasted from another document in the workspace is copied into the new one with nothing shown, and an upload's file name is kept out of the request log; one from another workspace, or one the writer cannot see, is refused with a message.
 - A document says a file is being prepared, then shows it without a reload once it is ready.
 - An image a rich-text field embedded as a bare blob before stored files is served only as a metadata-stripped copy named `file.<ext>` through the representation redirect route; its raw blob routes and the stock proxy routes answer not found.
 - With the Hot Cell on, stored files are cleaned, read and drawn in the cell (the app still reads the output's width and height with libvips); with it off, production logs a warning at boot, and the production image installs `exiftool` and `qpdf`.
