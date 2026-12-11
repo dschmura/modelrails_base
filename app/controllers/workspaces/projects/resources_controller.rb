@@ -5,6 +5,15 @@ module Workspaces
       include ProjectScoped
       include EnforcesProjectTool
       enforces_tool :docs
+      # A save can copy up to StoredFile::MAX_COPIES_PER_WRITE files, each a processing job, so saves are counted per writer too.
+      rate_limit to: 30, within: 3.minutes, only: [ :create, :update ],
+        by: -> { Current.user&.id || request.remote_ip },
+        with: -> {
+          respond_to do |format|
+            format.turbo_stream { render turbo_stream: error_toast(t("workspaces.projects.resources.rate_limited")), status: :too_many_requests }
+            format.html { redirect_to workspace_project_resources_path(@workspace, @project), alert: t("workspaces.projects.resources.rate_limited") }
+          end
+        }
       before_action :set_resource, only: [ :show, :edit, :update, :destroy ]
       # The allowlist check is what makes the later constantize safe — declared
       # as a filter so an action can't forget it; it halts by redirecting.

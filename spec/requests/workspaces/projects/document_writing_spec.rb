@@ -200,4 +200,74 @@ RSpec.describe "Writing a document in a project", type: :request do
 
     expect([ new_url, edit_url ]).to eq([ upload_path, upload_path ])
   end
+
+  describe "saving at most thirty documents in three minutes" do
+    # The test cache keeps nothing, so the limiter counts in a store of its own; stubbed after sign-in, so signing in is not counted.
+    def count_saves_in_memory
+      saves = ActiveSupport::Cache::MemoryStore.new
+      allow(Rails.cache).to receive(:increment) { |*args, **options| saves.increment(*args, **options) }
+    end
+
+    def save_thirty_times(resource)
+      30.times { update_document(resource, "<p>Another draft</p>") }
+      expect(response).to redirect_to(workspace_project_resource_path(resource.project.workspace, resource.project, resource))
+    end
+
+    def turbo_stream = { "Accept" => "text/vnd.turbo-stream.html, text/html" }
+
+    it "refuses the thirty-first save with a toast and a 429, copying, enqueuing and writing nothing" do
+      project = signed_in_project
+      resource = create(:resource, project:, resourceable: create(:document))
+      held_elsewhere = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: create(:resource, project:).resourceable)
+      count_saves_in_memory
+      save_thirty_times(resource)
+      clear_enqueued_jobs
+
+      expect {
+        patch workspace_project_resource_path(project.workspace, project, resource),
+              params: { resource: { title: resource.title }, document: { body: figure(held_elsewhere) } }, headers: turbo_stream
+      }.not_to change(StoredFile, :count)
+
+      expect(response).to have_http_status(:too_many_requests)
+      expect(response.body).to include(I18n.t("workspaces.projects.resources.rate_limited"))
+      expect(resource.resourceable.reload.body.to_plain_text).to eq("Another draft")
+      expect(StoredFile::ProcessJob).not_to have_been_enqueued
+    end
+
+    it "refuses a new document past the limit too, sending a form without Turbo back to the project's documents" do
+      project = signed_in_project
+      count_saves_in_memory
+      save_thirty_times(create(:resource, project:, resourceable: create(:document)))
+
+      expect { create_document(project, "<p>One more</p>") }.not_to change(Resource, :count)
+
+      expect(response).to redirect_to(workspace_project_resources_path(project.workspace, project))
+      expect(flash[:alert]).to eq(I18n.t("workspaces.projects.resources.rate_limited"))
+    end
+
+    it "saves again once three minutes have passed" do
+      project = signed_in_project
+      resource = create(:resource, project:, resourceable: create(:document))
+      count_saves_in_memory
+      first_save = Time.current.change(usec: 0)
+      travel_to(first_save)
+      save_thirty_times(resource)
+
+      travel_to(first_save + 2.minutes + 59.seconds) { update_document(resource, "<p>Too soon</p>") }
+      expect(flash[:alert]).to eq(I18n.t("workspaces.projects.resources.rate_limited"))
+      travel_to(first_save + 3.minutes + 1.second) { update_document(resource, "<p>Saved later</p>") }
+
+      expect(resource.resourceable.reload.body.to_plain_text).to eq("Saved later")
+    end
+
+    it "counts each writer's saves apart" do
+      project = signed_in_project
+      count_saves_in_memory
+      save_thirty_times(create(:resource, project:, resourceable: create(:document)))
+
+      create_document(signed_in_project, "<p>Their own notes</p>")
+
+      expect(Resource.find_by!(title: "Quarterly notes").resourceable.body.to_plain_text).to eq("Their own notes")
+    end
+  end
 end
