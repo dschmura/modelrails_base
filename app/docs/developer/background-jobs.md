@@ -49,7 +49,7 @@ workers:
 
 ### Why `stored_files` has its own worker
 
-Cleaning an upload can take seconds, so `stored_files` is not one more queue in the shared worker: a burst of uploads there would hold all three threads while a sign-in link waits in `mailers`. Its own worker has one thread, so stored files are processed one at a time and the other three queues keep their three threads. `StoredFile::ProcessJob` also holds a second job for the same stored file while one runs (`limits_concurrency`, for up to 30 minutes, when a row still processing counts as stuck), and is discarded if the file is gone before it runs. See [Stored Files](/docs/developer/stored-files).
+Cleaning an upload can take seconds, so `stored_files` is not one more queue in the shared worker: a burst of uploads there would hold all three threads while a sign-in link waits in `mailers`. Its own worker has one thread, so stored files are processed one at a time and the other three queues keep their three threads. `StoredFile::ProcessJob` also holds a second job for the same stored file (`limits_concurrency`, from when the job is enqueued, for up to 30 minutes), and is discarded if the file is gone before it runs. A row still processing counts as stuck 30 minutes after its attempt started, or, when its job never started, once it was claimed more than `sweep_after` (2 days) ago, so a backlog shorter than that delays files rather than failing them. See [Stored Files](/docs/developer/stored-files).
 
 ### Routing a job to a specific queue
 
