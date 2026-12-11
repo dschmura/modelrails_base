@@ -27,7 +27,7 @@
     <p class="attachment__date text-sm text-text-body"><%= t(".taken_on_html", date: tag.time(l(taken_on, format: :long), datetime: taken_on.iso8601)) %></p>
   <% end %>
   <%# A ready file's owner gets a way to its details page; StoredFilePolicy#update? keeps it from every reader.
-      The uploader check spares other readers that query per file: every holder's owner is its uploader. %>
+      The uploader check spares other readers a query per file; a holder whose owner is not the uploader changes it too (see /docs/developer/stored-files). %>
   <% if stored_file.state == "ready" && Current.user && stored_file.uploader_id == Current.user.id && StoredFilePolicy.new(Current.user, stored_file.attachable).update? %>
     <%# Hand-rolled: the one text button cell, btn-text, is fenced to action rows and drops the underline an in-prose link keeps. %>
     <%= link_to stored_file_details_path(signed_id), class: "attachment__details inline-flex min-h-input min-w-11 items-center justify-center px-2 text-sm text-text-heading underline focus-ring" do %>
