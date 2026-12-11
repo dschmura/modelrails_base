@@ -188,7 +188,7 @@ RSpec.describe StoredFile do
 
     def processing_upload(bytes, declared: "image/svg+xml")
       stored_file = create(:stored_file, details: { "filename" => "bar.svg" })
-      stored_file.upload.attach(io: StringIO.new(bytes), filename: "upload", content_type: declared)
+      stored_file.upload.attach(io: StringIO.new(bytes), filename: "upload", content_type: declared, identify: false)
       [ stored_file, stored_file.begin_processing! ]
     end
 
