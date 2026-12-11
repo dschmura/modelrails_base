@@ -305,6 +305,45 @@ RSpec.describe StoredFile::ProcessJob do
       expect(StoredFile::SvgDrawing).to have_received(:draw).twice
     end
 
+    it "enqueues the retry behind every first run, and a fresh upload with no priority of its own" do
+      stored_file, revision = slow_svg_upload
+      drawings_stopped_at_the_deadline
+
+      described_class.perform_later(stored_file, revision)
+      fresh = enqueued_jobs.last
+      clear_enqueued_jobs
+      described_class.perform_now(stored_file, revision)
+
+      expect(fresh["priority"]).to be_nil
+      expect(enqueued_jobs.last["priority"]).to eq(10)
+    end
+
+    it "gives each error its own count: transient failures between deadlines draw at most six times, then fail too_large" do
+      stored_file, revision = slow_svg_upload
+      drawings = 0
+      allow(StoredFile::SvgDrawing).to receive(:draw) do
+        drawings += 1
+        raise StoredFile::Cleaning::Refused.new(:too_large, deadline: true) if [ 1, 6 ].include?(drawings)
+
+        raise HotCell::TransientFailure, "restarting"
+      end
+
+      perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+
+      expect([ stored_file.reload.state, stored_file.failure, drawings ]).to eq([ "failed", "too_large", 6 ])
+    end
+
+    it "reports the file's id, and nothing the uploader wrote, when the retries run out" do
+      stored_file, revision = slow_svg_upload
+      drawings_stopped_at_the_deadline
+      allow(Rails.error).to receive(:report)
+
+      perform_enqueued_jobs { described_class.perform_later(stored_file, revision) }
+
+      expect(Rails.error).to have_received(:report)
+        .with(an_instance_of(StoredFile::Processing::SlowDrawing), handled: true, severity: :warning, context: { stored_file_id: stored_file.id }, source: "stored_file.process")
+    end
+
     it "fails a drawing refused for its size at once, without a retry" do
       stored_file, revision = slow_svg_upload
       allow(StoredFile::SvgDrawing).to receive(:draw).and_raise(StoredFile::Cleaning::Refused.new(:too_large))
