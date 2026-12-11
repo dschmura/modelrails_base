@@ -126,7 +126,7 @@ class StoredFile < ApplicationRecord
       nil
     end
 
-    # Output from a child that failed or crashed is no whole PNG, so this refuses it as well.
+    # Output from a child or the cell that failed or crashed is no whole PNG, so this refuses it as well.
     def cleaned(bytes)
       raise Refused.new(:not_cleaned) unless whole_png?(bytes) && StoredFile::Cleaning.metadata_free?(bytes, "image/png")
 
