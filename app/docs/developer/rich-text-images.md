@@ -131,7 +131,7 @@ end
 
 - **The call: `authorize` in the subclass's own `create`, before `super`.** The base's `create` calls `verify_authorized` first, so a subclass that never authorizes raises `Pundit::AuthorizationNotPerformedError` before any blob exists. `spec/code_smells/mutating_actions_are_authorized_spec.rb` reads the routed controller's own `create`, so that is where the call has to be. Never use `skip_authorization`. It satisfies both of those checks, and it checks nothing.
 - **The method: a private `upload_workspace`.** It returns the request's scoped workspace, the same one the `authorize` call checked. Here that is `@workspace`, which `WorkspaceScoped` finds from the URL among the signed-in user's own workspaces, and which also gives the policy its `Current.workspace`. Never look the workspace up from a param. If the subclass doesn't define the method, the base raises `NotImplementedError`; if the method returns `nil`, the base raises too. Both happen before any blob or stored file is written.
-- **Don't override the base's limits in a subclass.** `editor_limits` reads the base's `CONTENT_TYPES` and `config/stored_files.yml`, not the subclass's `allowed_content_types` or `max_byte_size`. A subclass that overrides those would refuse files its editor lets through, or let through files its editor refuses. To change what rich text takes, change the base, as [Security](/docs/developer/security) describes under Rich-Text Direct Uploads.
+- **Don't override the base's limits in a subclass.** `editor_limits(workspace)` reads the base's `CONTENT_TYPES` and the workspace's own limits (never above the app's in `config/stored_files.yml`), not the subclass's `allowed_content_types` or `max_byte_size`. A subclass that overrides those would refuse files its editor lets through, or let through files its editor refuses. To change what rich text takes, change the base, as [Security](/docs/developer/security) describes under Rich-Text Direct Uploads.
 
 An upload that no save claims is destroyed by `StoredFilesSweepJob` once it is older than `sweep_after` (see [Sweeping](/docs/developer/stored-files#sweeping)).
 
@@ -147,7 +147,7 @@ This is the editor from the document form (`app/views/workspaces/projects/resour
         error: @note.errors.messages_for(:content).first,
         id: "note_content"
       ) do |field| %>
-    <% limits = Workspaces::NoteUploadsController.editor_limits %>
+    <% limits = Workspaces::NoteUploadsController.editor_limits(@workspace) %>
     <div data-controller="editor-messages"
          data-action="lexxy:file-accept->editor-messages#refuse lexxy:upload-end->editor-messages#uploaded"
          data-editor-messages-types-value="<%= limits[:types].to_json %>"

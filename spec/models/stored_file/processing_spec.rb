@@ -384,13 +384,44 @@ RSpec.describe StoredFile do
       expect([ svg.reload.failure, photo.reload.state ]).to eq([ "kind_off", "ready" ])
     end
 
-    it "changes nothing about a file already ready when a limit is lowered afterwards" do
+    it "enqueues no reprocessing of a ready file when its workspace lowers a limit, and keeps its file" do
       workspace = create(:workspace)
       stored_file = ready_stored_file(workspace:)
-      workspace.update!(file_limits: { "image" => { "size" => 1, "pixels" => 1, "enabled" => false } })
+
+      expect { workspace.update!(file_limits: { "image" => { "size" => 1, "pixels" => 1, "enabled" => false } }) }.not_to have_enqueued_job(StoredFile::ProcessJob)
 
       expect(stored_file.reload).to have_attributes(state: "ready", failure: nil)
       expect(stored_file.file).to be_attached
+    end
+
+    it "leaves a workspace logo's original under the app's limits when images are turned off and lowered" do
+      workspace = create(:workspace, file_limits: { "image" => { "enabled" => false, "size" => 1_000, "pixels" => 1 } })
+      stored_file = create(:stored_file, workspace:, holder: workspace)
+      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+
+      stored_file.process(stored_file.begin_processing!)
+
+      expect(stored_file.reload.state).to eq("ready")
+      expect(stored_file.limit_for(:size)).to eq(StoredFiles.config.image[:size])
+    end
+
+    it "leaves a project logo under the app's limits and its own 5 MB cap when images are turned off and lowered" do
+      project = create(:project)
+      project.workspace.update!(file_limits: { "image" => { "enabled" => false, "size" => 1_000, "pixels" => 1 } })
+      logo = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: create(:user))
+
+      logo.process(logo.revision)
+
+      expect(logo.reload.state).to eq("ready")
+      expect(logo.limit_for(:size)).to eq(5.megabytes)
+    end
+
+    it "governs a file a document holds, once the workspace turned its kind off" do
+      workspace = create(:workspace, file_limits: { "image" => { "enabled" => false } })
+      document = create(:document)
+      stored_file = create(:stored_file, workspace:, holder: document)
+
+      expect(stored_file.limit_for(:size)).to eq(0)
     end
 
     it "keeps the app's limits for a file that belongs to no workspace" do

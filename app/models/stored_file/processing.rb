@@ -38,7 +38,7 @@ class StoredFile < ApplicationRecord
       nil
     end
 
-    # The lowest of the workspace's own limit (the app's, for a file in no workspace) and the holder's; 0 for a kind turned off.
+    # The lowest of the workspace's own limit (the app's, for a logo, avatar or file in no workspace) and the holder's; 0 for a kind turned off.
     def limit_for(key)
       [ workspace_limit(kind, key) || 0, holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
     end
@@ -104,8 +104,12 @@ class StoredFile < ApplicationRecord
       Cleaning.clean_image(source, filename: "upload", pixels: workspace_limit(:image, :pixels), longest_side: workspace_limit(:image, :longest_side))
     end
 
-    # The workspace's own value, never above the app's; false when its admin turned the kind off.
-    def workspace_limit(limit_kind, key) = workspace ? workspace.file_limit(limit_kind, key) : StoredFiles.config[limit_kind.to_sym][key]
+    # The workspace's own value (false when its admin turned the kind off) for files its rich text holds; logos and avatars keep the app's.
+    def workspace_limit(limit_kind, key)
+      return workspace.file_limit(limit_kind, key) if workspace && (holder.nil? || holder.is_a?(WritesRichTextFiles))
+
+      StoredFiles.config[limit_kind.to_sym][key]
+    end
 
     # A PDF's image tags mean something else (its Creator wrote it); an SVG's XML is never handed to exiftool.
     def details_from(source, svg:)
