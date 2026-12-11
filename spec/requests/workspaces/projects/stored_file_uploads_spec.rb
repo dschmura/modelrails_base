@@ -276,6 +276,25 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.kind_off", kind: "Images"))
     end
 
+    it "turns SVGs off alone: refuses a declared SVG with the SVG kind's name and still takes a PNG" do
+      user, project = project_with(role: "editor")
+      project.workspace.update!(file_limits: { "svg" => { "enabled" => false } })
+      sign_in(user)
+
+      expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 1.kilobyte) }
+      refusal = response.parsed_body["error"]
+      upload(project, byte_size: 1.kilobyte)
+
+      expect([ refusal, response.status ]).to eq([ I18n.t("stored_files.kind_off", kind: "SVG images"), 200 ])
+    end
+
+    it "gives the editor the app's own limits when it is asked for none" do
+      limits = Workspaces::Projects::StoredFileUploadsController.editor_limits
+
+      expect(limits).to eq(types: RichTextUploadsController::CONTENT_TYPES, image: StoredFiles.config.image[:size],
+                           pdf: StoredFiles.config.pdf[:size], svg: StoredFiles.config.svg[:size])
+    end
+
     it "still says the type is not allowed for a type the route never takes, whatever is turned off" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "image" => { "enabled" => false } })

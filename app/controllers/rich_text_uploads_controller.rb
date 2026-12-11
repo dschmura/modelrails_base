@@ -6,14 +6,16 @@ class RichTextUploadsController < DirectUploadsController
   SVG_CONTENT_TYPE = "image/svg+xml"
   CONTENT_TYPES = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf] + [ SVG_CONTENT_TYPE ]
 
-  # The workspace's size for each kind, false when off; an SVG is off with the image kind too.
+  # The workspace's size for each kind (the app's, for none), false when off; an SVG is off with the image kind too.
   def self.limits_for(workspace)
+    return StoredFiles.config.slice(:image, :pdf, :svg).transform_values { it[:size] } unless workspace
+
     image = workspace.file_limit(:image, :size)
     { image:, pdf: workspace.file_limit(:pdf, :size), svg: image && workspace.file_limit(:svg, :size) }
   end
 
   # What the editor reads to refuse a file before it uploads; a kind that is off has no types and a size of 0.
-  def self.editor_limits(workspace)
+  def self.editor_limits(workspace = nil)
     limits = limits_for(workspace)
     types = CONTENT_TYPES.select { |type| limits[kind_of(type)] }
     { types:, **limits.transform_values { it || 0 } }
