@@ -19,8 +19,10 @@
        data-editor-messages-types-value="<%= limits[:types].to_json %>"
        data-editor-messages-image-limit-value="<%= limits[:image] %>"
        data-editor-messages-pdf-limit-value="<%= limits[:pdf] %>"
+       data-editor-messages-svg-limit-value="<%= limits[:svg] %>"
        data-editor-messages-image-limit-label-value="<%= number_to_human_size(limits[:image]) %>"
        data-editor-messages-pdf-limit-label-value="<%= number_to_human_size(limits[:pdf]) %>"
+       data-editor-messages-svg-limit-label-value="<%= number_to_human_size(limits[:svg]) %>"
        data-editor-messages-messages-value="<%= t("stored_files.editor").to_json %>">
     <%= fields_for :document, @resourceable do |document_form| %>
       <%= document_form.rich_text_area :body,

@@ -7,8 +7,10 @@ export default class extends Controller {
     types: Array,
     imageLimit: Number,
     pdfLimit: Number,
+    svgLimit: Number,
     imageLimitLabel: String,
     pdfLimitLabel: String,
+    svgLimitLabel: String,
     messages: Object
   }
 
@@ -32,15 +34,25 @@ export default class extends Controller {
       return this.#format(this.messagesValue.type_not_allowed, { name: file.name })
     }
 
-    const pdf = file.type === "application/pdf"
-    const limit = pdf ? this.pdfLimitValue : this.imageLimitValue
+    const kind = this.#kind(file)
+    const { limit, label, message } = this.#limits[kind]
     if (file.size <= limit) return null
 
-    return this.#format(pdf ? this.messagesValue.too_large_pdf : this.messagesValue.too_large_image, {
-      name: file.name,
-      size: this.#megabytes(file.size, limit),
-      limit: pdf ? this.pdfLimitLabelValue : this.imageLimitLabelValue
-    })
+    return this.#format(message, { name: file.name, size: this.#megabytes(file.size, limit), limit: label })
+  }
+
+  #kind(file) {
+    if (file.type === "application/pdf") return "pdf"
+    const svgHeld = this.hasSvgLimitValue && this.svgLimitValue > 0 && this.svgLimitLabelValue
+    return file.type === "image/svg+xml" && svgHeld ? "svg" : "image"
+  }
+
+  get #limits() {
+    return {
+      pdf: { limit: this.pdfLimitValue, label: this.pdfLimitLabelValue, message: this.messagesValue.too_large_pdf },
+      svg: { limit: this.svgLimitValue, label: this.svgLimitLabelValue, message: this.messagesValue.too_large_svg },
+      image: { limit: this.imageLimitValue, label: this.imageLimitLabelValue, message: this.messagesValue.too_large_image }
+    }
   }
 
   // Three significant digits, as number_to_human_size writes them, and more only while a file just over would read as the limit.
