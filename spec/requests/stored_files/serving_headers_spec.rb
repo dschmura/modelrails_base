@@ -7,7 +7,7 @@ RSpec.describe "Stored file serving headers", type: :request do
 
   def svg = %(<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>)
 
-  def sandbox_policy = "sandbox"
+  def sandbox_policy = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
 
   # Routes of the stored_files controllers, and of any controller that inherits StoredFilesController, so its send_bytes.
   def serving_actions(routes = Rails.application.routes.routes)
