@@ -3,10 +3,14 @@
 # A rich-text field's direct-upload route: a subclass authorizes in `create` and defines a private `upload_workspace`.
 # See /docs/developer/stored-files.
 class RichTextUploadsController < DirectUploadsController
-  CONTENT_TYPES = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf]
+  SVG_CONTENT_TYPE = "image/svg+xml"
+  CONTENT_TYPES = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf] + [ SVG_CONTENT_TYPE ]
 
   # What the editor reads to refuse a file before it uploads; see /docs/developer/stored-files.
-  def self.editor_limits = { types: CONTENT_TYPES, image: StoredFiles.config.image[:size], pdf: StoredFiles.config.pdf[:size] }
+  def self.editor_limits
+    { types: CONTENT_TYPES, image: StoredFiles.config.image[:size], pdf: StoredFiles.config.pdf[:size],
+      svg: StoredFiles.config.svg[:size] }
+  end
 
   def create
     verify_authorized
@@ -22,7 +26,9 @@ class RichTextUploadsController < DirectUploadsController
 
   def allowed_content_types = CONTENT_TYPES
 
-  def max_byte_size = StoredFiles.config[kind.to_sym][:size]
+  def max_byte_size = StoredFiles.config[declared_svg? ? :svg : kind.to_sym][:size]
+
+  def declared_svg? = params.dig(:blob, :content_type) == SVG_CONTENT_TYPE
 
   def kind = params.dig(:blob, :content_type) == "application/pdf" ? "pdf" : "image"
 
