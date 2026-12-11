@@ -1,11 +1,12 @@
 # A fork step: moves older documents' images and PDFs onto stored files, once. See /docs/developer/stored-files.
 # The job is looked up by name, so replaying migrations from zero still runs after it is renamed or removed.
 class EnqueueStoredFileRehoming < ActiveRecord::Migration[8.2]
-  def up
-    "StoredFile::RehomeJob".safe_constantize&.perform_later if document_rich_text?
+  def change
+    up_only do
+      job = "StoredFile::RehomeJob".safe_constantize
+      job.set(wait: job::DEPLOY_WAIT).perform_later if job && document_rich_text?
+    end
   end
-
-  def down; end
 
   private
 

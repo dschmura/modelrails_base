@@ -4,6 +4,8 @@ class StoredFile::RehomeJob < ApplicationJob
   BATCH_SIZE = 100
   # Long enough for the stored_files worker to clean a pass's files, well inside the half hour after which one is failed as stuck.
   PASS_WAIT = 5.minutes
+  # The deploy that enqueues the first pass still has the old container serving, which has no such job to run.
+  DEPLOY_WAIT = 10.minutes
 
   # The cursor is the last body reached; `waiting` says an earlier batch of this pass left a node on a file still processing.
   def perform(cursor = nil, waiting = false)
