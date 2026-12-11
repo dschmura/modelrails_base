@@ -305,7 +305,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.type_not_allowed"))
     end
 
-    it "still authorizes before it reads a limit" do
+    it "answers a project viewer with the authorization refusal, never the kind_off one, when the kind is off" do
       user, project = project_with(role: "viewer")
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
       sign_in(user)
