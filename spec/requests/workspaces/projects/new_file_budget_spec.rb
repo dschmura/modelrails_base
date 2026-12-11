@@ -51,11 +51,9 @@ RSpec.describe "One budget of new stored files per writer, spent by uploads and 
   it "takes the uploads a save's copies leave: after fifteen copies, five uploads and no sixth" do
     project = writing_project
     sources = ready_elsewhere(project, 15)
-    document = create(:resource, project:, resourceable: create(:document)).resourceable
     count_new_files_in_memory
 
-    # Saved through write, as the route saves: one request copying many files trips Bullet on a per-copy N+1 left for its own slice.
-    document.write(sources.map { |stored_file| %(<action-text-attachment sgid="#{stored_file.attachable_sgid}"></action-text-attachment>) }.join, by: project.created_by, workspace: project.workspace)
+    document = save_copying(project, sources)
     expect(document.stored_files.count).to eq(15)
     5.times { upload_into(project) }
     expect(response).to have_http_status(:ok)
@@ -68,13 +66,12 @@ RSpec.describe "One budget of new stored files per writer, spent by uploads and 
   it "gives back a refused save's files, so the last one left can still be copied" do
     project = writing_project
     sources = ready_elsewhere(project, 3)
-    refused = create(:resource, project:, resourceable: create(:document)).resourceable
     count_new_files_in_memory
     19.times { upload_into(project) }
 
-    # Through write, as the fifteen-copy save above, for the same Bullet N+1.
-    refused.write(sources.take(2).map { |stored_file| %(<action-text-attachment sgid="#{stored_file.attachable_sgid}"></action-text-attachment>) }.join, by: project.created_by, workspace: project.workspace)
-    expect(refused.errors.details[:body]).to eq([ { error: :new_files_spent } ])
+    refused = save_copying(project, sources.take(2))
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response.body).to include(spent_message)
     saved = save_copying(project, sources.drop(2))
 
     expect([ refused.stored_files.count, saved.stored_files.count ]).to eq([ 0, 1 ])
