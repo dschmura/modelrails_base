@@ -212,6 +212,62 @@ RSpec.describe StoredFile::SvgDrawing do
 
       expect { Process.wait(pids.sole, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
     end
+
+    it "writes nothing to stderr when it stops a drawing at the deadline" do
+      expect { refused_reason(turbulent_svg, deadline: 1) }.not_to output.to_stderr_from_any_process
+    end
+
+    it "has the drawing process end itself at the deadline, as it must when no parent is left to kill it" do
+      command = [ RbConfig.ruby, described_class::RASTERIZER.to_s, StoredFiles.config.image.pixels.to_s, "4096", "1" ]
+      status = Open3.popen2(*command, pgroup: true) do |stdin, stdout, waiter|
+        stdin.write(turbulent_svg)
+        stdin.close
+        waiter.join(5) || Process.kill("KILL", -waiter.pid)
+        stdout.read
+        waiter.value
+      end
+
+      expect(status.exitstatus).to eq(described_class::TOO_SLOW)
+    end
+  end
+
+  describe "trusting only a whole PNG from the drawing process" do
+    def png_chunk(type, data = "".b) = [ data.bytesize ].pack("N") + type.b + data + [ Zlib.crc32(type + data) ].pack("N")
+
+    def genuine_png = Vips::Image.black(4, 4).write_to_buffer(".png", strip: true)
+
+    def png_with_sides(width, height)
+      genuine_png.sub(/IHDR.{13}.{4}/mn) { |chunk| png_chunk("IHDR", [ width, height ].pack("NN") + chunk.byteslice(12, 5))[4..] }
+    end
+
+    def refused_for_output(bytes)
+      Dir.mktmpdir do |directory|
+        File.binwrite(File.join(directory, "output.png"), bytes)
+        File.write(File.join(directory, "child.rb"), %($stdout.binmode.write(File.binread(#{File.join(directory, 'output.png').dump}))\n))
+        stub_const("StoredFile::SvgDrawing::RASTERIZER", Pathname(File.join(directory, "child.rb")))
+        refused_reason(plain_svg)
+      end
+    end
+
+    it "keeps a whole PNG" do
+      expect(refused_for_output(genuine_png)).to have_attributes(width: 4, height: 4)
+    end
+
+    it "refuses bytes after IEND" do
+      expect(refused_for_output(genuine_png + "<p>after</p>")).to eq(:not_cleaned)
+    end
+
+    it "refuses an XMP chunk after IEND, even when another IEND ends the file" do
+      expect(refused_for_output(genuine_png + png_chunk("iTXt", "XML:com.adobe.xmp\0\0\0\0\0<x/>".b) + png_chunk("IEND"))).to eq(:not_cleaned)
+    end
+
+    it "refuses a header wider than the longest side" do
+      expect(refused_for_output(png_with_sides(StoredFiles.config.image.longest_side + 1, 4))).to eq(:not_cleaned)
+    end
+
+    it "keeps a header exactly the longest side" do
+      expect(refused_for_output(png_with_sides(StoredFiles.config.image.longest_side, 4))).not_to be_a(Symbol)
+    end
   end
 
   describe ".suggested_alt" do
@@ -299,7 +355,7 @@ RSpec.describe StoredFile::SvgDrawing do
     it "never reads a local file into the drawing, even past the checks" do
       Dir.mktmpdir do |directory|
         source = svg(%(<image href="file://#{red_png_in(directory)}" width="40" height="20"/><image href="red.png" width="40" height="20"/>))
-        arguments = [ described_class::RASTERIZER.to_s, StoredFiles.config.image.pixels.to_s, "4096" ]
+        arguments = [ described_class::RASTERIZER.to_s, StoredFiles.config.image.pixels.to_s, "4096", "10" ]
         png, status = Open3.capture2(RbConfig.ruby, *arguments, stdin_data: source, binmode: true, chdir: directory)
 
         expect([ status.success?, Vips::Image.new_from_buffer(png, "").extract_band(0).max ]).to eq([ true, 0.0 ])
