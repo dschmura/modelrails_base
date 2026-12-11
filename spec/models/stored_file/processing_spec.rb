@@ -91,9 +91,10 @@ RSpec.describe StoredFile do
       stored_file, revision = travel_to(claimed_at) { claimed_upload }
       seen = rows_while_cleaning(stored_file)
 
+      before = Time.current
       stored_file.process(revision)
 
-      expect(seen.sole["processing_started_at"]).to be_within(1.second).of(Time.current)
+      expect(seen.sole["processing_started_at"]).to be_between(before, Time.current)
       expect(seen.sole["updated_at"]).to eq(claimed_at)
     end
 
