@@ -137,4 +137,39 @@ RSpec.describe Workspace, type: :model do
       expect(build(:workspace, file_limits: { "pdf" => 1 })).not_to be_valid
     end
   end
+
+  describe "file_limits messages" do
+    it "words each refusal as a sentence an admin can read, without the attribute's name" do
+      messages = {
+        { "pdf" => { "size" => 52_428_801 } } => "PDFs can be at most 50 MB.",
+        { "image" => { "pixels" => 100_000_001 } } => "Images can be at most 100,000,000 pixels.",
+        { "image" => { "longest_side" => 4_097 } } => "Images can be at most 4,096 pixels on the longest side.",
+        { "image" => { "size" => 0 } } => "Images: the file size must be at least 1.",
+        { "svg" => { "size" => "big" } } => "SVG images: the file size must be a whole number.",
+        { "pdf" => { "pixels" => 1 } } => "PDFs have no pixel count limit.",
+        { "video" => { "size" => 1 } } => "\"video\" isn't a kind of file we keep.",
+        { "pdf" => { "enabled" => "no" } } => "PDFs must be turned on or off.",
+        { "pdf" => 1 } => "File limits must be listed by kind of file."
+      }
+
+      rendered = messages.keys.map { |limits| build(:workspace, file_limits: limits).tap(&:valid?).errors.messages_for(:file_limits) }
+
+      expect(rendered).to eq(messages.values.map { |message| [ message ] })
+    end
+
+    it "has a label and a ceiling wording for every kind and limit the app configures" do
+      limits = StoredFiles.config.select { |_, value| value.is_a?(Hash) }
+
+      expect(limits.keys.reject { |kind| I18n.exists?("stored_files.limits.kinds.#{kind}") }).to eq([])
+      expect(limits.values.flat_map(&:keys).uniq.reject { |key| I18n.exists?("stored_files.limits.keys.#{key}") }).to eq([])
+      expect(limits.values.flat_map(&:keys).uniq.reject { |key| key == :size || I18n.exists?("stored_files.limits.values.#{key}") }).to eq([])
+    end
+
+    it "keeps the ceiling an integer in the details" do
+      workspace = build(:workspace, file_limits: { "pdf" => { "size" => StoredFiles.config.pdf[:size] + 1 } })
+      workspace.valid?
+
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, kind: "pdf", key: "size", ceiling: StoredFiles.config.pdf[:size] } ])
+    end
+  end
 end
