@@ -464,9 +464,9 @@ RSpec.describe StoredFile do
       expect(stored_file.preview_upload.last).to eq("image/jpeg")
     end
 
-    it "refuses a waiting PDF without downloading its upload" do
+    it "refuses a waiting PDF row, whatever type its upload declares, without downloading its upload" do
       stored_file = create(:stored_file, kind: "pdf", state: "waiting")
-      stored_file.upload.attach(io: StringIO.new("%PDF-1.4"), filename: "upload", content_type: "application/pdf")
+      stored_file.upload.attach(io: StringIO.new("%PDF-1.4"), filename: "upload", content_type: "application/octet-stream")
       allow_any_instance_of(ActiveStorage::Blob).to receive(:download).and_raise("downloaded")
 
       expect(stored_file.preview_upload).to be_nil
