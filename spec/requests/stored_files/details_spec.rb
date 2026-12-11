@@ -44,7 +44,7 @@ RSpec.describe "A stored file's details", type: :request do
       expect(Nokogiri::HTML(response.body).at_css("tbody time")["datetime"]).to eq("2026-05-04")
     end
 
-    it "shortens a long description in the page title, keeping it whole in the heading" do
+    it "shortens a long description to the same short name in the page title and the heading" do
       stored_file = owned_file
       words = ("A lighthouse on a grey shore at dusk, " * 10).strip
       stored_file.update!(description: words)
@@ -52,10 +52,11 @@ RSpec.describe "A stored file's details", type: :request do
 
       get details_path_for(stored_file)
 
-      title = Nokogiri::HTML(response.body).at_css("title").text
-      expect(title.length).to be <= 120
-      expect(title).to include("…").and start_with("Details of “A lighthouse on a grey shore")
-      expect(Nokogiri::HTML(response.body).at_css("h1").text.squish).to eq(I18n.t("stored_files.details.show.title_named", name: words))
+      page = Nokogiri::HTML(response.body)
+      heading = page.at_css("h1").text.squish
+      expect(heading.length).to be <= 120
+      expect(heading).to end_with("…”").and start_with("Details of “A lighthouse on a grey shore")
+      expect(page.at_css("title").text).to start_with(heading)
     end
 
     it "names an undescribed file by its kind" do

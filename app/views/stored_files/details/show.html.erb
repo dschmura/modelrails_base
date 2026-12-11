@@ -2,9 +2,9 @@
 <% path = stored_file_details_path(signed_id) %>
 <% details = @stored_file.details.to_h %>
 <% pdf = @stored_file.kind == "pdf" %>
-<% title = if @stored_file.description.present? then t(".title_named", name: @stored_file.description) elsif pdf then t(".title_pdf") else t(".title_image") end %>
+<% title = if @stored_file.description.present? then t(".title_named", name: @stored_file.description.truncate(60, separator: " ", omission: "…")) elsif pdf then t(".title_pdf") else t(".title_image") end %>
 <% resource = @stored_file.holder.resource if @stored_file.holder.is_a?(Document) %>
-<% content_for(:title) { @stored_file.description.present? ? t(".title_named", name: @stored_file.description.truncate(60, separator: " ", omission: "…")) : title } %>
+<% content_for(:title) { title } %>
 <%# Each change redirects back here; the morph keeps the page where it was and data-focus-key re-focuses the pressed control. %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
