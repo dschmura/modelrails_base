@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.2].define(version: 2026_12_11_000000) do
+ActiveRecord::Schema[8.2].define(version: 2026_12_11_010000) do
   create_table "access_requests", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "note"
@@ -323,6 +323,7 @@ ActiveRecord::Schema[8.2].define(version: 2026_12_11_000000) do
     t.integer "height"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "processing_started_at"
     t.index ["holder_type", "holder_id"], name: "index_stored_files_on_holder_type_and_holder_id"
     t.index ["state"], name: "index_stored_files_on_state"
     t.index ["uploader_id"], name: "index_stored_files_on_uploader_id"
