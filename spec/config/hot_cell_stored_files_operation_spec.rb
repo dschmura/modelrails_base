@@ -231,6 +231,21 @@ RSpec.describe "The stored files operations" do
     expect(svg_operation.unreadable).to include(Vips::Error)
   end
 
+  it "opens the SVG with libvips's SVG loader and never one that sniffs" do
+    sniffing = %i[new_from_buffer new_from_file new_from_source]
+    sniffing.each { allow(Vips::Image).to receive(it).and_call_original }
+
+    drawn_in_operation(sized_svg(4, 4))
+
+    sniffing.each { expect(Vips::Image).not_to have_received(it) }
+  end
+
+  it "answers an SVG over the size limit as unreadable without drawing it" do
+    padded = sized_svg(4, 4).sub("<rect", "<!--#{"x" * StoredFiles.config.svg[:size]}--><rect")
+
+    expect { drawn_in_operation(padded) }.to raise_error(HotCell::UnreadableInput, /size limit/)
+  end
+
   it "answers unreadable input when asked with options" do
     expect { drawn_in_operation(sized_svg(4, 4), scale: 8) }.to raise_error(HotCell::UnreadableInput)
   end
