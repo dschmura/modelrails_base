@@ -40,6 +40,7 @@ What a fork maintainer needs first. Each point links to the section that explain
 - **Key.** Derived from the app's Active Record encryption primary key, using the label `stored file originals`. The derived key is separate from anything Active Record encrypts itself.
 - **Bound to its record.** The stored file's id is authenticated along with the bytes, so an original opens only under the record it was sealed for. Opening it under another id, or after any byte changed, raises `StoredFile::Original::Unreadable`.
 - **Rotation.** The newest primary key encrypts. Every key the app still holds is tried, newest first, to decrypt, so adding a new primary key keeps older originals readable. An original sealed under a key the app no longer holds cannot be read.
+- **Plain until processing.** The raw `upload` is an ordinary, unsealed blob until [processing](#processing) seals the original: up to `sweep_after` for an unclaimed upload, and up to 30 minutes plus a sweep interval for a row an unexpected error left `processing`. `copy_for` and [re-homing](#files-from-before-release-1) also write originals back out as raw uploads, which the job seals again. Nothing serves these blobs: the stock blob routes refuse them, no signed blob id is ever sent, and the disk route needs a signed key.
 - **Configuration.** With no Active Record encryption primary key configured, sealing raises Active Record's own configuration error rather than falling back to anything.
 
 ## The record and who may see a file

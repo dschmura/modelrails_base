@@ -455,4 +455,29 @@ RSpec.describe StoredFile do
       expect { stored_file.sized(300) }.to raise_error(ArgumentError)
     end
   end
+
+  describe "#preview_upload" do
+    it "answers a waiting image's bytes and type" do
+      stored_file = create(:stored_file, state: "waiting")
+      stored_file.upload.attach(io: StringIO.new(File.binread(Rails.root.join("spec/fixtures/files/stored_files/gps.jpg"))), filename: "upload", content_type: "image/jpeg")
+
+      expect(stored_file.preview_upload.last).to eq("image/jpeg")
+    end
+
+    it "refuses a waiting PDF row, whatever type its upload declares, without downloading its upload" do
+      stored_file = create(:stored_file, kind: "pdf", state: "waiting")
+      stored_file.upload.attach(io: StringIO.new("opaque bytes"), filename: "upload", content_type: "application/octet-stream")
+      allow_any_instance_of(ActiveStorage::Blob).to receive(:download).and_raise("downloaded")
+
+      expect(stored_file.preview_upload).to be_nil
+    end
+
+    it "refuses an image row whose upload is declared a PDF without downloading it" do
+      stored_file = create(:stored_file, state: "waiting")
+      stored_file.upload.attach(io: StringIO.new("%PDF-1.4"), filename: "upload", content_type: "application/pdf")
+      allow_any_instance_of(ActiveStorage::Blob).to receive(:download).and_raise("downloaded")
+
+      expect(stored_file.preview_upload).to be_nil
+    end
+  end
 end

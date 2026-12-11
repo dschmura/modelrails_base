@@ -29,7 +29,7 @@ class StoredFile < ApplicationRecord
 
     # The raw upload and the type its bytes are, for an image still waiting or processing; else nil.
     def preview_upload
-      return unless upload.attached? && state.in?(%w[waiting processing])
+      return unless kind == "image" && upload.attached? && upload.content_type != "application/pdf" && state.in?(%w[waiting processing])
 
       bytes = upload.download
       type = Marcel::MimeType.for(StringIO.new(bytes))
