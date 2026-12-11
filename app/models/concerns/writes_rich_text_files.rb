@@ -22,7 +22,9 @@ module WritesRichTextFiles
     decided = named.values.uniq.index_with { |stored_file| decision(stored_file, by:, workspace:) }
     refused = refusals(decided, legacy)
     return refuse(refused) if refused.any?
-    return refuse_copying_too_many if decided.count { |_, verb| verb == :copy } > StoredFile::MAX_COPIES_PER_WRITE
+    copying = decided.count { |_, verb| verb == :copy }
+    return refuse_copying_too_many if copying > StoredFile::MAX_COPIES_PER_WRITE
+    return refuse([ :new_files_spent ]) unless StoredFile::NewFileBudget.spend(by, copying)
 
     transaction do
       save! if new_record?
