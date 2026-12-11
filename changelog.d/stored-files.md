@@ -17,4 +17,5 @@
 - A document says a file is being prepared, then shows it without a reload once it is ready.
 - An image a rich-text field embedded as a bare blob before stored files is served only as a metadata-stripped copy named `file.<ext>` through the representation redirect route; its raw blob routes and the stock proxy routes answer not found.
 - With the Hot Cell on, stored files are cleaned, read and drawn in the cell (the app still reads the output's width and height with libvips); with it off, production logs a warning at boot, and the production image installs `exiftool` and `qpdf`.
+- A document save copies at most 20 files from other documents, document saves are rate-limited to 30 per writer in 3 minutes, and uploads and copies share one budget of 20 new stored files per writer in 3 minutes, kept in the production cache store.
 - A stored file counts as stuck 30 minutes after its processing starts, not after it is claimed, so a backlog on the processing queue delays files instead of failing them.
