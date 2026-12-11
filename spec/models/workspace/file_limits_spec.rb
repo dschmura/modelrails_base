@@ -12,6 +12,16 @@ RSpec.describe Workspace, type: :model do
       expect(workspace.file_limit(:pdf, :size)).to eq(StoredFiles.config.pdf[:size])
     end
 
+    it "falls back to the app's ceiling and logs a warning, naming the workspace and key, for a stored value that is not an integer" do
+      workspace = create(:workspace)
+      workspace.update_column(:file_limits, { "image" => { "size" => "1000", "enabled" => "false" } })
+      allow(Rails.logger).to receive(:warn)
+
+      expect(workspace.file_limit(:image, :size)).to eq(StoredFiles.config.image[:size])
+
+      expect(Rails.logger).to have_received(:warn).with(a_string_including("workspace #{workspace.id}", "image", "size"))
+    end
+
     it "lowers a ceiling" do
       workspace = build(:workspace, file_limits: { "pdf" => { "size" => 1.megabyte } })
 

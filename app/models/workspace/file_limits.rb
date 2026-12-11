@@ -19,10 +19,18 @@ class Workspace < ApplicationRecord
       own = own_file_limits.fetch(kind.to_s, {})
       return false if own["enabled"] == false
 
-      [ ceiling, own[key.to_s] ].compact.min
+      [ ceiling, integer_limit(kind, key, own[key.to_s]) ].compact.min
     end
 
     private
+
+    # Stored data is never trusted to raise: anything but an Integer is ignored, and says so in the log.
+    def integer_limit(kind, key, value)
+      return value if value.nil? || value.is_a?(Integer)
+
+      Rails.logger.warn("workspace #{id}: file_limits #{kind} #{key} is not a whole number, using the app's limit")
+      nil
+    end
 
     def own_file_limits
       file_limits.is_a?(Hash) ? file_limits.deep_stringify_keys.select { |_, limits| limits.is_a?(Hash) } : {}
