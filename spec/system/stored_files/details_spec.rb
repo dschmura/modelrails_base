@@ -113,6 +113,20 @@ RSpec.describe "A stored file's details page", type: :system do
     expect(stored_file.reload.description).to eq("A red lighthouse on a grey shore")
   end
 
+  it "keeps the suggestion button after the owner saves their own description, and it still fills the field" do
+    owner_on_the_details_page(details: { "alt" => "A lighthouse at dusk" })
+    description = I18n.t("stored_files.details.show.description.label")
+
+    fill_in description, with: "My own words"
+    page.execute_script("document.querySelector('[data-controller=suggestion]').keptByMorph = true")
+    click_button I18n.t("stored_files.details.show.description.save")
+
+    expect(page).to have_text(I18n.t("stored_files.details.update.described"))
+    expect(page.evaluate_script("document.querySelector('[data-controller=suggestion]').keptByMorph")).to be(true)
+    click_button I18n.t("stored_files.details.show.description.use")
+    expect(page).to have_field(description, with: "A lighthouse at dusk")
+  end
+
   it "lets the details table scroll sideways on a 320 pixel screen, so no button is cut off, passing AAA in both themes" do
     with_viewport(320) do
       owner_on_the_details_page(details: { "taken_at" => "2026-05-04T10:20:30+02:00", "filename" => "a-very-long-file-name-without-any-breaks-at-all.jpg" })
