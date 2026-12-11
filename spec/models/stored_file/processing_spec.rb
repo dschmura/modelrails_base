@@ -181,6 +181,112 @@ RSpec.describe StoredFile do
     end
   end
 
+  describe "an SVG original" do
+    include StoredFileFixtures
+
+    def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>A red bar</title><desc>Sales  rose</desc><!--#{" " * padding}--><rect width="40" height="20" fill="red"/></svg>)
+
+    def processing_upload(bytes, declared: "image/svg+xml")
+      stored_file = create(:stored_file, details: { "filename" => "bar.svg" })
+      stored_file.upload.attach(io: StringIO.new(bytes), filename: "upload", content_type: declared, identify: false)
+      [ stored_file, stored_file.begin_processing! ]
+    end
+
+    def padded_to(size) = bar_svg(padding: size - bar_svg.bytesize)
+
+    it "is drawn to a PNG, made ready with its sized copies like any image" do
+      stored_file, revision = processing_upload(bar_svg)
+
+      stored_file.process(revision)
+
+      stored_file.reload
+      expect([ stored_file.state, stored_file.original_content_type, stored_file.width, stored_file.height ]).to eq([ "ready", "image/svg+xml", 40, 20 ])
+      expect([ stored_file.file.content_type, stored_file.file.filename.to_s, stored_file.file.blob.variant_records.count ]).to eq([ "image/png", "file.png", StoredFile::SIZES.size ])
+    end
+
+    it "is known by its bytes, so an SVG declared as a PNG is drawn" do
+      stored_file, revision = processing_upload(bar_svg, declared: "image/png")
+
+      stored_file.process(revision)
+
+      expect([ stored_file.reload.original_content_type, stored_file.file.content_type ]).to eq([ "image/svg+xml", "image/png" ])
+    end
+
+    it "is known by its bytes, so a JPEG declared as an SVG is cleaned as a JPEG" do
+      stored_file, revision = processing_upload(fixture_bytes("gps.jpg"))
+
+      stored_file.process(revision)
+
+      expect([ stored_file.reload.original_content_type, stored_file.file.content_type ]).to eq([ "image/jpeg", "image/jpeg" ])
+    end
+
+    it "keeps its title and description as the suggested alt, beside the details it held" do
+      stored_file, revision = processing_upload(bar_svg)
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.details).to eq("filename" => "bar.svg", "alt" => "A red bar — Sales rose")
+    end
+
+    it "keeps its suggested alt to the text rules of every other detail" do
+      title = "Sales\u202E#{"a" * StoredFile::Details::TEXT_LIMIT}"
+      stored_file, revision = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><title>#{title}</title></svg>))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.details["alt"]).to eq("Sales #{"a" * (StoredFile::Details::TEXT_LIMIT - 6)}")
+    end
+
+    it "is never read by exiftool" do
+      allow(StoredFile::Details).to receive(:extract).and_call_original
+      stored_file, revision = processing_upload(bar_svg)
+
+      stored_file.process(revision)
+
+      expect(StoredFile::Details).not_to have_received(:extract)
+    end
+
+    it "writes no alt into its node or its description" do
+      project = create(:project)
+      document = create(:resource, project:).resourceable
+      stored_file = create(:stored_file, uploader: project.created_by, workspace: project.workspace)
+      stored_file.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml")
+      document.write(%(<action-text-attachment sgid="#{stored_file.attachable_sgid}" content-type="image/svg+xml" alt=""></action-text-attachment>),
+                     by: project.created_by, workspace: project.workspace)
+
+      stored_file.process(stored_file.reload.revision)
+
+      expect([ stored_file.reload.state, stored_file.description, stored_nodes(document).sole["alt"] ]).to eq([ "ready", nil, "" ])
+    end
+
+    it "is refused as too large past the SVG limit, before it is drawn" do
+      allow(StoredFile::SvgDrawing).to receive(:draw).and_call_original
+      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size] + 1))
+
+      stored_file.process(revision)
+
+      expect([ stored_file.reload.state, stored_file.failure ]).to eq([ "failed", "too_large" ])
+      expect(StoredFile::SvgDrawing).not_to have_received(:draw)
+    end
+
+    it "is refused as no PDF, never held to the SVG limit, when uploaded as a PDF" do
+      stored_file = create(:stored_file, kind: "pdf")
+      stored_file.upload.attach(io: StringIO.new(padded_to(StoredFiles.config.svg[:size] + 1)), filename: "upload", content_type: "application/pdf")
+
+      stored_file.process(stored_file.begin_processing!)
+
+      expect(stored_file.reload.failure).to eq("not_allowed")
+    end
+
+    it "is drawn at exactly the SVG limit" do
+      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size]))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.state).to eq("ready")
+    end
+  end
+
   describe "#sized" do
     def ready_file(width, height)
       stored_file = create(:stored_file, state: "ready")

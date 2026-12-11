@@ -8,6 +8,8 @@ class StoredFile < ApplicationRecord
     STUCK_AFTER = 30.minutes
     # The srcset widths, made once by the job: the route serves only these and never transforms on request.
     SIZES = [ 320, 640, 1280, 2048 ].freeze
+    # Known by its bytes, never its declared type; an image whose bytes are an SVG is drawn to a PNG.
+    SVG_CONTENT_TYPE = "image/svg+xml"
 
     included do
       scope :stuck, -> { where(state: "processing", updated_at: ...STUCK_AFTER.ago) }
@@ -66,11 +68,14 @@ class StoredFile < ApplicationRecord
         return refuse(revision, "too_large") unless copied_within(limit_for(:size), source)
 
         original_content_type = Marcel::MimeType.for(rewound(source))
-        cleaned = cleaned_from(rewound(source))
+        svg = kind == "image" && original_content_type == SVG_CONTENT_TYPE
+        return refuse(revision, "too_large") if svg && source.size > StoredFiles.config.svg[:size]
+
+        cleaned = cleaned_from(rewound(source), svg:)
         # A rewrite can grow a file, so the cleaned copy is held to the same limit before anything is stored.
         return refuse(revision, "too_large") if cleaned.bytes.bytesize > limit_for(:size)
 
-        found = details_from(rewound(source))
+        found = details_from(rewound(source), svg:)
         made = made_blobs(cleaned, rewound(source).read)
         return purge_made(made) unless committed?(revision, made, state: "ready", details: details.to_h.merge(found), width: cleaned.width, height: cleaned.height,
                                                   original_content_type:, original_key_fingerprint: Original.fingerprint(Original.key))
@@ -83,10 +88,20 @@ class StoredFile < ApplicationRecord
 
     private
 
-    def cleaned_from(source) = kind == "pdf" ? PdfCleaning.clean(source) : Cleaning.clean_image(source, filename: "upload")
+    def cleaned_from(source, svg:)
+      return PdfCleaning.clean(source) if kind == "pdf"
+      return SvgDrawing.draw(source) if svg
 
-    # Details reads image tags, which in a PDF mean something else: its Creator is the program that wrote it.
-    def details_from(source) = kind == "pdf" ? {} : Details.extract(source, filename: details&.dig("filename"))
+      Cleaning.clean_image(source, filename: "upload")
+    end
+
+    # A PDF's image tags mean something else (its Creator wrote it); an SVG's XML is never handed to exiftool.
+    def details_from(source, svg:)
+      return {} if kind == "pdf"
+      return { "alt" => Details.text(SvgDrawing.suggested_alt(source)) }.compact if svg
+
+      Details.extract(source, filename: details&.dig("filename"))
+    end
 
     # Writes only while the row is still processing at this revision: a later edit always wins.
     def concluded?(revision, **changes)
