@@ -20,7 +20,7 @@ class StoredFile < ApplicationRecord
     # Linux only (macOS refuses the limit): 4 GB, since a canvas-wide 4096 px blur failed to draw within 2 GB.
     MEMORY = RUBY_PLATFORM.include?("linux") ? { rlimit_as: 4.gigabytes } : {}
     # What the cell's failures mean here; another permanent one is :not_cleaned, and a transient one raises for the job's retry.
-    CELL_REFUSALS = { "too_many_pixels" => :too_many_pixels, ::HotCell::Codes::DEADLINE => :too_large, ::HotCell::Codes::MEMORY => :too_large, ::HotCell::Codes::FSIZE => :too_large }.freeze
+    CELL_REFUSALS = { "too_many_pixels" => :too_many_pixels, ::HotCell::Codes::MEMORY => :too_large, ::HotCell::Codes::FSIZE => :too_large }.freeze
 
     module_function
 
@@ -74,7 +74,7 @@ class StoredFile < ApplicationRecord
         readers = [ stdout, stderr ].map { |stream| reader(stream) }
         finished = finished?(waiter, deadline)
         writer.join
-        raise Refused.new(:too_large) unless finished
+        raise Refused.new(:too_large, deadline: true) unless finished
 
         output, = readers.map(&:value)
         raise Refused.new(:too_many_pixels) if waiter.value.exitstatus == TOO_MANY_PIXELS
@@ -92,7 +92,10 @@ class StoredFile < ApplicationRecord
         File.binread(output)
       end
     rescue ::HotCell::PermanentFailure, ::HotCell::TransientFailure => error
-      reason = CELL_REFUSALS.fetch(error.try(:hot_cell_failure)&.cause) { :not_cleaned if error.is_a?(::HotCell::PermanentFailure) }
+      cause = error.try(:hot_cell_failure)&.cause
+      raise Refused.new(:too_large, deadline: true) if cause == ::HotCell::Codes::DEADLINE
+
+      reason = CELL_REFUSALS.fetch(cause) { :not_cleaned if error.is_a?(::HotCell::PermanentFailure) }
       raise reason ? Refused.new(reason) : error
     end
 

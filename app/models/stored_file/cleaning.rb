@@ -10,10 +10,14 @@ class StoredFile < ApplicationRecord
     class Refused < StandardError
       attr_reader :reason
 
-      def initialize(reason)
+      # A deadline refusal keeps its reason, so what is stored is unchanged; the flag marks it for the job to read.
+      def initialize(reason, deadline: false)
         @reason = reason
+        @deadline = deadline
         super(reason.to_s)
       end
+
+      def deadline? = @deadline
     end
 
     Cleaned = Data.define(:bytes, :content_type, :extension, :width, :height)
