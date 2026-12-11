@@ -21,6 +21,16 @@ en:
         not_an_integer: "%{kind}: the %{limit} must be a whole number."
         unknown_key: "%{kind} have no %{limit} limit."
         unknown_kind: "\"%{kind}\" isn't a kind of file we keep."
+      form:
+        accept:
+          image: "Accept images"
+          pdf: "Accept PDFs"
+          svg: "Accept SVG images"
+        description: "These limits cover files in documents and rich text. Logos and avatars keep the app's own limits."
+        size_hint: "Leave empty to use the app's limit: up to %{max}."
+        size_label: "Largest file (MB)"
+        submit: "Save file limits"
+        title: "File limits"
       kinds:
         image: "Images"
         pdf: "PDFs"

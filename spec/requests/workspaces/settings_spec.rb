@@ -42,6 +42,74 @@ RSpec.describe "Workspace Settings", type: :request do
       end
     end
 
+    describe "PATCH file limits" do
+      it "stores a size entered in megabytes as bytes" do
+        workspace = create(:workspace)
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
+        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 20 * 1024 * 1024 } })
+      end
+
+      it "stores a fractional megabyte size as whole bytes" do
+        workspace = create(:workspace)
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { svg: { size_mb: "0.5" } } } }
+        expect(workspace.reload.file_limits).to eq({ "svg" => { "size" => 524_288 } })
+      end
+
+      it "turns a kind off and back on" do
+        workspace = create(:workspace)
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { svg: { enabled: "0" } } } }
+        expect(workspace.reload.file_limits).to eq({ "svg" => { "enabled" => false } })
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { svg: { enabled: "1" } } } }
+        expect(workspace.reload.file_limits).to eq({})
+      end
+
+      it "removes a limit whose field is left empty, keeping the limits the form does not carry" do
+        workspace = create(:workspace, file_limits: { "pdf" => { "size" => 5.megabytes }, "image" => { "pixels" => 1000 } })
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "" } } } }
+        expect(workspace.reload.file_limits).to eq({ "image" => { "pixels" => 1000 } })
+      end
+
+      it "refuses a size above the app's limit with the message, keeping what was typed" do
+        workspace = create(:workspace)
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "51" } } } }
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response.body).to include("PDFs can be at most 50 MB.")
+        expect(response.body).to match(/<input[^>]*name="workspace\[file_limits\]\[pdf\]\[size_mb\]"[^>]*value="51"/)
+        expect(workspace.reload.file_limits).to eq({})
+      end
+
+      it "refuses a size that is not a number" do
+        workspace = create(:workspace)
+        sign_in_as_owner_of(workspace)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "lots" } } } }
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(workspace.reload.file_limits).to eq({})
+      end
+
+      it "refuses a member who may not manage settings, leaving the limits alone" do
+        workspace = create(:workspace)
+        viewer = create(:user)
+        create(:membership, :viewer, user: viewer, workspace: workspace)
+        sign_in(viewer)
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
+        expect(response).to redirect_to(workspace_path(workspace))
+        expect(workspace.reload.file_limits).to eq({})
+      end
+
+      it "shows each kind with the app's limit beside the field" do
+        workspace = create(:workspace, file_limits: { "pdf" => { "size" => 5.megabytes } })
+        sign_in_as_owner_of(workspace)
+        get edit_workspace_settings_path(workspace)
+        expect(response.body).to include("up to 50 MB")
+        expect(response.body).to match(/name="workspace\[file_limits\]\[pdf\]\[size_mb\]"[^>]*value="5"/)
+      end
+    end
+
     describe "PATCH with invalid params" do
       it "returns unprocessable entity for zero max_members" do
         workspace = create(:workspace)
