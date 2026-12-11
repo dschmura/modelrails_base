@@ -10,7 +10,7 @@ class StoredFile < ApplicationRecord
     class Refused < StandardError
       attr_reader :reason
 
-      # A deadline refusal keeps its reason, so what is stored is unchanged; the flag lets the job retry it.
+      # A deadline refusal keeps its reason, so what is stored is unchanged; the flag marks it for the job to read.
       def initialize(reason, deadline: false)
         @reason = reason
         @deadline = deadline

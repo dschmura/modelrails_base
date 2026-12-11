@@ -368,17 +368,16 @@ RSpec.describe "The stored files operations" do
       expect(reasons).to eq([ :too_large, :too_large, :too_large ])
     end
 
-    it "tells a drawing the cell stopped at its deadline from one it stopped for memory or file size" do
-      flags = [ [ HotCell::TransientFailure, HotCell::Codes::DEADLINE ], [ HotCell::PermanentFailure, HotCell::Codes::MEMORY ], [ HotCell::PermanentFailure, HotCell::Codes::FSIZE ] ].map do |error_class, cause|
+    {
+      [ HotCell::TransientFailure, HotCell::Codes::DEADLINE ] => true,
+      [ HotCell::PermanentFailure, HotCell::Codes::MEMORY ] => false,
+      [ HotCell::PermanentFailure, HotCell::Codes::FSIZE ] => false
+    }.each do |(error_class, cause), flagged|
+      it "flags a drawing the cell stopped for #{cause} as a deadline refusal: #{flagged}" do
         svg_cell_failing(error_class, code: HotCell::Codes::KILLED, cause:)
-        begin
-          StoredFile::SvgDrawing.draw(StringIO.new(sized_svg(4, 4)))
-        rescue StoredFile::Cleaning::Refused => refused
-          refused.deadline?
-        end
-      end
 
-      expect(flags).to eq([ true, false, false ])
+        expect { StoredFile::SvgDrawing.draw(StringIO.new(sized_svg(4, 4))) }.to raise_error(StoredFile::Cleaning::Refused) { expect(it.deadline?).to be flagged }
+      end
     end
 
     it "refuses as not cleaned an SVG the cell could not draw" do

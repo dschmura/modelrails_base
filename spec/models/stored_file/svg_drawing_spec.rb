@@ -159,6 +159,17 @@ RSpec.describe StoredFile::SvgDrawing do
       expect(refused_reason(svg(attributes: %(width="#{side + 1}" height="#{side}")))).to eq(:too_many_pixels)
     end
 
+    {
+      "size" => -> { padded_to(StoredFiles.config.svg[:size] + 1) },
+      "element" => -> { with_elements(described_class::ELEMENT_CAP + 1) },
+      "filter primitive" => -> { with_filter_primitives(described_class::FILTER_PRIMITIVE_CAP + 1) },
+      "pixel" => -> { svg(attributes: %(width="#{Math.sqrt(StoredFiles.config.image.pixels).to_i + 1}" height="#{Math.sqrt(StoredFiles.config.image.pixels).to_i}")) }
+    }.each do |cap, source|
+      it "does not flag a refusal for the #{cap} cap as a deadline" do
+        expect(refusal_of(instance_exec(&source)).deadline?).to be false
+      end
+    end
+
     def with_filter_primitives(count)
       svg(%(<filter id="f">#{%(<feOffset dx="1"/>) * count}</filter><rect width="40" height="20" filter="url(#f)"/>))
     end
@@ -202,8 +213,8 @@ RSpec.describe StoredFile::SvgDrawing do
       expect([ reason, seconds < 4 ]).to eq([ :too_large, true ])
     end
 
-    it "is told apart from a size cap, so the job can retry it" do
-      expect([ refusal_of(turbulent_svg, deadline: 1).deadline?, refusal_of(svg("<g/>" * (described_class::ELEMENT_CAP + 1))).deadline? ]).to eq([ true, false ])
+    it "is flagged as a deadline refusal" do
+      expect(refusal_of(turbulent_svg, deadline: 1).deadline?).to be true
     end
 
     it "leaves no drawing process behind, running or unreaped" do
