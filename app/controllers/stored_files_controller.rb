@@ -3,7 +3,7 @@
 class StoredFilesController < ApplicationController
   EXTENSIONS = { "image/jpeg" => "jpg", "image/png" => "png", "image/gif" => "gif", "image/webp" => "webp", "image/heic" => "heic",
                  "image/heif" => "heif", "image/avif" => "avif", "image/svg+xml" => "svg", "application/pdf" => "pdf" }.freeze
-  SANDBOX_POLICY = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'".freeze
+  SANDBOX_POLICY = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'".freeze
 
   skip_after_action :prevent_authenticated_html_caching
   before_action :keep_private

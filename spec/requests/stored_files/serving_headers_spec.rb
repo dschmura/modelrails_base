@@ -7,7 +7,7 @@ RSpec.describe "Stored file serving headers", type: :request do
 
   def svg = %(<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>)
 
-  def sandbox_policy = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+  def sandbox_policy = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
   # Routes of the stored_files controllers, and of any controller that inherits StoredFilesController, so its send_bytes.
   def serving_actions(routes = Rails.application.routes.routes)
@@ -49,10 +49,22 @@ RSpec.describe "Stored file serving headers", type: :request do
 
   def expect_sent(action)
     expect(response.body).to be_present, "#{action} sent no bytes"
+    expect_sent_headers(action)
+  end
+
+  def expect_sent_headers(action)
     expect(response.headers["Content-Security-Policy"]).to eq(sandbox_policy), "#{action} sent bytes unsandboxed"
     expect(response.headers["X-Content-Type-Options"]).to eq("nosniff"), "#{action} sent bytes sniffable"
     expect(response.headers["Cache-Control"]).to include("no-store"), "#{action} skipped keep_private"
     expect(response.headers["Content-Disposition"]).to be_present, "#{action} sent bytes with no disposition"
+  end
+
+  def expect_other_shapes(action, path)
+    head path
+    expect_sent_headers("#{action} HEAD")
+    get path, headers: { "Range" => "bytes=0-1,4-5" }
+    expect(response.body).to be_present, "#{action} multi-range sent no bytes"
+    expect_sent_headers("#{action} multi-range")
   end
 
   def expect_refused(action)
@@ -67,6 +79,7 @@ RSpec.describe "Stored file serving headers", type: :request do
 
       get path
       outcome == :sends ? expect_sent(action) : expect_refused(action)
+      expect_other_shapes(action, path) if outcome == :sends
       [ action, outcome ]
     end
   end
