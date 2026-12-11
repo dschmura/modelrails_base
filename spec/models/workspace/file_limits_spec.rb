@@ -32,6 +32,27 @@ RSpec.describe Workspace, type: :model do
       expect(workspace.file_limit(:pdf, :size)).to eq(ceiling)
     end
 
+    it "reads limits assigned with symbol keys before they are saved" do
+      workspace = build(:workspace, file_limits: { pdf: { size: 2.megabytes }, image: { enabled: false } })
+
+      expect(workspace.file_limit(:pdf, :size)).to eq(2.megabytes)
+      expect(workspace.file_limit(:image, :size)).to be(false)
+    end
+
+    it "answers the ceiling when a kind's value is not a hash" do
+      workspace = build(:workspace, file_limits: { "pdf" => 1 })
+
+      expect(workspace.file_limit(:pdf, :size)).to eq(StoredFiles.config.pdf[:size])
+    end
+
+    it "raises for a kind or key the app does not have, since the answer is an integer or false" do
+      workspace = build(:workspace, file_limits: {})
+
+      expect { workspace.file_limit(:pdf, :bogus) }.to raise_error(ArgumentError)
+      expect { workspace.file_limit(:pdf, :enabled) }.to raise_error(ArgumentError)
+      expect { workspace.file_limit(:video, :size) }.to raise_error(ArgumentError)
+    end
+
     it "turns a kind off" do
       workspace = build(:workspace, file_limits: { "pdf" => { "enabled" => false } })
 
@@ -52,6 +73,17 @@ RSpec.describe Workspace, type: :model do
 
       expect(workspace).to be_valid
       expect(build(:workspace, file_limits: {})).to be_valid
+    end
+
+    it "lets a workspace saved under a ceiling that has since fallen be renamed" do
+      workspace = create(:workspace, file_limits: { "pdf" => { "size" => 1.megabyte } })
+      allow(StoredFiles).to receive(:config).and_return(ActiveSupport::OrderedOptions.new.merge(pdf: { size: 500 }))
+
+      workspace.name = "A renamed workspace"
+
+      expect(workspace).to be_valid
+      workspace.file_limits = { "pdf" => { "size" => 501 } }
+      expect(workspace).not_to be_valid
     end
 
     it "refuses a value above the app's ceiling" do
@@ -80,7 +112,10 @@ RSpec.describe Workspace, type: :model do
       workspace = build(:workspace, file_limits: { "pdf" => { "size" => "big" }, "image" => { "size" => 1.5 } })
 
       expect(workspace).not_to be_valid
-      expect(workspace.errors.details[:file_limits].pluck(:error)).to eq(%i[not_an_integer not_an_integer])
+      expect(workspace.errors.details[:file_limits]).to eq([
+        { error: :not_an_integer, kind: "pdf", key: "size" },
+        { error: :not_an_integer, kind: "image", key: "size" }
+      ])
     end
 
     it "refuses a value below 1" do

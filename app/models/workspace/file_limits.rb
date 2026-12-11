@@ -5,25 +5,29 @@ class Workspace < ApplicationRecord
     extend ActiveSupport::Concern
 
     included do
-      validate :file_limits_within_the_apps_ceilings
+      validate :file_limits_within_the_apps_ceilings, if: :file_limits_changed?
     end
 
-    # The workspace's value, never above the app's; false when the kind is off.
+    # The workspace's value, never above the app's; false when the kind is off. Raises for a kind or key the app lacks.
     def file_limit(kind, key)
+      ceilings = StoredFiles.config[kind.to_sym]
+      ceiling = ceilings[key.to_sym] if ceilings.is_a?(Hash)
+      raise ArgumentError, "no #{key} limit for #{kind}" unless ceiling
+
       own = own_file_limits.fetch(kind.to_s, {})
       return false if own["enabled"] == false
 
-      [ StoredFiles.config.dig(kind.to_sym, key.to_sym), own[key.to_s] ].compact.min
+      [ ceiling, own[key.to_s] ].compact.min
     end
 
     private
 
     def own_file_limits
-      file_limits.is_a?(Hash) ? file_limits.deep_stringify_keys : {}
+      file_limits.is_a?(Hash) ? file_limits.deep_stringify_keys.select { |_, limits| limits.is_a?(Hash) } : {}
     end
 
     def file_limits_within_the_apps_ceilings
-      return errors.add(:file_limits, :invalid) unless file_limits.is_a?(Hash) && own_file_limits.values.all?(Hash)
+      return errors.add(:file_limits, :invalid) unless file_limits.is_a?(Hash) && file_limits.values.all?(Hash)
 
       own_file_limits.each do |kind, limits|
         ceilings = StoredFiles.config[kind.to_sym]
