@@ -188,4 +188,72 @@ RSpec.describe "The stored files operations" do
       expect { StoredFile::PdfCleaning.clean(StringIO.new(scripted_pdf)) }.to raise_error(HotCell::TransientFailure)
     end
   end
+
+  def svg_operation
+    require Rails.root.join("hotcell/operations/stored_files.rb").to_s
+    StoredFilesSvgCheck
+  end
+
+  def sized_svg(width, height) = %(<svg xmlns="http://www.w3.org/2000/svg" width="#{width}" height="#{height}"><rect width="#{width}" height="#{height}" fill="blue"/></svg>)
+
+  def drawn_in_operation(bytes, **options)
+    Tempfile.create("input", binmode: true) do |input|
+      Tempfile.create("output", binmode: true) do |output|
+        input.write(bytes) && input.flush && input.rewind
+        svg_operation.new.perform([ File.open(input.path, "rb") ], [ output ], **options)
+        output.rewind && output.read
+      end
+    end
+  end
+
+  def svg_loader_open?
+    Vips::Image.new_from_buffer(sized_svg(4, 4), "").avg.is_a?(Float)
+  rescue Vips::Error
+    false
+  end
+
+  it "draws an SVG to a PNG within the longest side, with no metadata" do
+    png = drawn_in_operation(sized_svg(8192, 2048))
+    drawn = Vips::Image.new_from_buffer(png, "")
+
+    expect([ drawn.width, drawn.height ]).to eq([ 4096, 1024 ])
+    expect(StoredFile::Cleaning.metadata_free?(png, "image/png")).to be true
+  end
+
+  it "answers a declared size over the pixel cap as too many pixels, so the app can tell it from a broken drawing" do
+    side = Math.sqrt(StoredFiles.config.image.pixels).ceil + 1
+
+    expect { drawn_in_operation(sized_svg(side, side)) }.to raise_error(HotCell::UnreadableInput) { |error| expect(error.class.cause).to eq("too_many_pixels") }
+  end
+
+  it "reads its input with the SVG loader alone, so a PNG is unreadable rather than drawn" do
+    expect { drawn_in_operation(Vips::Image.black(4, 4).write_to_buffer(".png")) }.to raise_error(Vips::Error, /XML parse error/)
+    expect(svg_operation.unreadable).to include(Vips::Error)
+  end
+
+  it "answers unreadable input when asked with options" do
+    expect { drawn_in_operation(sized_svg(4, 4), scale: 8) }.to raise_error(HotCell::UnreadableInput)
+  end
+
+  it "blocks the SVG loader again after a drawing and after a refusal, for the next request a worker serves" do
+    drawn_in_operation(sized_svg(4, 4))
+    after_drawing = svg_loader_open?
+    expect { drawn_in_operation(sized_svg(20_000, 20_000)) }.to raise_error(HotCell::UnreadableInput)
+
+    expect([ after_drawing, svg_loader_open? ]).to eq([ false, false ])
+  end
+
+  it "draws with the app's deadline, pixel cap, longest side and SVG size" do
+    cell = svg_operation
+
+    expect([ cell.limits[:deadline], cell::PIXELS, cell::LONGEST_SIDE, cell::SIZE ])
+      .to eq([ StoredFile::SvgDrawing::DEADLINE, StoredFiles.config.image.pixels, StoredFiles.config.image.longest_side, StoredFiles.config.svg[:size] ])
+  end
+
+  it "declares SVG limits the cell's own ceiling leaves as they are, with room to write the largest image the app keeps" do
+    limits = svg_operation.limits
+
+    expect(limits.clamped_to(cell_ceiling).to_h).to eq(limits.to_h)
+    expect(limits[:file_size]).to be >= StoredFiles.config.image[:size]
+  end
 end
