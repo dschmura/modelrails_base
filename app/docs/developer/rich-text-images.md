@@ -127,7 +127,7 @@ module Workspaces
 end
 ```
 
-`RichTextUploadsController` (`app/controllers/rich_text_uploads_controller.rb`) does the rest. It takes images and PDFs, makes a `waiting` stored file that its uploader owns and that no record holds yet, and answers the JSON the editor needs. A subclass supplies one call and one method:
+`RichTextUploadsController` (`app/controllers/rich_text_uploads_controller.rb`) does the rest. It takes images, SVGs and PDFs, makes a `waiting` stored file that its uploader owns and that no record holds yet, and answers the JSON the editor needs. A subclass supplies one call and one method:
 
 - **The call: `authorize` in the subclass's own `create`, before `super`.** The base's `create` calls `verify_authorized` first, so a subclass that never authorizes raises `Pundit::AuthorizationNotPerformedError` before any blob exists. `spec/code_smells/mutating_actions_are_authorized_spec.rb` reads the routed controller's own `create`, so that is where the call has to be. Never use `skip_authorization`. It satisfies both of those checks, and it checks nothing.
 - **The method: a private `upload_workspace`.** It returns the request's scoped workspace, the same one the `authorize` call checked. Here that is `@workspace`, which `WorkspaceScoped` finds from the URL among the signed-in user's own workspaces, and which also gives the policy its `Current.workspace`. Never look the workspace up from a param. If the subclass doesn't define the method, the base raises `NotImplementedError`; if the method returns `nil`, the base raises too. Both happen before any blob or stored file is written.
@@ -153,8 +153,10 @@ This is the editor from the document form (`app/views/workspaces/projects/resour
          data-editor-messages-types-value="<%= limits[:types].to_json %>"
          data-editor-messages-image-limit-value="<%= limits[:image] %>"
          data-editor-messages-pdf-limit-value="<%= limits[:pdf] %>"
+         data-editor-messages-svg-limit-value="<%= limits[:svg] %>"
          data-editor-messages-image-limit-label-value="<%= number_to_human_size(limits[:image]) %>"
          data-editor-messages-pdf-limit-label-value="<%= number_to_human_size(limits[:pdf]) %>"
+         data-editor-messages-svg-limit-label-value="<%= number_to_human_size(limits[:svg]) %>"
          data-editor-messages-messages-value="<%= t("stored_files.editor").to_json %>">
       <%= form.rich_text_area :content,
             **field.html_input_attrs,
@@ -171,7 +173,7 @@ This is the editor from the document form (`app/views/workspaces/projects/resour
 <% end %>
 ```
 
-The `new` and `edit` views each render this partial. Put the label and the button's words in your locale file, as the document form does with `t(...)`.
+A field that leaves out the two `svg` values holds an SVG to the image limit, and the route refuses one over the SVG limit with the generic upload failure. The `new` and `edit` views each render this partial. Put the label and the button's words in your locale file, as the document form does with `t(...)`.
 
 - **`direct_upload_url`** is the route from step 2. Without it, `config/initializers/rich_text_attachments.rb` turns the editor's attachments off.
 - **`blob_url_template`** is the uploader-only preview route, so the editor draws a new image from it. Lexxy's default template points at an Active Storage route that doesn't know the stored file's signed id.
