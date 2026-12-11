@@ -7,7 +7,7 @@
   <% when "ready" %>
     <% if pdf %>
       <%# The caption joins the link's name, hidden since the figcaption shows it (WCAG 2.4.9); the readers' sanitizer drops aria-label. %>
-      <%= link_to stored_file_path(signed_id), class: "attachment__label inline-flex min-h-input max-w-full items-center rounded-md border border-border bg-surface-raised px-4 text-text-heading underline wrap-anywhere focus-ring" do %>
+      <%= ui :button, href: stored_file_path(signed_id), variant: :outline, tone: :neutral, class: "attachment__label max-w-full underline wrap-anywhere" do %>
         <%= stored_file.description.present? ? t(".download_named", name: stored_file.description) : t(".download_pdf") %><% if stored_file.caption.present? %><span class="sr-only"><%= t(".download_pdf_caption", caption: stored_file.caption) %></span><% end %>
       <% end %>
     <% else %>
@@ -28,6 +28,7 @@
   <%# A ready file's owner gets a way to its details page; StoredFilePolicy#update? keeps it from every reader.
       The uploader check spares other readers that query per file: every holder's owner is its uploader. %>
   <% if stored_file.state == "ready" && Current.user && stored_file.uploader_id == Current.user.id && StoredFilePolicy.new(Current.user, stored_file.attachable).update? %>
+    <%# Hand-rolled: the one text button cell, btn-text, is fenced to action rows and drops the underline an in-prose link keeps. %>
     <%= link_to stored_file_details_path(signed_id), class: "attachment__details inline-flex min-h-input min-w-11 items-center justify-center px-2 text-sm text-text-heading underline focus-ring" do %>
       <%= t(".details_link") %><% if (named = stored_file.caption.presence || stored_file.description.presence) %><span class="sr-only"><%= t(".details_link_name", name: named) %></span><% end %>
     <% end %>
