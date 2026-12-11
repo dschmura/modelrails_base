@@ -94,6 +94,10 @@ RSpec.describe "The stored files operations" do
     expect(limits[:file_size]).to be >= StoredFiles.config.pdf[:size]
   end
 
+  it "keeps qpdf's open file limit at the 64 its input, outputs and libraries need" do
+    expect(pdf_operation.limits[:open_files]).to eq(64)
+  end
+
   it "opens a PDF into its decrypted bytes and its structure as JSON" do
     decrypted, structure = perform_qpdf([ scripted_pdf ], step: "open")
 
@@ -270,6 +274,10 @@ RSpec.describe "The stored files operations" do
 
     expect(limits.clamped_to(cell_ceiling).to_h).to eq(limits.to_h)
     expect(limits[:file_size]).to be >= StoredFiles.config.image[:size]
+  end
+
+  it "keeps the SVG drawing's open file limit at the 64 its input, output and libraries need" do
+    expect(svg_operation.limits[:open_files]).to eq(64)
   end
 
   describe "SVG drawing with the cell on" do
