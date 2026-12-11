@@ -18,12 +18,13 @@ RSpec.describe "Stored file serving headers", type: :request do
     end.uniq
   end
 
-  # Each action gets its path and what it must do; a new action has no branch, so the examples fail until it is classified.
+  # Each action gets its path and what it must do (a :page sends no stored bytes); a new action fails until it is classified.
   def classify(action, ready:, waiting:, svg:)
     case action
     when "stored_files#show" then [ stored_file_path(signed(ready)), :sends ]
     when "stored_files/originals#show" then [ stored_file_original_path(signed(ready)), :sends ]
     when "stored_files/previews#show" then [ stored_file_preview_path(signed(waiting)), svg ? :refuses_svg : :sends ]
+    when "stored_files/details#show", "stored_files/details#update" then [ stored_file_details_path(signed(ready)), :page ]
     else raise "#{action} is a stored-file serving action no one has classified"
     end
   end
@@ -85,7 +86,25 @@ RSpec.describe "Stored file serving headers", type: :request do
   end
 
   it "finds every serving action under the stored files routes" do
-    expect(serving_actions).to contain_exactly("stored_files#show", "stored_files/originals#show", "stored_files/previews#show")
+    expect(serving_actions).to contain_exactly("stored_files#show", "stored_files/originals#show", "stored_files/previews#show",
+                                               "stored_files/details#show", "stored_files/details#update")
+  end
+
+  it "answers each page action with a page, never stored bytes" do
+    ready = ready_stored_file
+    sign_in(ready.uploader)
+
+    pages = serving_actions.filter_map do |action|
+      path, outcome = classify(action, ready:, waiting: ready, svg: false)
+      next unless outcome == :page
+
+      action.end_with?("#update") ? patch(path) : get(path)
+      expect(response.headers["Content-Disposition"]).to be_nil, "#{action} sent a stored file"
+      expect(response.media_type).to eq("text/html").or(be_nil), "#{action} answered #{response.media_type}"
+      [ action, response.status ]
+    end
+
+    expect(pages).to contain_exactly([ "stored_files/details#show", 200 ], [ "stored_files/details#update", 303 ])
   end
 
   it "refuses an action no one has classified" do
