@@ -227,7 +227,26 @@ RSpec.describe StoredFile::SvgDrawing do
         waiter.value
       end
 
-      expect(status.exitstatus).to eq(described_class::TOO_SLOW)
+      expect([ status.exited?, status.success? ]).to eq([ true, false ])
+    end
+
+    it "gives the drawing process a clock of its own, so it ends even when nothing kills it" do
+      pids = spawned_pids
+      allow(Process).to receive(:kill)
+      drawing = Thread.new { refused_reason(turbulent_svg, deadline: 1) }
+
+      outcome = drawing.join(6)&.value
+
+      expect([ outcome, pids.map { Process.wait(it, Process::WNOHANG) rescue :reaped } ]).to eq([ :too_large, [ :reaped ] ])
+    ensure
+      pids&.each { system("kill", "-9", it.to_s) } unless outcome
+    end
+
+    it "writes nothing to stderr when the waiting thread is killed first" do
+      drawing = Thread.new { refused_reason(turbulent_svg, deadline: 60) }
+      sleep 0.5
+
+      expect { drawing.kill.join(5) }.not_to output.to_stderr_from_any_process
     end
   end
 

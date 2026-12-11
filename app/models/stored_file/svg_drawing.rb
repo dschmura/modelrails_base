@@ -16,7 +16,6 @@ class StoredFile < ApplicationRecord
     # A canvas-wide blur at 4096 px, the slowest legitimate drawing found, took 5 s on Linux; past 10 s it is refused.
     DEADLINE = 10
     TOO_MANY_PIXELS = 3
-    TOO_SLOW = 4
     PNG_END = [ 0, "IEND", Zlib.crc32("IEND") ].pack("Na4N").freeze
     # Linux only (macOS refuses the limit): 4 GB, since a canvas-wide 4096 px blur failed to draw within 2 GB.
     MEMORY = RUBY_PLATFORM.include?("linux") ? { rlimit_as: 4.gigabytes } : {}
@@ -62,24 +61,23 @@ class StoredFile < ApplicationRecord
     end
 
     # Rails keeps libvips's SVG loader blocked here; the child opens it, with no environment, and dies with its group at the deadline.
-    # It also ends itself at the deadline, for when this process is SIGKILLed; the CPU limit, never reached first, backs that up.
+    # It also ends itself a second after the deadline, for when this process is SIGKILLed; the CPU limit, never reached first, backs that up.
     def rasterized(source, deadline)
       image = StoredFiles.config.image
-      command = [ RbConfig.ruby, "--disable-gems", *load_path.flat_map { [ "-I", it ] }, RASTERIZER.to_s, image.pixels.to_s, image.longest_side.to_s, deadline.to_s ]
+      command = [ RbConfig.ruby, "--disable-gems", *load_path.flat_map { [ "-I", it ] }, RASTERIZER.to_s, image.pixels.to_s, image.longest_side.to_s, (deadline + 1).to_s ]
       Open3.popen3({}, *command, unsetenv_others: true, pgroup: true, rlimit_cpu: deadline.ceil * Etc.nprocessors, **MEMORY) do |stdin, stdout, stderr, waiter|
         writer = Thread.new { fed(stdin, source) }
         readers = [ stdout, stderr ].map { |stream| reader(stream) }
         finished = finished?(waiter, deadline)
-        # Read to the end before leaving, which a killed group reaches at once, so no reader sees its stream closed under it.
         writer.join
-        output, = readers.map(&:value)
         raise Refused.new(:too_large) unless finished
 
+        output, = readers.map(&:value)
         cleaned(waiter.value, output)
       end
     end
 
-    # Killing the waiting thread, as shutdown does, closes the stream under a reader; that is expected, not reported.
+    # A refusal or a killed thread leaves popen3 to close the streams under the readers; that is expected, not reported.
     def reader(stream)
       Thread.new do
         Thread.current.report_on_exception = false
@@ -111,7 +109,6 @@ class StoredFile < ApplicationRecord
 
     def cleaned(status, bytes)
       raise Refused.new(:too_many_pixels) if status.exitstatus == TOO_MANY_PIXELS
-      raise Refused.new(:too_large) if status.exitstatus == TOO_SLOW
       # Output from a child that failed or crashed is no whole PNG, so this refuses it as well.
       raise Refused.new(:not_cleaned) unless whole_png?(bytes) && StoredFile::Cleaning.metadata_free?(bytes, "image/png")
 
