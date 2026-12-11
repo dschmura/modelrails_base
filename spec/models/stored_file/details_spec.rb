@@ -133,4 +133,14 @@ RSpec.describe StoredFile::Details do
       expect(extract).to eq({})
     end
   end
+
+  describe ".text" do
+    it "turns control characters and bidirectional overrides into spaces" do
+      expect(described_class.text("Sales\u0007rose\u202Eslowly\u2066")).to eq("Sales rose slowly")
+    end
+
+    it "keeps no more than the text limit" do
+      expect(described_class.text("a" * (described_class::TEXT_LIMIT + 1)).length).to eq(described_class::TEXT_LIMIT)
+    end
+  end
 end

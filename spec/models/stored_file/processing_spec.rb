@@ -222,6 +222,15 @@ RSpec.describe StoredFile do
       expect(stored_file.reload.details).to eq("filename" => "bar.svg", "alt" => "A red bar — Sales rose")
     end
 
+    it "keeps its suggested alt to the text rules of every other detail" do
+      title = "Sales\u202E#{"a" * StoredFile::Details::TEXT_LIMIT}"
+      stored_file, revision = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><title>#{title}</title></svg>))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.details["alt"]).to eq("Sales #{"a" * (StoredFile::Details::TEXT_LIMIT - 6)}")
+    end
+
     it "is never read by exiftool" do
       allow(StoredFile::Details).to receive(:extract).and_call_original
       stored_file, revision = processing_upload(bar_svg)

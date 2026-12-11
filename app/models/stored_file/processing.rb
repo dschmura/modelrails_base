@@ -98,7 +98,7 @@ class StoredFile < ApplicationRecord
     # A PDF's image tags mean something else (its Creator wrote it); an SVG's XML is never handed to exiftool.
     def details_from(source, svg:)
       return {} if kind == "pdf"
-      return { "alt" => SvgDrawing.suggested_alt(source) }.compact if svg
+      return { "alt" => Details.text(SvgDrawing.suggested_alt(source)) }.compact if svg
 
       Details.extract(source, filename: details&.dig("filename"))
     end

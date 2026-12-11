@@ -125,13 +125,14 @@ class StoredFile < ApplicationRecord
 
     def text_from(values, name) = text(values[name])
 
+    # Every detail's text, and an SVG's suggested alt: no control character or bidirectional override, and capped.
     def text(value)
       return unless value.is_a?(String) || value.is_a?(Numeric)
 
-      value.to_s.scrub("").gsub(/[[:cntrl:]]/, " ").strip.first(TEXT_LIMIT).presence
+      value.to_s.scrub("").gsub(/[[:cntrl:]\p{Bidi_Control}]/, " ").strip.first(TEXT_LIMIT).presence
     end
 
     private_class_method :tags_of, :tags_from_cell, :tags_here, :normalized, :value_for, :taken_at_from, :gps_latitude_from, :gps_longitude_from,
-                         :orientation_from, :description_from, :run_exiftool, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from, :text
+                         :orientation_from, :description_from, :run_exiftool, :width_from, :height_from, :keywords_from, :coordinate, :positive, :text_from
   end
 end
