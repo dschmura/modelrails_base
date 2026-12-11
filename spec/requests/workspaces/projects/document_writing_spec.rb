@@ -144,14 +144,20 @@ RSpec.describe "Writing a document in a project", type: :request do
     expect(resource.reload.title).to eq("Old title")
   end
 
-  it "copies three files, each from a different document, in one save" do
+  it "copies three files, each from a document in a different project of the workspace, in one save" do
     project = signed_in_project
     resource = create(:resource, project:, resourceable: create(:document))
-    sources = Array.new(3) { ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: create(:resource, project:).resourceable) }
+    project.workspace.update!(max_projects: 4)
+    sources = Array.new(3) do
+      elsewhere = create(:project, workspace: project.workspace, created_by: project.created_by)
+      ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: create(:resource, project: elsewhere).resourceable)
+    end
 
-    update_document(resource, sources.map { |source| figure(source) }.join)
+    # Bullet does not see an attachment's blob loaded one by one, so the originals' blobs are counted.
+    blob_selects = count_selects_touching("active_storage_blobs") { update_document(resource, sources.map { |source| figure(source) }.join) }
 
     expect(response).to redirect_to(workspace_project_resource_path(project.workspace, project, resource))
+    expect(blob_selects).to eq(1)
     expect(resource.resourceable.stored_files.count).to eq(3)
     expect(StoredFile::ProcessJob).to have_been_enqueued.exactly(3).times
   end
