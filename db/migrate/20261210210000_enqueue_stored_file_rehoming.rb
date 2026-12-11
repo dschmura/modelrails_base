@@ -3,8 +3,9 @@
 class EnqueueStoredFileRehoming < ActiveRecord::Migration[8.2]
   def change
     up_only do
+      # Ten minutes: the deploy's old container is still serving and has no such job.
       job = "StoredFile::RehomeJob".safe_constantize
-      job.set(wait: job::DEPLOY_WAIT).perform_later if job && document_rich_text?
+      job.set(wait: 10.minutes).perform_later if job && document_rich_text?
     end
   end
 
