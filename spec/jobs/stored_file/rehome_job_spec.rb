@@ -87,6 +87,47 @@ RSpec.describe StoredFile::RehomeJob do
     end
   end
 
+  def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!--#{"x" * padding}--><rect width="4" height="4"/></svg>)
+
+  def svg_blob(bytes, content_type: "image/svg+xml") = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(bytes), filename: "mark.svg", content_type:, identify: false)
+
+  it "draws a bare SVG blob to a PNG and rewrites its node onto the file the document holds" do
+    mark = svg_blob(bar_svg)
+    document = document_embedding(mark)
+
+    perform_enqueued_jobs(only: [ described_class, StoredFile::ProcessJob ]) { described_class.perform_now }
+    described_class.perform_now
+
+    stored_file = document.stored_files.sole
+    aggregate_failures do
+      expect([ stored_file.state, stored_file.original_content_type, stored_file.file.content_type ]).to eq([ "ready", "image/svg+xml", "image/png" ])
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq([ stored_file ])
+    end
+  end
+
+  it "keeps the node on a bare SVG blob that processing refuses, so the document still shows its image" do
+    mark = svg_blob(bar_svg(padding: StoredFiles.config.svg[:size]))
+    document = document_embedding(mark)
+
+    perform_enqueued_jobs(only: [ described_class, StoredFile::ProcessJob ]) { described_class.perform_now }
+
+    aggregate_failures do
+      expect(document.stored_files.sole.state).to eq("failed")
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq([ mark ])
+      expect(ActiveStorage::Blob.service.exist?(mark.key)).to be(true)
+      expect(StoredFile.legacy_rows_remaining).to eq(1)
+    end
+  end
+
+  it "goes by the bytes, not the declared type: an SVG declared as a PNG is drawn" do
+    mark = svg_blob(bar_svg, content_type: "image/png")
+    document = document_embedding(mark)
+
+    perform_enqueued_jobs(only: [ described_class, StoredFile::ProcessJob ]) { described_class.perform_now }
+
+    expect(document.stored_files.sole.original_content_type).to eq("image/svg+xml")
+  end
+
   it "is no one's edit: the resource the page shows keeps its time, and no activity is logged" do
     document = travel_to(2.days.ago) { document_embedding(bare_blob) }
     resource = document.resource
