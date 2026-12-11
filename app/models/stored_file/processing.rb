@@ -64,9 +64,9 @@ class StoredFile < ApplicationRecord
     # For the job, once its second drawing stops at the deadline too.
     def fail_slow!(revision) = refuse(revision, "too_large")
 
-    # Takes the row before opening any bytes.
+    # Takes the row before opening any bytes, stamping when this attempt started.
     def process(revision)
-      return unless StoredFile.exists?(id:, state: "processing", revision:)
+      return unless started?(revision)
       return refuse(revision, "no_upload") unless upload.attached?
       return refuse(revision, "kind_off") unless workspace_limit(kind, :size)
 
@@ -90,9 +90,13 @@ class StoredFile < ApplicationRecord
       upload.purge
       refresh_holder
     rescue Cleaning::Refused => refusal
-      raise SlowDrawing, "drawing stopped at its deadline" if refusal.deadline?
+      return refuse(revision, refusal.reason.to_s) unless refusal.deadline?
 
-      refuse(revision, refusal.reason.to_s)
+      between_attempts(revision)
+      raise SlowDrawing, "drawing stopped at its deadline"
+    rescue HotCell::TransientFailure
+      between_attempts(revision)
+      raise
     end
 
     private
@@ -118,6 +122,12 @@ class StoredFile < ApplicationRecord
 
       Details.extract(source, filename: details&.dig("filename"))
     end
+
+    # Stamps when this attempt started and sets nothing else, so updated_at keeps the claim's time.
+    def started?(revision) = StoredFile.where(id:, state: "processing", revision:).update_all(processing_started_at: Time.current) == 1
+
+    # An attempt ending in a retry clears its stamp, so a retry waiting in the queue reads as not started.
+    def between_attempts(revision) = StoredFile.where(id:, state: "processing", revision:).update_all(processing_started_at: nil)
 
     # Writes only while the row is still processing at this revision: a later edit always wins.
     def concluded?(revision, **changes)

@@ -66,6 +66,88 @@ RSpec.describe StoredFile do
     end
   end
 
+  describe "the start of an attempt" do
+    include StoredFileFixtures
+
+    def claimed_upload
+      stored_file = create(:stored_file)
+      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+      [ stored_file, stored_file.begin_processing! ]
+    end
+
+    # The row as each attempt's cleaning finds it; `ending` may raise to end that attempt there.
+    def rows_while_cleaning(stored_file, &ending)
+      seen = []
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |clean, *arguments, **options|
+        seen << StoredFile.find(stored_file.id).slice(:processing_started_at, :updated_at)
+        ending&.call
+        clean.call(*arguments, **options)
+      end
+      seen
+    end
+
+    it "is stamped when the attempt starts, and updated_at keeps the claim's time" do
+      claimed_at = 10.minutes.ago.change(usec: 0)
+      stored_file, revision = travel_to(claimed_at) { claimed_upload }
+      seen = rows_while_cleaning(stored_file)
+
+      stored_file.process(revision)
+
+      expect(seen.sole["processing_started_at"]).to be_within(1.second).of(Time.current)
+      expect(seen.sole["updated_at"]).to eq(claimed_at)
+    end
+
+    it "is not stamped on a row whose revision moved on" do
+      stored_file, revision = claimed_upload
+      stored_file.bump_revision!
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.processing_started_at).to be_nil
+    end
+
+    it "is cleared when the attempt ends in a transient failure, and the retry stamps its own" do
+      stored_file, revision = claimed_upload
+      attempts = 0
+      seen = rows_while_cleaning(stored_file) { raise HotCell::TransientFailure, "restarting" if (attempts += 1) == 1 }
+
+      expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure)
+      between_attempts = stored_file.reload.processing_started_at
+      travel(20.minutes) { stored_file.process(revision) }
+
+      expect(between_attempts).to be_nil
+      expect(seen.last["processing_started_at"] - seen.first["processing_started_at"]).to be_within(1.second).of(20.minutes)
+    end
+
+    it "is cleared when a drawing stops at its deadline, so the retry waits unstamped" do
+      stored_file, revision = claimed_upload
+      rows_while_cleaning(stored_file) { raise StoredFile::Cleaning::Refused.new(:too_large, deadline: true) }
+
+      expect { stored_file.process(revision) }.to raise_error(StoredFile::Processing::SlowDrawing)
+      expect(stored_file.reload).to have_attributes(state: "processing", processing_started_at: nil)
+    end
+
+    it "is kept when an unexpected error ends the attempt, so the sweep can find it" do
+      stored_file, revision = claimed_upload
+      rows_while_cleaning(stored_file) { raise "storage is down" }
+
+      expect { stored_file.process(revision) }.to raise_error(RuntimeError, "storage is down")
+      expect(stored_file.reload.processing_started_at).to be_within(1.second).of(Time.current)
+    end
+
+    it "leaves a newer attempt's stamp when a stale attempt ends in a retry" do
+      stored_file, revision = claimed_upload
+      newer = 1.minute.from_now
+      rows_while_cleaning(stored_file) do
+        StoredFile.where(id: stored_file.id).update_all(revision: revision + 1, processing_started_at: newer)
+        raise HotCell::TransientFailure, "restarting"
+      end
+
+      expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure)
+      expect(stored_file.reload.processing_started_at).to be_within(1.second).of(newer)
+    end
+  end
+
   describe ".stuck" do
     it "is the files left processing for more than 30 minutes" do
       stuck = travel_to(31.minutes.ago) { create(:stored_file, state: "processing") }
