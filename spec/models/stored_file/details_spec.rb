@@ -135,8 +135,14 @@ RSpec.describe StoredFile::Details do
   end
 
   describe ".text" do
-    it "turns control characters and bidirectional overrides into spaces" do
-      expect(described_class.text("Sales\u0007rose\u202Eslowly\u2066")).to eq("Sales rose slowly")
+    it "turns a control character, an override and an isolate into spaces" do
+      expect(described_class.text("Sales\u0007rose\u202Eslowly\u2066all\u202Ayear")).to eq("Sales rose slowly all year")
+    end
+
+    it "keeps the marks right-to-left titles use, as they were written" do
+      titles = [ "\u05E9\u05DC\u05D5\u05DD\u200F 2026", "\u0633\u0644\u0627\u0645\u061C 2026", "Sales\u200E 2026" ]
+
+      expect(titles.map { described_class.text(it) }).to eq(titles)
     end
 
     it "keeps no more than the text limit" do

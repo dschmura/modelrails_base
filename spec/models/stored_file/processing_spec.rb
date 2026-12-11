@@ -204,14 +204,20 @@ RSpec.describe StoredFile do
       expect([ stored_file.file.content_type, stored_file.file.filename.to_s, stored_file.file.blob.variant_records.count ]).to eq([ "image/png", "file.png", StoredFile::SIZES.size ])
     end
 
-    it "is known by its bytes, so an SVG declared as a PNG is drawn and a JPEG declared as an SVG is cleaned" do
-      svg, svg_revision = processing_upload(bar_svg, declared: "image/png")
-      jpeg, jpeg_revision = processing_upload(fixture_bytes("gps.jpg"))
+    it "is known by its bytes, so an SVG declared as a PNG is drawn" do
+      stored_file, revision = processing_upload(bar_svg, declared: "image/png")
 
-      svg.process(svg_revision)
-      jpeg.process(jpeg_revision)
+      stored_file.process(revision)
 
-      expect([ svg.reload.file.content_type, jpeg.reload.file.content_type ]).to eq([ "image/png", "image/jpeg" ])
+      expect([ stored_file.reload.original_content_type, stored_file.file.content_type ]).to eq([ "image/svg+xml", "image/png" ])
+    end
+
+    it "is known by its bytes, so a JPEG declared as an SVG is cleaned as a JPEG" do
+      stored_file, revision = processing_upload(fixture_bytes("gps.jpg"))
+
+      stored_file.process(revision)
+
+      expect([ stored_file.reload.original_content_type, stored_file.file.content_type ]).to eq([ "image/jpeg", "image/jpeg" ])
     end
 
     it "keeps its title and description as the suggested alt, beside the details it held" do
