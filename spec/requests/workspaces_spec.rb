@@ -465,6 +465,8 @@ RSpec.describe "Workspaces", type: :request do
         get stored_file_original_path(StoredFile.find_by!(holder: workspace).signed_id(purpose: :stored_file))
 
         expect(response).to have_http_status(:ok)
+        expect(response.headers["Content-Disposition"]).to start_with("attachment")
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.file(file_fixture("avatar.png")).hexdigest)
       end
 
       it "still gives an uploader who left the workspace their original, but no longer its cleaned copy" do
@@ -482,6 +484,8 @@ RSpec.describe "Workspaces", type: :request do
 
         expect(cleaned).to eq(404)
         expect(response).to have_http_status(:ok)
+        expect(response.headers["Content-Disposition"]).to start_with("attachment")
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.file(file_fixture("avatar.png")).hexdigest)
       end
 
       it "closes the logo's cleaned copy to its own uploader while the workspace is suspended" do
