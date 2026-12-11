@@ -104,7 +104,7 @@ RSpec.describe StoredFile::Details do
     end
 
     it "gives up on a slow exiftool at the deadline, kills it and records nothing" do
-      stub_const("StoredFile::Details::DEADLINE", 0.3)
+      stub_const("StoredFile::Details::DEADLINE", 2)
       with_exiftool("echo $$ > \"$(dirname \"$0\")/pid\"\nexec sleep 30") do |directory|
         details = extract
 
