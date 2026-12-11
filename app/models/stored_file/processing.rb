@@ -123,10 +123,10 @@ class StoredFile < ApplicationRecord
       Details.extract(source, filename: details&.dig("filename"))
     end
 
-    # Sets only the stamp, never updated_at: the sweep counts an attempt's 30 minutes from here.
+    # Stamps when this attempt started and sets nothing else, so updated_at keeps the claim's time.
     def started?(revision) = StoredFile.where(id:, state: "processing", revision:).update_all(processing_started_at: Time.current) == 1
 
-    # An attempt ending in a retry clears its stamp, so a retry waiting in the queue is never stuck.
+    # An attempt ending in a retry clears its stamp, so a retry waiting in the queue reads as not started.
     def between_attempts(revision) = StoredFile.where(id:, state: "processing", revision:).update_all(processing_started_at: nil)
 
     # Writes only while the row is still processing at this revision: a later edit always wins.
