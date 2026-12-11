@@ -12,6 +12,9 @@ RSpec.describe StoredFile::RehomeJob do
     create(:resource, project:).resourceable.tap { |document| document.update!(body: "<p>Quarterly notes</p>#{nodes.join}") }
   end
 
+  def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><!--#{"x" * padding}--><rect width="4" height="4"/></svg>)
+  def svg_blob(bytes) = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(bytes), filename: "mark.svg", content_type: "image/svg+xml")
+
   def named_by(node) = GlobalID::Locator.locate_signed(node["sgid"], for: ActionText::Attachable::LOCATOR_NAME)
 
   # What ProcessJob does to each file the first pass made, so the next pass finds it ready.
@@ -84,6 +87,33 @@ RSpec.describe StoredFile::RehomeJob do
       expect(ActiveStorage::Blob.service.exist?(chart.key)).to be(true)
       expect(StoredFile.legacy_rows_remaining).to eq(1)
       expect(rehomed_job_args).to be_empty
+    end
+  end
+
+  it "draws a bare SVG blob to a PNG and rewrites its node onto the file the document holds" do
+    mark = svg_blob(bar_svg)
+    document = document_embedding(mark)
+
+    perform_enqueued_jobs(only: [ described_class, StoredFile::ProcessJob ]) { described_class.perform_now }
+
+    stored_file = document.stored_files.sole
+    aggregate_failures do
+      expect([ stored_file.state, stored_file.original_content_type, stored_file.file.content_type ]).to eq([ "ready", "image/svg+xml", "image/png" ])
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq([ stored_file ])
+    end
+  end
+
+  it "keeps the node on a bare SVG blob that processing refuses, so the document still shows the blob's kind-and-size label" do
+    mark = svg_blob(bar_svg(padding: StoredFiles.config.svg[:size]))
+    document = document_embedding(mark)
+
+    perform_enqueued_jobs(only: [ described_class, StoredFile::ProcessJob ]) { described_class.perform_now }
+
+    aggregate_failures do
+      expect(document.stored_files.sole.state).to eq("failed")
+      expect(stored_nodes(document).map { |node| named_by(node) }).to eq([ mark ])
+      expect(ActiveStorage::Blob.service.exist?(mark.key)).to be(true)
+      expect(StoredFile.legacy_rows_remaining).to eq(1)
     end
   end
 

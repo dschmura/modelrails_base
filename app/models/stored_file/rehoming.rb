@@ -5,8 +5,8 @@ class StoredFile < ApplicationRecord
 
     class NotRehomable < StandardError; end
 
-    # What the document upload route takes. Any other blob, an SVG included, is left a bare blob, as before.
-    KINDS = ApplicationRecord::IMAGE_CONTENT_TYPES.index_with("image").merge("application/pdf" => "pdf").freeze
+    # What the document upload route takes. Any other blob is left a bare blob, as before.
+    KINDS = ApplicationRecord::IMAGE_CONTENT_TYPES.index_with("image").merge("image/svg+xml" => "image", "application/pdf" => "pdf").freeze
 
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.

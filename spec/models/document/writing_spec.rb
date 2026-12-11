@@ -543,7 +543,7 @@ RSpec.describe Document do
         end
       end
 
-      it "leaves the node of a blob that cannot be re-homed, such as an SVG, as it was" do
+      it "re-homes an embedded SVG blob on save, its file processing and its node still on the blob" do
         project = create(:project)
         svg = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("<svg xmlns='http://www.w3.org/2000/svg'/>"), filename: "mark.svg", content_type: "image/svg+xml")
         document, html = legacy_body_in(project, svg)
@@ -552,8 +552,22 @@ RSpec.describe Document do
 
         aggregate_failures do
           expect(written.errors).to be_empty
-          expect(document.stored_files).to be_empty
+          expect(document.stored_files.sole.state).to eq("processing")
           expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ svg.attachable_sgid ])
+        end
+      end
+
+      it "leaves the node of a blob of a kind re-homing does not take as it was" do
+        project = create(:project)
+        notes = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("notes"), filename: "notes.txt", content_type: "text/plain")
+        document, html = legacy_body_in(project, notes)
+
+        written = document.write(html, by: project.created_by, workspace: project.workspace)
+
+        aggregate_failures do
+          expect(written.errors).to be_empty
+          expect(document.stored_files).to be_empty
+          expect(stored_nodes(document).map { |node| node["sgid"] }).to eq([ notes.attachable_sgid ])
         end
       end
 

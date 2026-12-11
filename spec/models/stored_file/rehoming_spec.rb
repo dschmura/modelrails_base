@@ -123,12 +123,13 @@ RSpec.describe StoredFile do
         expect(StoredFile.count).to eq(0)
       end
 
-      it "refuses an SVG blob, which stored files do not take from a document yet" do
+      it "makes an image of an SVG blob, held and processing like any other" do
         blob = blob_from_before("<svg xmlns='http://www.w3.org/2000/svg'/>", filename: "mark.svg", content_type: "image/svg+xml")
         resource = resource_embedding(blob)
 
-        expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
-          .to raise_error(StoredFile::Rehoming::NotRehomable)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+
+        expect([ stored_file.kind, stored_file.state, stored_file.holder ]).to eq([ "image", "processing", resource.resourceable ])
       end
 
       it "refuses a holder that is not a document, by name, and makes no stored file" do
