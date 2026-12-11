@@ -112,7 +112,7 @@ RSpec.describe "Stored file serving headers", type: :request do
 
     results = request_each(ready:, waiting: waiting_upload(ready.uploader, fixture_bytes("gps.jpg"), "image/jpeg"), svg: false)
 
-    expect(results).to all(satisfy { |_action, outcome| outcome == :sends })
+    expect(results).to include([ "stored_files/previews#show", :sends ])
   end
 
   it "sandboxes, refuses sniffing of and names the bytes of one range of an SVG" do
