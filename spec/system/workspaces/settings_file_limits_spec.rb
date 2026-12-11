@@ -12,12 +12,12 @@ RSpec.describe "Workspace file limits", type: :system do
     sign_in_new_owner_of(workspace)
     visit edit_workspace_settings_path(workspace)
 
-    within("fieldset", text: "PDFs") { fill_in "Largest file (MB)", with: "12" }
-    within("fieldset", text: "SVG images") { uncheck "Accept SVG images" }
+    fill_in "Largest PDF (MB)", with: "12"
+    uncheck "Accept SVG images"
     click_button "Save file limits"
 
     expect(page).to have_text(I18n.t("workspaces.settings.update.success"))
-    expect(page).to have_field("Largest file (MB)", with: "12")
+    expect(page).to have_field("Largest PDF (MB)", with: "12")
     expect(page).to have_unchecked_field("Accept SVG images")
     expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 12.megabytes }, "svg" => { "enabled" => false } })
   end
@@ -27,11 +27,14 @@ RSpec.describe "Workspace file limits", type: :system do
     sign_in_new_owner_of(workspace)
     visit edit_workspace_settings_path(workspace)
 
-    within("fieldset", text: "PDFs") { fill_in "Largest file (MB)", with: "51" }
+    fill_in "Largest PDF (MB)", with: "51"
     click_button "Save file limits"
 
-    expect(page).to have_text("PDFs can be at most 50 MB.")
-    expect(page).to have_field("Largest file (MB)", with: "51")
+    expect(page).to have_link("PDFs can be at most 50 MB.", href: "#file_limits_pdf_size_mb")
+    expect(page).to have_css("input#file_limits_pdf_size_mb[aria-invalid='true']")
+    expect(find("input#file_limits_pdf_size_mb")["aria-describedby"]).to start_with("file_limits_pdf_size_mb-error")
+    expect(page).to have_field("Largest PDF (MB)", with: "51")
+    expect(page.evaluate_script("document.activeElement.dataset.slot")).to eq("error-summary")
   end
 
   it "passes axe on the settings page with the form filled and refused, in both themes" do
@@ -42,7 +45,7 @@ RSpec.describe "Workspace file limits", type: :system do
     expect(axe_clean_in_both_themes?(axe_options)).to be(true),
       "AAA violations on file limits: #{axe_violations_in_both_themes(axe_options).join("\n")}"
 
-    within("fieldset", text: "PDFs") { fill_in "Largest file (MB)", with: "51" }
+    fill_in "Largest PDF (MB)", with: "51"
     click_button "Save file limits"
     expect(page).to have_text("PDFs can be at most 50 MB.")
     expect(axe_clean_in_both_themes?(axe_options)).to be(true),

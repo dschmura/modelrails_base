@@ -155,7 +155,7 @@ RSpec.describe Workspace, type: :model do
         { "image" => { "pixels" => 100_000_001 } } => "Images can be at most 100,000,000 pixels.",
         { "image" => { "longest_side" => 4_097 } } => "Images can be at most 4,096 pixels on the longest side.",
         { "image" => { "size" => 0 } } => "Images: the file size must be more than zero.",
-        { "svg" => { "size" => "big" } } => "SVG images: the file size must be a number.",
+        { "svg" => { "size" => "big" } } => "SVG images: the file size must be a number like 2 or 0.5.",
         { "pdf" => { "pixels" => 1 } } => "PDFs have no pixel count limit.",
         { "video" => { "size" => 1 } } => "\"video\" isn't a kind of file we keep.",
         { "pdf" => { "enabled" => "no" } } => "PDFs: choose whether they are accepted or not.",

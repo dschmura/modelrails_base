@@ -18,7 +18,7 @@ en:
         below_minimum: "%{kind}: the %{limit} must be more than zero."
         invalid: "File limits must be listed by kind of file."
         not_a_boolean: "%{kind}: choose whether they are accepted or not."
-        not_an_integer: "%{kind}: the %{limit} must be a number."
+        not_an_integer: "%{kind}: the %{limit} must be a number like 2 or 0.5."
         unknown_key: "%{kind} have no %{limit} limit."
         unknown_kind: "\"%{kind}\" isn't a kind of file we keep."
       form:
