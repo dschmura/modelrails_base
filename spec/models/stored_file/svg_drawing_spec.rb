@@ -171,6 +171,13 @@ RSpec.describe StoredFile::SvgDrawing do
       [ refused_reason(source, deadline:), Process.clock_gettime(Process::CLOCK_MONOTONIC) - started ]
     end
 
+    # Its own child by pid: other specs in a worker leave children (exiftool, qpdf) of their own.
+    def spawned_pids
+      pids = []
+      allow(Open3).to receive(:spawn).and_wrap_original { |original, *arguments| original.call(*arguments).tap { pids << it } }
+      pids
+    end
+
     def many_rects_svg
       rects = %(<rect width="4096" height="4096" opacity=".5"/>) * (described_class::ELEMENT_CAP - 2)
       svg(rects, attributes: %(width="4096" height="4096"))
@@ -189,18 +196,21 @@ RSpec.describe StoredFile::SvgDrawing do
     end
 
     it "leaves no drawing process behind, running or unreaped" do
+      pids = spawned_pids
+
       refused_reason(turbulent_svg, deadline: 1)
 
-      expect { Process.wait(-1, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
+      expect { Process.wait(pids.sole, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
     end
 
     it "kills the drawing process when the waiting thread is killed first, as at shutdown" do
+      pids = spawned_pids
       drawing = Thread.new { refused_reason(turbulent_svg, deadline: 60) }
       sleep 0.5
 
       drawing.kill.join(5)
 
-      expect { Process.wait(-1, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
+      expect { Process.wait(pids.sole, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
     end
   end
 
