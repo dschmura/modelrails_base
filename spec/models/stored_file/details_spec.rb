@@ -97,6 +97,14 @@ RSpec.describe StoredFile::Details do
       expect(extract).not_to have_key("description")
     end
 
+    [ "0000:00:00 00:00:00", "2026:02:30 10:00:00" ].each do |stamp|
+      it "drops a date taken of #{stamp}, which no calendar holds" do
+        allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: { "File:MIMEType": "image/jpeg", "ExifIFD:DateTimeOriginal": stamp })
+
+        expect(extract).not_to have_key("taken_at")
+      end
+    end
+
     it "keeps a description that only mentions a camera" do
       allow(StoredFiles::HotCell::Details::Exiftool).to receive_messages(enabled?: true, perform_in_hotcell: { "File:MIMEType": "image/jpeg", "IFD0:ImageDescription": "Digital camera club, spring" })
 
@@ -147,6 +155,18 @@ RSpec.describe StoredFile::Details do
 
     it "keeps no more than the text limit" do
       expect(described_class.text("a" * (described_class::TEXT_LIMIT + 1)).length).to eq(described_class::TEXT_LIMIT)
+    end
+  end
+
+  describe ".date" do
+    it "reads the day of a kept date taken" do
+      expect(described_class.date("2026-05-04T10:20:30+02:00")).to eq(Date.new(2026, 5, 4))
+    end
+
+    it "answers nil, without raising, for a stored date no calendar holds or that is not a date" do
+      values = [ "0000-00-00T00:00:00", "2026-02-30T10:00:00", "soon", "", nil, 2026 ]
+
+      expect(values.map { described_class.date(it) }).to all(be_nil)
     end
   end
 end

@@ -93,8 +93,11 @@ class StoredFile < ApplicationRecord
       nil
     end
 
+    # A camera whose clock was never set writes 0000:00:00; that, or any day no calendar holds, is no date.
     def taken_at_from(values, name)
       match = TAKEN_AT.match(values[name].to_s) or return
+      return unless Date.valid_date?(match[1].to_i, match[2].to_i, match[3].to_i)
+
       offset = match[5] || values[OFFSETS[name]].presence || values["OffsetTime"].presence
       "#{match[1]}-#{match[2]}-#{match[3]}T#{match[4]}#{offset if offset.to_s.match?(/\A(Z|[+-]\d\d:\d\d)\z/)}"
     end
@@ -124,6 +127,13 @@ class StoredFile < ApplicationRecord
     def positive(value) = (value if value.is_a?(Integer) && value.positive?)
 
     def text_from(values, name) = text(values[name])
+
+    # A kept date taken as its day, or nil for anything else, so a value stored before dates were checked never raises.
+    def date(value)
+      match = /\A(\d{4})-(\d\d)-(\d\d)/.match(value.to_s) or return
+      year, month, day = match.captures.map(&:to_i)
+      Date.new(year, month, day) if Date.valid_date?(year, month, day)
+    end
 
     # Every detail's text, and an SVG's suggested alt: no control character, embedding, override or isolate, and capped.
     # The ALM, LRM and RLM marks right-to-left titles use stay.
