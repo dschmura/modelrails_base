@@ -308,12 +308,13 @@ RSpec.describe "Project stored file uploads", type: :request do
     it "drops a kind that is off from the editor's types, and an SVG with the image kind" do
       project = create(:project)
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
-      pdf_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)[:types]
+      pdf_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)
       project.workspace.update!(file_limits: { "image" => { "enabled" => false } })
       image_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)[:types]
 
-      expect(pdf_off).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[image/svg+xml])
-      expect(image_off).to eq(%w[application/pdf])
+      expect(pdf_off[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[image/svg+xml])
+      expect(pdf_off[:pdf]).to eq(0)
+      expect(image_off[:types]).to eq(%w[application/pdf])
     end
   end
 end
