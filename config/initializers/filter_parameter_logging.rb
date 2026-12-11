@@ -6,5 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   # Personal data beyond the Rails default: names on the profile and signup forms.
-  :first_name, :last_name
+  :first_name, :last_name,
+  # An upload's file name (`blob[filename]`), which the app never stores.
+  :filename
 ]
