@@ -11,6 +11,7 @@ en:
               file_changed: "A file you added changed while you were saving. Reload the page and save again."
               file_pasted: "An image or PDF in this edit isn't part of the document as it was last saved. Remove it, or upload it here, then save again."
   stored_files:
+    kind_off: "%{kind} are turned off for this workspace, so they can't be added. An admin can turn them back on."
     limits:
       errors:
         above_ceiling: "%{kind} can be at most %{max}."
