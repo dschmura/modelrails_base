@@ -1,25 +1,29 @@
 class StoredFile < ApplicationRecord
-  # Checks an uploaded SVG as XML and draws it to a PNG, so no vector is ever kept. See /docs/developer/stored-files.
+  # Checks an uploaded SVG as XML, then draws the PNG that is shown for it in a child process. See /docs/developer/stored-files.
   module SvgDrawing
     Cleaned = StoredFile::Cleaning::Cleaned
     Refused = StoredFile::Cleaning::Refused
-    LOADER = "VipsForeignLoadSvgBuffer"
-    OPENING = Mutex.new
     SVG_NAMESPACES = [ nil, "http://www.w3.org/2000/svg" ].freeze
     # Strict, with no network, no DTD loading and no entity expansion: a parse error is a refusal, never recovered.
     PARSING = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
     # A detailed illustration runs to a few thousand elements; 1 MB of empty groups would be 250,000 for librsvg to walk.
     ELEMENT_CAP = 20_000
+    # A drop shadow or a glow takes five to eight primitives, so two such effects fit; a long chain costs far more to draw.
+    FILTER_PRIMITIVE_CAP = 16
     # A CSS url() not to a #fragment, any @import, and any escape, which could spell either.
     CSS_REFERENCE = /url\s*\(\s*(?!['"]?#)|@import|\\/i
+    RASTERIZER = Rails.root.join("bin/svg-rasterize")
+    # A canvas-wide blur at 4096 px, the slowest legitimate drawing found, took 5 s on Linux; past 10 s it is refused.
+    DEADLINE = 10
+    TOO_MANY_PIXELS = 3
+    # Linux only (macOS refuses the limit): 4 GB, since a canvas-wide 4096 px blur failed to draw within 2 GB.
+    MEMORY = RUBY_PLATFORM.include?("linux") ? { rlimit_as: 4.gigabytes } : {}
 
     module_function
 
-    def draw(io)
+    def draw(io, deadline: DEADLINE)
       source, = checked(io)
-      opened { drawn(source) }
-    rescue Vips::Error
-      raise Refused.new(:not_cleaned)
+      rasterized(source, deadline)
     end
 
     # Only a suggestion for the person adding the file: nothing here writes an alt.
@@ -37,10 +41,12 @@ class StoredFile < ApplicationRecord
 
       document = Nokogiri::XML(source, nil, nil, PARSING)
       root = document.root
+      raise Refused.new(:not_allowed) if document.errors.any?
       raise Refused.new(:not_allowed) unless root&.name == "svg" && SVG_NAMESPACES.include?(root.namespace&.href)
       raise Refused.new(:not_allowed) if document.internal_subset || document.xpath("//processing-instruction()").any?
       raise Refused.new(:not_allowed) if external_reference?(document)
       raise Refused.new(:too_large) if document.xpath("count(//*)") > ELEMENT_CAP
+      raise Refused.new(:too_large) if document.xpath("count(//*[starts-with(local-name(), 'fe')])") > FILTER_PRIMITIVE_CAP
 
       [ source, document ]
     rescue Nokogiri::XML::SyntaxError
@@ -53,27 +59,63 @@ class StoredFile < ApplicationRecord
         document.xpath("//*[local-name() = 'style']").any? { it.text.match?(CSS_REFERENCE) }
     end
 
-    # Rails blocks libvips's untrusted loaders, SVG among them: only the buffer loader opens, only while a checked SVG draws.
-    def opened
-      OPENING.synchronize do
-        Vips.block(LOADER, false)
-        yield
-      ensure
-        Vips.block(LOADER, true)
+    # Rails keeps libvips's SVG loader blocked here; the child opens it, with no environment, and dies with its group at the deadline.
+    # Its CPU limit, never reached first even on every core, ends a child whose parent was itself killed.
+    def rasterized(source, deadline)
+      image = StoredFiles.config.image
+      command = [ RbConfig.ruby, "--disable-gems", *load_path.flat_map { [ "-I", it ] }, RASTERIZER.to_s, image.pixels.to_s, image.longest_side.to_s ]
+      Open3.popen3({}, *command, unsetenv_others: true, pgroup: true, rlimit_cpu: deadline.ceil * Etc.nprocessors, **MEMORY) do |stdin, stdout, stderr, waiter|
+        writer = Thread.new { fed(stdin, source) }
+        output, = [ stdout, stderr ].map { |stream| Thread.new { stream.binmode.read } }
+        finished = finished?(waiter, deadline)
+        writer.join
+        raise Refused.new(:too_large) unless finished
+
+        cleaned(waiter.value, output.value)
       end
     end
 
-    # The declared size, as librsvg reads it from the header, is held to the pixel cap before a pixel is drawn.
-    def drawn(source)
-      header = Vips::Image.svgload_buffer(source)
-      raise Refused.new(:too_large) if header.width * header.height > StoredFiles.config.image.pixels
-
-      side = StoredFiles.config.image.longest_side
-      image = Vips::Image.svgload_buffer(source, scale: [ 1.0, side.to_f / [ header.width, header.height ].max ].min)
-      bytes = image.write_to_buffer(".png", strip: true)
-      Cleaned.new(bytes:, content_type: "image/png", extension: "png", width: image.width, height: image.height)
+    # A child that dies before reading it all closes the pipe; its exit status says why.
+    def fed(stdin, source)
+      stdin.binmode.write(source)
+    rescue Errno::EPIPE
+      nil
+    ensure
+      stdin.close
     end
 
-    private_class_method :checked, :external_reference?, :opened, :drawn
+    # Killed with its group at the deadline, or when this thread is killed first, as it is when the app shuts down.
+    def finished?(waiter, deadline)
+      finished = waiter.join(deadline)
+    ensure
+      stop(waiter) unless finished
+    end
+
+    def stop(waiter)
+      Process.kill("KILL", -waiter.pid)
+    rescue Errno::ESRCH
+      nil
+    ensure
+      waiter.join
+    end
+
+    def cleaned(status, bytes)
+      raise Refused.new(:too_many_pixels) if status.exitstatus == TOO_MANY_PIXELS
+      raise Refused.new(:too_large) if status.termsig == Signal.list["XCPU"]
+      raise Refused.new(:not_cleaned) unless status.success? && StoredFile::Cleaning.metadata_free?(bytes, "image/png")
+
+      drawn = Vips::Image.new_from_buffer(bytes, "")
+      Cleaned.new(bytes:, content_type: "image/png", extension: "png", width: drawn.width, height: drawn.height)
+    end
+
+    # ruby-vips and the gems it requires, so the child loads them without Bundler or Rails.
+    def load_path(name = "ruby-vips", seen = Set.new)
+      spec = Gem.loaded_specs[name]
+      return [] unless spec && seen.add?(name)
+
+      spec.full_require_paths + spec.runtime_dependencies.flat_map { load_path(it.name, seen) }
+    end
+
+    private_class_method :checked, :external_reference?, :rasterized, :fed, :finished?, :stop, :cleaned, :load_path
   end
 end

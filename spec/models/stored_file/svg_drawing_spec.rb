@@ -9,12 +9,17 @@ RSpec.describe StoredFile::SvgDrawing do
     svg(%(<title>A blue square</title><desc>On a white page</desc><rect width="40" height="20" fill="blue"/>))
   end
 
-  def drawn(source) = described_class.draw(StringIO.new(source))
+  def drawn(source, **options) = described_class.draw(StringIO.new(source), **options)
 
-  def refused_reason(source)
-    drawn(source)
+  def refused_reason(source, **options)
+    drawn(source, **options)
   rescue StoredFile::Cleaning::Refused => refusal
     refusal.reason
+  end
+
+  def turbulent_svg
+    turbulence = %(<feTurbulence baseFrequency="0.9" numOctaves="20"/>) * 10
+    svg(%(<filter id="f">#{turbulence}</filter><rect width="4096" height="4096" filter="url(#f)"/>), attributes: %(width="4096" height="4096"))
   end
 
   def pixels_of(cleaned) = Vips::Image.new_from_buffer(cleaned.bytes, "")
@@ -39,10 +44,13 @@ RSpec.describe StoredFile::SvgDrawing do
       expect(StoredFile::Cleaning.metadata_free?(cleaned.bytes, "image/png")).to be true
     end
 
-    it "leaves libvips refusing SVG everywhere else once it has drawn" do
-      drawn(plain_svg)
+    it "keeps this process's SVG loader blocked while a drawing runs" do
+      drawing = Thread.new { refused_reason(turbulent_svg, deadline: 2) }
+      sleep 0.5
 
       expect { Vips::Image.new_from_buffer(plain_svg, "") }.to raise_error(Vips::Error)
+    ensure
+      drawing&.join
     end
 
     it "draws an svg root that names no namespace" do
@@ -81,6 +89,12 @@ RSpec.describe StoredFile::SvgDrawing do
 
     it "refuses an entity declared in a DOCTYPE" do
       source = %(<!DOCTYPE svg [<!ENTITY word "boom">]>#{svg('<title>&word;</title>')})
+
+      expect(refused_reason(source)).to eq(:not_allowed)
+    end
+
+    it "refuses an attribute whose prefix names no namespace" do
+      source = %(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><image xlink:href="https://example.com/a.png"/></svg>)
 
       expect(refused_reason(source)).to eq(:not_allowed)
     end
@@ -135,7 +149,58 @@ RSpec.describe StoredFile::SvgDrawing do
     it "refuses a declared size over the pixel cap" do
       side = Math.sqrt(StoredFiles.config.image.pixels).to_i
 
-      expect(refused_reason(svg(attributes: %(width="#{side + 1}" height="#{side}")))).to eq(:too_large)
+      expect(refused_reason(svg(attributes: %(width="#{side + 1}" height="#{side}")))).to eq(:too_many_pixels)
+    end
+
+    def with_filter_primitives(count)
+      svg(%(<filter id="f">#{%(<feOffset dx="1"/>) * count}</filter><rect width="40" height="20" filter="url(#f)"/>))
+    end
+
+    it "draws exactly the filter primitive cap" do
+      expect(drawn(with_filter_primitives(described_class::FILTER_PRIMITIVE_CAP)).width).to eq(40)
+    end
+
+    it "refuses more filter primitives than the cap" do
+      expect(refused_reason(with_filter_primitives(described_class::FILTER_PRIMITIVE_CAP + 1))).to eq(:too_large)
+    end
+  end
+
+  describe "a drawing that runs past its deadline" do
+    def seconds_to_refuse(source, deadline)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      [ refused_reason(source, deadline:), Process.clock_gettime(Process::CLOCK_MONOTONIC) - started ]
+    end
+
+    def many_rects_svg
+      rects = %(<rect width="4096" height="4096" opacity=".5"/>) * (described_class::ELEMENT_CAP - 2)
+      svg(rects, attributes: %(width="4096" height="4096"))
+    end
+
+    it "refuses turbulence that would draw for minutes, soon after the deadline" do
+      reason, seconds = seconds_to_refuse(turbulent_svg, 1)
+
+      expect([ reason, seconds < 4 ]).to eq([ :too_large, true ])
+    end
+
+    it "refuses thousands of full-canvas shapes soon after the deadline" do
+      reason, seconds = seconds_to_refuse(many_rects_svg, 1)
+
+      expect([ reason, seconds < 4 ]).to eq([ :too_large, true ])
+    end
+
+    it "leaves no drawing process behind, running or unreaped" do
+      refused_reason(turbulent_svg, deadline: 1)
+
+      expect { Process.wait(-1, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
+    end
+
+    it "kills the drawing process when the waiting thread is killed first, as at shutdown" do
+      drawing = Thread.new { refused_reason(turbulent_svg, deadline: 60) }
+      sleep 0.5
+
+      drawing.kill.join
+
+      expect { Process.wait(-1, Process::WNOHANG) }.to raise_error(Errno::ECHILD)
     end
   end
 
@@ -218,6 +283,16 @@ RSpec.describe StoredFile::SvgDrawing do
     it "refuses a local file href" do
       Dir.mktmpdir do |directory|
         expect(refused_reason(svg(%(<image href="file://#{red_png_in(directory)}" width="40" height="20"/>)))).to eq(:not_allowed)
+      end
+    end
+
+    it "never reads a local file into the drawing, even past the checks" do
+      Dir.mktmpdir do |directory|
+        source = svg(%(<image href="file://#{red_png_in(directory)}" width="40" height="20"/><image href="red.png" width="40" height="20"/>))
+        arguments = [ described_class::RASTERIZER.to_s, StoredFiles.config.image.pixels.to_s, "4096" ]
+        png, status = Open3.capture2(RbConfig.ruby, *arguments, stdin_data: source, binmode: true, chdir: directory)
+
+        expect([ status.success?, Vips::Image.new_from_buffer(png, "").extract_band(0).max ]).to eq([ true, 0.0 ])
       end
     end
 
