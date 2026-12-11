@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Shadows Active Storage's UNAUTHENTICATED direct-upload endpoint (SEC-7). Fork knobs: #allowed_content_types,
-# #max_byte_size; see /docs/developer/security (Rich-Text Direct Uploads).
+# Shadows Active Storage's UNAUTHENTICATED direct-upload endpoint (SEC-7) and takes no file. Rich text uploads through a
+# RichTextUploadsController subclass; see /docs/developer/security (Rich-Text Direct Uploads).
 class DirectUploadsController < ApplicationController
   # The engine's BaseController sets ActiveStorage::Current.url_options per
   # request; the disk service needs it to mint the signed upload URL.

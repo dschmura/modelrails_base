@@ -3,8 +3,8 @@
 - An image or PDF uploaded to a document becomes a stored file: cleaned of its metadata (a PDF of its scripts, actions and embedded files), its original sealed with encryption bound to its record, and readers served only the cleaned copy from `/files`.
 - Documents take SVG images, checked strictly and drawn to a PNG; the SVG itself is never shown.
 - Workspace admins can lower the largest image, SVG and PDF their documents take, or turn a kind off, under File limits in workspace settings.
-- The editor says why a file was not added: a type it does not take, or a size over the limit.
-- Images and PDFs in documents from before stored files, and avatar and workspace logo originals, move onto stored files through jobs that two migrations enqueue on a fork's next deploy; `StoredFile.legacy_rows_remaining` counts the documents left.
+- The editor says why a file was not added: a type it does not take, a kind the workspace turned off, or a size over the limit.
+- Images and PDFs in documents from before stored files, and avatar and workspace logo originals, move onto stored files through up to two jobs that migrations enqueue on a fork's next deploy, each only when there is something to move; `StoredFile.legacy_rows_remaining` counts the documents left.
 
 ### Changed
 
@@ -14,5 +14,5 @@
 - The global direct-upload route refuses every file, and a rich-text field without its own upload route shows no attach button; `DirectUploadsController`'s `ALLOWED_CONTENT_TYPES` and `MAX_BYTE_SIZE` constants are replaced by `RichTextUploadsController::CONTENT_TYPES` and `config/stored_files.yml`.
 - A file pasted from another document in the workspace is copied into the new one; one from another workspace, or one the writer cannot see, is refused with a message.
 - A document says a file is being prepared, then shows it without a reload once it is ready.
-- Unsaved uploads are removed after two days.
-- With the Hot Cell on, stored files are cleaned, read and drawn in the cell; with it off, production logs a warning at boot, and the production image installs `exiftool` and `qpdf`.
+- An image a document embedded before stored files is served only as a metadata-stripped copy named `file.<ext>` through the representation redirect route; its raw blob routes and the stock proxy routes answer not found.
+- With the Hot Cell on, stored files are cleaned, read and drawn in the cell (the app still reads the output's width and height with libvips); with it off, production logs a warning at boot, and the production image installs `exiftool` and `qpdf`.
