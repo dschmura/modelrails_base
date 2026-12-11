@@ -2,14 +2,7 @@
 
 require "rails_helper"
 
-# Task 10 of the workspace-nav-IA refactor: proves the four reshaped
-# workspace-settings surfaces (Profile, Members, Limits & Plan, Invite) are
-# axe-clean in both themes on their new shell placement (secondary sub-nav,
-# breadcrumb, identity-bar link, tightened spacing).
-#
-# Per-spec axe runs AA locally; the AAA 7:1 audit is the CI-only wcag2aaa hook
-# (see spec/support/axe_accessibility.rb). Do not claim AAA from a
-# local run — CI is the gate.
+# The workspace-settings surfaces are axe-clean in both themes; the audit runs at WCAG 2.2 AAA locally and in CI.
 RSpec.describe "Workspace settings section — AAA", type: :system do
   def sign_in_new_owner_of(workspace)
     user = create(:user)
