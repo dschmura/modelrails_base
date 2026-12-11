@@ -25,8 +25,9 @@
   <% if (taken_on = StoredFile::Details.date(stored_file.shown_details_hash["taken_at"])) %>
     <p class="attachment__date text-sm text-text-body"><%= t(".taken_on_html", date: tag.time(l(taken_on, format: :long), datetime: taken_on.iso8601)) %></p>
   <% end %>
-  <%# A ready file's owner gets a way to its details page; StoredFilePolicy#update? keeps it from every reader. %>
-  <% if stored_file.state == "ready" && StoredFilePolicy.new(Current.user, stored_file.attachable).update? %>
+  <%# A ready file's owner gets a way to its details page; StoredFilePolicy#update? keeps it from every reader.
+      The uploader check spares other readers that query per file: every holder's owner is its uploader. %>
+  <% if stored_file.state == "ready" && Current.user && stored_file.uploader_id == Current.user.id && StoredFilePolicy.new(Current.user, stored_file.attachable).update? %>
     <%= link_to stored_file_details_path(signed_id), class: "attachment__details inline-flex min-h-input min-w-11 items-center justify-center px-2 text-sm text-text-heading underline focus-ring" do %>
       <%= t(".details_link") %><% if (named = stored_file.caption.presence || stored_file.description.presence) %><span class="sr-only"><%= t(".details_link_name", name: named) %></span><% end %>
     <% end %>
