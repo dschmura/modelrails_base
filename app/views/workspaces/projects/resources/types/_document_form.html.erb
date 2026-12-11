@@ -12,7 +12,7 @@
       error: @resourceable.errors.messages_for(:body).first,
       id: "document_body"
     ) do |field| %>
-  <% limits = Workspaces::Projects::StoredFileUploadsController.editor_limits %>
+  <% limits = Workspaces::Projects::StoredFileUploadsController.editor_limits(@workspace) %>
   <%# Messages arrive in one polite live region that is in the page, empty, from first render. %>
   <div data-controller="editor-messages"
        data-action="lexxy:file-accept->editor-messages#refuse lexxy:upload-end->editor-messages#uploaded"
