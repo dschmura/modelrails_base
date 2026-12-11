@@ -32,7 +32,7 @@ class StoredFile < ApplicationRecord
 
     # Upright, sRGB, first frame only and no longer than the configured side, as a PNG when it has alpha and a JPEG
     # when it hasn't. Goes through Active Storage's transformer, with `strip: true` dropping what the file carried.
-    def clean_image(io, filename:)
+    def clean_image(io, filename:, pixels: StoredFiles.config.image.pixels, longest_side: StoredFiles.config.image.longest_side)
       raise Refused.new(:not_cleaned) unless STRIPPING_TRANSFORMERS.include?(ActiveStorage.variant_transformer&.name)
 
       Tempfile.create("upload", binmode: true) do |source|
@@ -42,17 +42,16 @@ class StoredFile < ApplicationRecord
         raise Refused.new(:not_allowed) unless ApplicationRecord::IMAGE_CONTENT_TYPES.include?(content_type)
 
         width, height, alpha = header_of(source.path)
-        raise Refused.new(:too_many_pixels) if width * height > StoredFiles.config.image.pixels
+        raise Refused.new(:too_many_pixels) if width * height > pixels
 
-        transform(source, alpha)
+        transform(source, alpha, longest_side)
       end
     rescue *FAILURES.filter_map(&:safe_constantize)
       raise Refused.new(:not_cleaned)
     end
 
-    def transform(source, alpha)
+    def transform(source, alpha, side)
       extension, content_type = FORMATS.fetch(alpha)
-      side = StoredFiles.config.image.longest_side
       source.rewind
       transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ side, side ], loader: { n: 1 }, saver: { strip: true })
       transformer.transform(source, format: extension) do |output|

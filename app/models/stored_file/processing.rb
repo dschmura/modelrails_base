@@ -38,9 +38,9 @@ class StoredFile < ApplicationRecord
       nil
     end
 
-    # The lowest of the kind's ceiling in config/stored_files.yml and the holder's own limit.
+    # The lowest of the workspace's own limit (the app's, for a file in no workspace) and the holder's; 0 for a kind turned off.
     def limit_for(key)
-      [ StoredFiles.config[kind.to_sym][key], holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
+      [ workspace_limit(kind, key) || 0, holder&.stored_file_limits&.dig(kind.to_sym, key) ].compact.min
     end
 
     def sized(width)
@@ -68,13 +68,15 @@ class StoredFile < ApplicationRecord
     def process(revision)
       return unless StoredFile.exists?(id:, state: "processing", revision:)
       return refuse(revision, "no_upload") unless upload.attached?
+      return refuse(revision, "kind_off") unless workspace_limit(kind, :size)
 
       Tempfile.create("stored_file", binmode: true) do |source|
         return refuse(revision, "too_large") unless copied_within(limit_for(:size), source)
 
         original_content_type = Marcel::MimeType.for(rewound(source))
         svg = kind == "image" && original_content_type == SVG_CONTENT_TYPE
-        return refuse(revision, "too_large") if svg && source.size > StoredFiles.config.svg[:size]
+        return refuse(revision, "kind_off") if svg && !workspace_limit(:svg, :size)
+        return refuse(revision, "too_large") if svg && source.size > workspace_limit(:svg, :size)
 
         cleaned = cleaned_from(rewound(source), svg:)
         # A rewrite can grow a file, so the cleaned copy is held to the same limit before anything is stored.
@@ -99,8 +101,11 @@ class StoredFile < ApplicationRecord
       return PdfCleaning.clean(source) if kind == "pdf"
       return SvgDrawing.draw(source) if svg
 
-      Cleaning.clean_image(source, filename: "upload")
+      Cleaning.clean_image(source, filename: "upload", pixels: workspace_limit(:image, :pixels), longest_side: workspace_limit(:image, :longest_side))
     end
+
+    # The workspace's own value, never above the app's; false when its admin turned the kind off.
+    def workspace_limit(limit_kind, key) = workspace ? workspace.file_limit(limit_kind, key) : StoredFiles.config[limit_kind.to_sym][key]
 
     # A PDF's image tags mean something else (its Creator wrote it); an SVG's XML is never handed to exiftool.
     def details_from(source, svg:)
