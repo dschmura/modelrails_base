@@ -43,7 +43,7 @@ export default class extends Controller {
 
   #kind(file) {
     if (file.type === "application/pdf") return "pdf"
-    return file.type === "image/svg+xml" ? "svg" : "image"
+    return file.type === "image/svg+xml" && this.hasSvgLimitValue ? "svg" : "image"
   }
 
   get #limits() {

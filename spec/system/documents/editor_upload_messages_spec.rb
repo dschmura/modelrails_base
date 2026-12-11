@@ -80,6 +80,21 @@ RSpec.describe "The document editor's upload messages", type: :system do
     expect(page).to have_no_css("lexxy-editor figure.attachment")
   end
 
+  it "holds an SVG to the image limit when a fork's field passes no SVG limit, and leaves the route to refuse it" do
+    new_document_form
+    page.execute_script(<<~JS)
+      const element = document.querySelector("[data-controller~='editor-messages']")
+      element.removeAttribute("data-editor-messages-svg-limit-value")
+      element.removeAttribute("data-editor-messages-svg-limit-label-value")
+    JS
+    expected = I18n.t("stored_files.editor.upload_failed", name: "diagram.svg")
+
+    with_file("diagram.svg", StoredFiles.config.svg[:size] + 1.megabyte) do |path|
+      add_files_through_editor(path)
+      expect(message_region).to have_text(expected, exact: true)
+    end
+  end
+
   it "uploads an SVG under the SVG limit" do
     new_document_form
     svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>'
