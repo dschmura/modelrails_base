@@ -65,6 +65,21 @@ RSpec.describe "One budget of new stored files per writer, spent by uploads and 
     expect(response.parsed_body).to eq("error" => I18n.t("direct_uploads.rate_limited"))
   end
 
+  it "gives back a refused save's files, so the last one left can still be copied" do
+    project = writing_project
+    sources = ready_elsewhere(project, 3)
+    refused = create(:resource, project:, resourceable: create(:document)).resourceable
+    count_new_files_in_memory
+    19.times { upload_into(project) }
+
+    # Through write, as the fifteen-copy save above, for the same Bullet N+1.
+    refused.write(sources.take(2).map { |stored_file| %(<action-text-attachment sgid="#{stored_file.attachable_sgid}"></action-text-attachment>) }.join, by: project.created_by, workspace: project.workspace)
+    expect(refused.errors.details[:body]).to eq([ { error: :new_files_spent } ])
+    saved = save_copying(project, sources.drop(2))
+
+    expect([ refused.stored_files.count, saved.stored_files.count ]).to eq([ 0, 1 ])
+  end
+
   it "frees the budget once three minutes have passed" do
     project = writing_project
     sources = ready_elsewhere(project, 2)
