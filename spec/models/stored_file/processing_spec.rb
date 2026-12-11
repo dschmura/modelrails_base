@@ -287,6 +287,152 @@ RSpec.describe StoredFile do
     end
   end
 
+  describe "a workspace's own file limits" do
+    include StoredFileFixtures
+
+    def processing_in(workspace, fixture: "gps.jpg", kind: "image", declared: "image/jpeg")
+      stored_file = create(:stored_file, workspace:, kind:)
+      stored_file.upload.attach(io: StringIO.new(fixture_bytes(fixture)), filename: "upload", content_type: declared)
+      [ stored_file, stored_file.begin_processing! ]
+    end
+
+    def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><!--#{" " * padding}--><rect width="40" height="20" fill="red"/></svg>)
+
+    it "makes limit_for the workspace's lowered size" do
+      stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "image" => { "size" => 1_000 } }))
+
+      expect(stored_file.limit_for(:size)).to eq(1_000)
+    end
+
+    it "makes limit_for 0 for a kind the workspace turned off" do
+      stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "image" => { "enabled" => false } }))
+
+      expect(stored_file.limit_for(:size)).to eq(0)
+    end
+
+    it "refuses a file over the workspace's lowered size that the app's own size would take" do
+      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "size" => 1_000 } }))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload).to have_attributes(state: "failed", failure: "too_large")
+    end
+
+    it "refuses a file over the workspace's lowered pixel cap that the app's own cap would take" do
+      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "pixels" => 1_000_000 } }))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload).to have_attributes(state: "failed", failure: "too_many_pixels")
+    end
+
+    it "keeps a file within the workspace's pixel cap" do
+      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "pixels" => 1_920_000 } }))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.state).to eq("ready")
+    end
+
+    it "fits a file within the workspace's lowered longest side" do
+      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "longest_side" => 800 } }))
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload).to have_attributes(state: "ready", width: 600, height: 800)
+    end
+
+    it "holds an SVG to the workspace's lowered SVG size" do
+      stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "svg" => { "size" => 200 } }))
+      stored_file.upload.attach(io: StringIO.new(bar_svg(padding: 500)), filename: "upload", content_type: "image/svg+xml", identify: false)
+
+      stored_file.process(stored_file.begin_processing!)
+
+      expect(stored_file.reload).to have_attributes(state: "failed", failure: "too_large")
+    end
+
+    it "refuses a file whose kind was turned off after it was uploaded, and keeps nothing of its upload" do
+      workspace = create(:workspace)
+      stored_file, revision = processing_in(workspace)
+      workspace.update!(file_limits: { "image" => { "enabled" => false } })
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload).to have_attributes(state: "failed", failure: "kind_off")
+      expect(stored_file.upload.attached?).to be(false)
+    end
+
+    it "refuses an SVG once the image kind is off" do
+      workspace = create(:workspace, file_limits: { "image" => { "enabled" => false } })
+      stored_file = create(:stored_file, workspace:)
+      stored_file.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml", identify: false)
+
+      stored_file.process(stored_file.begin_processing!)
+
+      expect(stored_file.reload.failure).to eq("kind_off")
+    end
+
+    it "refuses an SVG once SVGs alone are off, and still takes other images" do
+      workspace = create(:workspace, file_limits: { "svg" => { "enabled" => false } })
+      svg = create(:stored_file, workspace:)
+      svg.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml", identify: false)
+      photo, photo_revision = processing_in(workspace)
+
+      svg.process(svg.begin_processing!)
+      photo.process(photo_revision)
+
+      expect([ svg.reload.failure, photo.reload.state ]).to eq([ "kind_off", "ready" ])
+    end
+
+    it "enqueues no reprocessing of a ready file when its workspace lowers a limit, and keeps its file" do
+      workspace = create(:workspace)
+      stored_file = ready_stored_file(workspace:)
+
+      expect { workspace.update!(file_limits: { "image" => { "size" => 1, "pixels" => 1, "enabled" => false } }) }.not_to have_enqueued_job(StoredFile::ProcessJob)
+
+      expect(stored_file.reload).to have_attributes(state: "ready", failure: nil)
+      expect(stored_file.file).to be_attached
+    end
+
+    it "leaves a workspace logo's original under the app's limits when images are turned off and lowered" do
+      workspace = create(:workspace, file_limits: { "image" => { "enabled" => false, "size" => 1_000, "pixels" => 1 } })
+      stored_file = create(:stored_file, workspace:, holder: workspace)
+      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+
+      stored_file.process(stored_file.begin_processing!)
+
+      expect(stored_file.reload.state).to eq("ready")
+      expect(stored_file.limit_for(:size)).to eq(StoredFiles.config.image[:size])
+    end
+
+    it "leaves a project logo under the app's limits and its own 5 MB cap when images are turned off and lowered" do
+      project = create(:project)
+      project.workspace.update!(file_limits: { "image" => { "enabled" => false, "size" => 1_000, "pixels" => 1 } })
+      logo = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: create(:user))
+
+      logo.process(logo.revision)
+
+      expect(logo.reload.state).to eq("ready")
+      expect(logo.limit_for(:size)).to eq(5.megabytes)
+    end
+
+    it "governs a file a document holds, once the workspace turned its kind off" do
+      workspace = create(:workspace, file_limits: { "image" => { "enabled" => false } })
+      document = create(:document)
+      stored_file = create(:stored_file, workspace:, holder: document)
+
+      expect(stored_file.limit_for(:size)).to eq(0)
+    end
+
+    it "keeps the app's limits for a file that belongs to no workspace" do
+      stored_file, revision = processing_in(nil)
+
+      stored_file.process(revision)
+
+      expect(stored_file.reload.state).to eq("ready")
+    end
+  end
+
   describe "#sized" do
     def ready_file(width, height)
       stored_file = create(:stored_file, state: "ready")
