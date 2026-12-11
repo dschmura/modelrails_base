@@ -23,6 +23,13 @@ RSpec.describe "The document editor's upload messages", type: :system do
     find("lexxy-editor input[type='file']", visible: :all).set(paths)
   end
 
+  # The editor's value names an attachment by sgid only once its upload has finished.
+  def expect_editor_value_to_hold_an_uploaded_file
+    page.document.synchronize do
+      raise Capybara::ExpectationNotMet, "no uploaded file in the editor's value yet" unless page.evaluate_script("document.querySelector('lexxy-editor').value").to_s.include?("sgid=")
+    end
+  end
+
   def with_file(name, bytes)
     Dir.mktmpdir do |dir|
       path = File.join(dir, name)
@@ -54,6 +61,58 @@ RSpec.describe "The document editor's upload messages", type: :system do
 
     expect(requests).to eq(0)
     expect(page).to have_no_css("lexxy-editor figure.attachment")
+  end
+
+  it "refuses an SVG over the SVG limit with the SVG message, naming that limit, and sends nothing" do
+    new_document_form
+    limit = StoredFiles.config.svg[:size]
+    expected = I18n.t("stored_files.editor.too_large_svg", name: "diagram.svg", size: human_size(limit + 1.megabyte),
+                                                           limit: human_size(limit))
+
+    requests = with_file("diagram.svg", limit + 1.megabyte) do |path|
+      upload_requests do
+        add_files_through_editor(path)
+        expect(message_region).to have_text(expected, exact: true)
+      end
+    end
+
+    expect(requests).to eq(0)
+    expect(page).to have_no_css("lexxy-editor figure.attachment")
+  end
+
+  it "uploads an SVG under the SVG limit" do
+    new_document_form
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>'
+
+    requests = Dir.mktmpdir do |dir|
+      path = File.join(dir, "mark.svg")
+      File.write(path, svg)
+      upload_requests do
+        add_files_through_editor(path)
+        expect_editor_value_to_hold_an_uploaded_file
+      end
+    end
+
+    expect(requests).to eq(1)
+    expect(message_region.text(:all)).to eq("")
+  end
+
+  it "still uploads a PNG over the SVG limit, which only the image limit holds" do
+    new_document_form
+    bytes = File.binread(Rails.root.join("spec/fixtures/files/avatar.png"))
+    padded = bytes + ("\0" * (StoredFiles.config.svg[:size] + 1.kilobyte))
+
+    requests = Dir.mktmpdir do |dir|
+      path = File.join(dir, "large.png")
+      File.binwrite(path, padded)
+      upload_requests do
+        add_files_through_editor(path)
+        expect_editor_value_to_hold_an_uploaded_file
+      end
+    end
+
+    expect(requests).to eq(1)
+    expect(message_region.text(:all)).to eq("")
   end
 
   it "never says a file just over the limit is the size of the limit" do
