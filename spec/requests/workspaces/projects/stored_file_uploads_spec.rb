@@ -310,7 +310,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
       pdf_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)
       project.workspace.update!(file_limits: { "image" => { "enabled" => false } })
-      image_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)[:types]
+      image_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)
 
       expect(pdf_off[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[image/svg+xml])
       expect(pdf_off[:pdf]).to eq(0)
