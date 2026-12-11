@@ -99,3 +99,7 @@ en:
         show: "Show"
         shown: "Anyone who sees the file"
         where_shown: "Every detail starts hidden. Details you show appear nowhere else yet."
+      update:
+        described: "Description saved."
+        hidden: "That detail is hidden again from everyone but you."
+        shown: "That detail is now shown to anyone who sees the file."

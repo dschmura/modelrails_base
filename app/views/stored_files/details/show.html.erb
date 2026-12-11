@@ -5,6 +5,8 @@
 <% title = if @stored_file.description.present? then t(".title_named", name: @stored_file.description) elsif pdf then t(".title_pdf") else t(".title_image") end %>
 <% resource = @stored_file.holder.resource if @stored_file.holder.is_a?(Document) %>
 <% content_for(:title) { @stored_file.description.present? ? t(".title_named", name: @stored_file.description.truncate(60, separator: " ", omission: "…")) : title } %>
+<%# Each change redirects back here; the morph keeps the page where it was and data-focus-key re-focuses the pressed control. %>
+<% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
   <% if resource %>
@@ -21,7 +23,7 @@
   <h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= t(".description.heading") %></h2>
   <%= form_with model: @stored_file, url: path, method: :patch, builder: UI::FormBuilder, class: "mt-6 space-y-4" do |f| %>
     <%= f.text_area :description, label: t(".description.label"), hint: t(".description.hint"), maxlength: StoredFile::Details::TEXT_LIMIT %>
-    <%= f.submit t(".description.save") %>
+    <%= f.submit t(".description.save"), data: { focus_key: "description-save" } %>
   <% end %>
 
   <h2 class="mt-12 text-2xl font-semibold text-text-heading"><%= t(".details_heading") %></h2>
@@ -58,7 +60,7 @@
                 <% end %>
               </td>
               <td class="px-4 py-3">
-                <%= form_with url: path, method: :patch do %>
+                <%= form_with url: path, method: :patch, data: { focus_key: "detail-#{field}" } do %>
                   <%= hidden_field_tag :detail, field, id: nil %>
                   <%= hidden_field_tag :shown, !shown, id: nil %>
                   <%= ui :button, type: :submit, variant: :outline, tone: :neutral do %>

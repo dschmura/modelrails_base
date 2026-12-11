@@ -132,6 +132,17 @@ An unclaimed file, with no holder yet, is visible to its uploader alone.
 - **When it can't.** If `exiftool` is not installed, fails, or the cell is unreachable, `extract` returns `{}` and never raises; a cell failure or an unexpected error is logged as a warning. A missing exiftool records nothing rather than failing an upload.
 - **Encrypted, and hidden until shown.** A stored file's `details` are encrypted at rest. `shown_details_hash` holds only the fields its owner has chosen to show, and is `{}` until then. `show_detail!(field, by:)` and `hide_detail!(field, by:)` raise `StoredFile::NotOwner` unless `by` is the file's owner, and raise `ArgumentError` for a name that is not in `FIELDS`. `StoredFilePolicy#update?`, which a page asks before calling them, is true only for the owner while the file is still visible to them (`visible_to?`), so an uploader who has lost access to a file can no longer change what its readers see.
 
+### The owner's details page
+
+`StoredFiles::DetailsController` answers `GET /files/:id/details` and `PATCH /files/:id/details` (`stored_file_details_path`), with the same signed id as [Serving](#serving), for a file in any state.
+
+- **The owner alone.** Both actions `authorize` through `StoredFilePolicy#update?`. Anyone else, a reader who may see the file included, gets not found, never a redirect. A file re-homed from before Release 1 has no uploader, so nobody may open its page.
+- **What it shows.** A heading and page title naming the file by its `description`, else its kind ("your image", "your PDF"); a `ready` image's smallest sized copy; a link back to the document when a document holds the file; and every detail the file records, in `FIELDS` order, with its value, who sees it ("Only you" until shown) and a Show or Hide button. A stored `taken_at` that `Details.date` cannot read is left out. The table scrolls sideways on a narrow screen (`ui :table, scroll: :horizontal`), so no button is cut off at 320 px.
+- **Show and hide.** `PATCH` with `detail` and `shown` (`"true"` shows, anything else hides) calls `show_detail!` or `hide_detail!` with `Current.user`. A name that is not in `FIELDS`, or that the file's `details` lack, changes nothing and raises nothing.
+- **The description.** `PATCH` with `stored_file[description]` saves it through `StoredFile::Details.text`, so bidirectional controls and line breaks become spaces and it is capped at 2,000 characters (the field's `maxlength`); a blank one saves as nil. Processing never writes it.
+- **After each change.** The answer redirects back to the page with a notice. The page asks for a morphing refresh (`turbo_refreshes_with method: :morph, scroll: :preserve`), so the page stays where it was, and each button carries a `data-focus-key`, so `navigation_focus.js` puts focus back on the control that was pressed.
+- **Not bytes.** The page sends HTML and no stored byte, so `spec/requests/stored_files/serving_headers_spec.rb` classifies both actions as `:page` and requests each one, expecting a page and never a stored file.
+
 ## Uploading into a document
 
 `POST /workspaces/:workspace_slug/projects/:project_slug/files` (`workspace_project_stored_file_uploads_path(workspace, project)`) is the editor's direct-upload URL. `Workspaces::Projects::StoredFileUploadsController` subclasses `RichTextUploadsController`, which subclasses `DirectUploadsController`, so it takes the same params and answers the same JSON, and the stock Lexxy client needs no change.
