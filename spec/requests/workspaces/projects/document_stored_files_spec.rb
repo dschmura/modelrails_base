@@ -84,6 +84,88 @@ RSpec.describe "A document's stored files", type: :request do
       expect(page.css("[url], [filename], [filesize]")).to be_empty
       expect(page.text).not_to include("chart-from-the-field")
     end
+
+    it "shows a reader the date taken under the image once its owner shows it" do
+      path, stored_file = reader_page_with
+      stored_file.update!(details: { "taken_at" => "2026-05-04T10:20:30+02:00", "gps_latitude" => 51.5 })
+      stored_file.show_detail!("taken_at", by: stored_file.uploader)
+      sign_in(create(:project_membership, :viewer, project: stored_file.holder.resource.project).user)
+
+      get path
+
+      date = I18n.l(Date.new(2026, 5, 4), format: :long)
+      expect(figure.at_css("time").attributes.transform_values(&:value)).to include("datetime" => "2026-05-04")
+      expect(figure.text.squish).to include(I18n.t("stored_files.stored_file.taken_on_html", date:))
+      expect(figure.text).not_to include("51.5")
+    end
+
+    it "gives the file's owner a link to its details page, named with the caption" do
+      path, stored_file = reader_page_with
+
+      get path
+
+      link = figure.at_css("a[href='#{stored_file_details_path(stored_file.signed_id(purpose: :stored_file))}']")
+      expect(link.text.squish).to eq("#{I18n.t("stored_files.stored_file.details_link")}#{I18n.t("stored_files.stored_file.details_link_name", name: "Sales by quarter")}")
+    end
+
+    it "never shows a reader who is not the owner the link to the details page" do
+      path, stored_file = reader_page_with
+      sign_in(create(:project_membership, :viewer, project: stored_file.holder.resource.project).user)
+
+      get path
+
+      expect(figure.at_css("img")).to be_present
+      expect(figure.css("a").map { |link| link["href"] }).not_to include(a_string_ending_with("/details"))
+    end
+
+    it "draws a shown date taken no calendar holds as no date, rather than failing the reader's page" do
+      path, stored_file = reader_page_with
+      stored_file.update!(details: { "taken_at" => "2026-02-30T10:00:00" })
+      stored_file.update!(shown_details: [ "taken_at" ])
+
+      get path
+
+      expect(response).to have_http_status(:ok)
+      expect(figure.at_css("time")).to be_nil
+    end
+
+    it "keeps the caption the figure's last child, after the date and the owner's link" do
+      path, stored_file = reader_page_with
+      stored_file.update!(details: { "taken_at" => "2026-05-04T10:20:30+02:00" })
+      stored_file.show_detail!("taken_at", by: stored_file.uploader)
+
+      get path
+
+      expect(figure.element_children.map(&:name).last(3)).to eq(%w[p a figcaption])
+    end
+
+    it "keeps the date taken off the page while it is hidden" do
+      path, stored_file = reader_page_with
+      stored_file.update!(details: { "taken_at" => "2026-05-04T10:20:30+02:00" })
+
+      get path
+
+      expect(figure.at_css("time")).to be_nil
+      expect(figure.text).not_to include(I18n.l(Date.new(2026, 5, 4), format: :long))
+    end
+
+    it "uses the file's description as the alt text when the writer gave none" do
+      path, stored_file = reader_page_with(alt: nil)
+      stored_file.update!(description: "A red lighthouse on a grey shore")
+
+      get path
+
+      expect(figure.at_css("img")["alt"]).to eq("A red lighthouse on a grey shore")
+    end
+
+    it "keeps the writer's alt text over the file's description" do
+      path, stored_file = reader_page_with
+      stored_file.update!(description: "A red lighthouse on a grey shore")
+
+      get path
+
+      expect(figure.at_css("img")["alt"]).to eq("A bar chart")
+    end
   end
 
   %w[waiting processing].each do |state|
@@ -159,6 +241,34 @@ RSpec.describe "A document's stored PDFs", type: :request do
     get path
 
     expect(figure.at_css("a").text.squish).to eq("#{I18n.t("stored_files.stored_file.download_pdf")}#{I18n.t("stored_files.stored_file.download_pdf_caption", caption: "Minutes of the meeting")}")
+  end
+
+  it "gives a PDF's owner a link to its details page, beside the download link" do
+    path, stored_file = reader_page_with_pdf
+
+    get path
+
+    expect(figure.css("a").map { |link| link["href"] }).to eq([ served_path(stored_file), stored_file_details_path(stored_file.signed_id(purpose: :stored_file)) ])
+  end
+
+  it "shows a PDF's date taken under its card once its owner shows it" do
+    path, stored_file = reader_page_with_pdf
+    stored_file.update!(details: { "taken_at" => "2026-05-04T10:20:30+02:00" })
+    stored_file.show_detail!("taken_at", by: stored_file.uploader)
+
+    get path
+
+    expect(figure.at_css("time")["datetime"]).to eq("2026-05-04")
+  end
+
+  it "names a described PDF's link by its description, keeping the caption after it" do
+    path, stored_file = reader_page_with_pdf
+    stored_file.update!(description: "The spring minutes")
+
+    get path
+
+    caption = I18n.t("stored_files.stored_file.download_pdf_caption", caption: "Minutes of the meeting")
+    expect(figure.at_css("a").text.squish).to eq("#{I18n.t("stored_files.stored_file.download_named", name: "The spring minutes")}#{caption}")
   end
 
   it "names an uncaptioned PDF's link by its text alone" do
