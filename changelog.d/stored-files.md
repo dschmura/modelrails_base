@@ -14,5 +14,5 @@
 - The global direct-upload route refuses every file, and a rich-text field without its own upload route shows no attach button; `DirectUploadsController`'s `ALLOWED_CONTENT_TYPES` and `MAX_BYTE_SIZE` constants are replaced by `RichTextUploadsController::CONTENT_TYPES` and `config/stored_files.yml`.
 - A file pasted from another document in the workspace is copied into the new one; one from another workspace, or one the writer cannot see, is refused with a message.
 - A document says a file is being prepared, then shows it without a reload once it is ready.
-- An image a document embedded before stored files is served only as a metadata-stripped copy named `file.<ext>` through the representation redirect route; its raw blob routes and the stock proxy routes answer not found.
+- An image a rich-text field embedded as a bare blob before stored files is served only as a metadata-stripped copy named `file.<ext>` through the representation redirect route; its raw blob routes and the stock proxy routes answer not found.
 - With the Hot Cell on, stored files are cleaned, read and drawn in the cell (the app still reads the output's width and height with libvips); with it off, production logs a warning at boot, and the production image installs `exiftool` and `qpdf`.
