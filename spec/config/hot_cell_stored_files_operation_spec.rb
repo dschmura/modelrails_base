@@ -271,4 +271,101 @@ RSpec.describe "The stored files operations" do
     expect(limits.clamped_to(cell_ceiling).to_h).to eq(limits.to_h)
     expect(limits[:file_size]).to be >= StoredFiles.config.image[:size]
   end
+
+  describe "SVG drawing with the cell on" do
+    def svg_cell = StoredFiles::HotCell::Svg::Draw
+
+    # The operation runs here, and its refusal travels back as the worker would answer it.
+    def svg_drawn_in_the_cell_run_here
+      payloads = []
+      allow(svg_cell).to receive(:enabled?).and_return(true)
+      allow(svg_cell).to receive(:perform_in_hotcell) do |inputs, outputs, payload = {}|
+        payloads << payload
+        svg_operation.new.perform(inputs, outputs, **payload)
+      rescue HotCell::UnreadableInput => error
+        raise HotCell::Failure::Exception.wrap(HotCell::PermanentFailure.new("unreadable"), HotCell::Failure.new(code: "unreadable", cause: error.class.cause))
+      end
+      payloads
+    end
+
+    def svg_cell_answering(bytes)
+      allow(svg_cell).to receive(:enabled?).and_return(true)
+      allow(svg_cell).to receive(:perform_in_hotcell) { |_inputs, outputs, *| outputs.first.write(bytes) && {} }
+    end
+
+    def svg_cell_failing(error_class, code:, cause: nil)
+      allow(svg_cell).to receive(:enabled?).and_return(true)
+      failure = HotCell::Failure.new(code:, cause:)
+      allow(svg_cell).to receive(:perform_in_hotcell).and_raise(HotCell::Failure::Exception.wrap(error_class.new(code), failure))
+    end
+
+    def child_processes_started
+      commands = []
+      allow(Open3).to receive(:popen3).and_wrap_original do |original, *arguments, **options, &block|
+        commands << arguments
+        original.call(*arguments, **options, &block)
+      end
+      commands
+    end
+
+    def svg_refusal(source)
+      StoredFile::SvgDrawing.draw(StringIO.new(source))
+      nil
+    rescue StoredFile::Cleaning::Refused => refused
+      refused.reason
+    end
+
+    it "draws the SVG in the cell, with no options, and starts no child process" do
+      payloads = svg_drawn_in_the_cell_run_here
+      commands = child_processes_started
+
+      cleaned = StoredFile::SvgDrawing.draw(StringIO.new(sized_svg(8192, 2048)))
+
+      expect(payloads).to eq([ {} ])
+      expect(commands).to be_empty
+      expect(cleaned).to have_attributes(content_type: "image/png", extension: "png", width: 4096, height: 1024)
+    end
+
+    it "checks the SVG in the app before the cell sees it" do
+      payloads = svg_drawn_in_the_cell_run_here
+
+      expect(svg_refusal(%(<!DOCTYPE svg>#{sized_svg(4, 4)}))).to eq(:not_allowed)
+      expect(payloads).to be_empty
+    end
+
+    it "refuses as too many pixels a declared size the cell answers is over the cap" do
+      svg_drawn_in_the_cell_run_here
+      side = Math.sqrt(StoredFiles.config.image.pixels).ceil + 1
+
+      expect(svg_refusal(sized_svg(side, side))).to eq(:too_many_pixels)
+    end
+
+    it "keeps only a whole PNG with no metadata from the cell" do
+      png = Vips::Image.black(4, 4).write_to_buffer(".png", strip: true)
+      svg_cell_answering(png + "trailing")
+
+      expect(svg_refusal(sized_svg(4, 4))).to eq(:not_cleaned)
+    end
+
+    it "refuses as too large a drawing the cell stopped at its deadline, or for its memory or file size" do
+      reasons = [ [ HotCell::TransientFailure, HotCell::Codes::DEADLINE ], [ HotCell::PermanentFailure, HotCell::Codes::MEMORY ], [ HotCell::PermanentFailure, HotCell::Codes::FSIZE ] ].map do |error_class, cause|
+        svg_cell_failing(error_class, code: HotCell::Codes::KILLED, cause:)
+        svg_refusal(sized_svg(4, 4))
+      end
+
+      expect(reasons).to eq([ :too_large, :too_large, :too_large ])
+    end
+
+    it "refuses as not cleaned an SVG the cell could not draw" do
+      svg_cell_failing(HotCell::PermanentFailure, code: "unreadable")
+
+      expect(svg_refusal(sized_svg(4, 4))).to eq(:not_cleaned)
+    end
+
+    it "lets a cell that could not answer raise, so the job retries the file" do
+      svg_cell_failing(HotCell::TransientFailure, code: "unavailable")
+
+      expect { StoredFile::SvgDrawing.draw(StringIO.new(sized_svg(4, 4))) }.to raise_error(HotCell::TransientFailure)
+    end
+  end
 end
