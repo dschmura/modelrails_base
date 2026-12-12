@@ -5,15 +5,12 @@ class StoredFile < ApplicationRecord
 
     class NotRehomable < StandardError; end
 
-    # What the document upload route takes. Any other blob is left a bare blob, as before.
-    KINDS = ApplicationRecord::IMAGE_CONTENT_TYPES.index_with("image").merge("image/svg+xml" => "image", "application/pdf" => "pdf").freeze
-
     class_methods do
       # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
       # Called inside the transaction that rewrites the node, whose immediate SQLite lock keeps two callers from racing.
       def rehome_blob!(blob, holder:)
         raise NotRehomable, "only a document is re-homed onto, not a #{holder.class.name}" unless holder.is_a?(Document)
-        raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless KINDS.key?(blob.content_type)
+        raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless kind_for(blob.content_type)
 
         rehomed_from(blob, holder) || rehome(blob, holder)
       end
@@ -29,7 +26,7 @@ class StoredFile < ApplicationRecord
       # Document bodies whose embeds, which Action Text resets from the body on each save, still hold a blob this re-homes.
       def legacy_bodies
         embedding = ActiveStorage::Attachment.joins(:blob).where(record_type: ActionText::RichText.polymorphic_name, name: "embeds")
-                                             .where(active_storage_blobs: { content_type: KINDS.keys })
+                                             .where(active_storage_blobs: { content_type: UPLOAD_CONTENT_TYPES })
         ActionText::RichText.where(record_type: Document.polymorphic_name, name: "body", id: embedding.select(:record_id))
       end
 
@@ -74,7 +71,7 @@ class StoredFile < ApplicationRecord
         workspace = holder.resource&.project&.workspace or raise NotRehomable, "document #{holder.id} has no workspace"
         raise NotRehomable, "blob #{blob.id} is not embedded by this document, or is attached outside its workspace's document bodies" unless embedded_here?(blob, holder, workspace)
 
-        stored_file = create!(uploader: nil, workspace:, holder:, kind: KINDS[blob.content_type], state: "processing",
+        stored_file = create!(uploader: nil, workspace:, holder:, kind: kind_for(blob.content_type), state: "processing",
                               details: { "filename" => blob.filename.to_s, "rehomed_from_blob_id" => blob.id },
                               upload: { io: StringIO.new(blob.download), filename: "upload", content_type: blob.content_type })
         ProcessJob.perform_later(stored_file, stored_file.revision)
