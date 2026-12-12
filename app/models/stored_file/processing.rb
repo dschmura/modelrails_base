@@ -73,14 +73,14 @@ class StoredFile < ApplicationRecord
     def process(revision)
       return unless started?(revision)
       return refuse(revision, "no_upload") unless upload.attached?
-      return refuse(revision, "kind_off") unless workspace_limit(kind, :size)
+      return refuse(revision, "file_type_turned_off") unless workspace_limit(kind, :size)
 
       Tempfile.create("stored_file", binmode: true) do |source|
         return refuse(revision, "too_large") unless copied_within(limit_for(:size), source)
 
         original_content_type = Marcel::MimeType.for(rewound(source))
         svg = kind == "image" && original_content_type == SVG_CONTENT_TYPE
-        return refuse(revision, "kind_off") if svg && !workspace_limit(:svg, :size)
+        return refuse(revision, "file_type_turned_off") if svg && !workspace_limit(:svg, :size)
         return refuse(revision, "too_large") if svg && source.size > workspace_limit(:svg, :size)
 
         cleaned = cleaned_from(rewound(source), svg:)

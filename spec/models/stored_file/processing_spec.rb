@@ -439,25 +439,25 @@ RSpec.describe StoredFile do
       expect(stored_file.reload).to have_attributes(state: "failed", failure: "too_large")
     end
 
-    it "refuses a file whose kind was turned off after it was uploaded, and keeps nothing of its upload" do
+    it "refuses a file whose file type was turned off after it was uploaded, and keeps nothing of its upload" do
       workspace = create(:workspace)
       stored_file, revision = processing_in(workspace)
       workspace.update!(file_limits: { "image" => { "enabled" => false } })
 
       stored_file.process(revision)
 
-      expect(stored_file.reload).to have_attributes(state: "failed", failure: "kind_off")
+      expect(stored_file.reload).to have_attributes(state: "failed", failure: "file_type_turned_off")
       expect(stored_file.upload.attached?).to be(false)
     end
 
-    it "refuses an SVG once the image kind is off" do
+    it "refuses an SVG once the image file type is off" do
       workspace = create(:workspace, file_limits: { "image" => { "enabled" => false } })
       stored_file = create(:stored_file, workspace:)
       stored_file.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml", identify: false)
 
       stored_file.process(stored_file.begin_processing!)
 
-      expect(stored_file.reload.failure).to eq("kind_off")
+      expect(stored_file.reload.failure).to eq("file_type_turned_off")
     end
 
     it "refuses an SVG once SVGs alone are off, and still takes other images" do
@@ -469,7 +469,7 @@ RSpec.describe StoredFile do
       svg.process(svg.begin_processing!)
       photo.process(photo_revision)
 
-      expect([ svg.reload.failure, photo.reload.state ]).to eq([ "kind_off", "ready" ])
+      expect([ svg.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
     end
 
     it "enqueues no reprocessing of a ready file when its workspace lowers a limit, and keeps its file" do
