@@ -113,6 +113,7 @@ RSpec.describe Workspace, type: :model do
       workspace.file_limits = { "pdf" => { "size" => 501 } }
 
       expect(workspace).not_to be_valid
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, file_type: "pdf", key: "size", ceiling: 500 } ])
     end
 
     it "refuses a value above the app's ceiling" do

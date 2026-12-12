@@ -325,10 +325,10 @@ RSpec.describe StoredFile do
         expect(again).to eq(first)
       end
 
-      it "raises the upload validation, not NotRehomable, for a blob over the 50 MB upload cap" do
+      it "raises the upload validation, not NotRehomable, for a blob over the largest size a stored file keeps" do
         blob = blob_from_before
         resource = resource_embedding(blob)
-        allow(blob).to receive(:download).and_return("x" * (50.megabytes + 1))
+        allow(blob).to receive(:download).and_return("x" * (StoredFiles.largest_size + 1))
 
         expect { StoredFile.rehome_blob!(blob, holder: resource.resourceable) }
           .to raise_error(ActiveRecord::RecordInvalid)
