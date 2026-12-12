@@ -16,13 +16,17 @@ export default class extends Controller {
 
   initialize() {
     this.batch = 0
-    this.batchOpen = false
     this.batchOf = new WeakMap()
+  }
+
+  disconnect() {
+    clearTimeout(this.dropTimer)
+    this.dropTimer = null
   }
 
   refuse(event) {
     const { file } = event.detail
-    this.#join(file)
+    this.#joinDrop(file)
     const message = this.#refusal(file)
     if (!message) return
 
@@ -37,12 +41,10 @@ export default class extends Controller {
     else this.#clearBefore(batch)
   }
 
-  // Files offered in one task are one drop; the next drop replaces that drop's messages.
-  #join(file) {
-    if (!this.batchOpen) {
-      this.batchOpen = true
+  #joinDrop(file) {
+    if (!this.dropTimer) {
       this.batch += 1
-      setTimeout(() => { this.batchOpen = false })
+      this.dropTimer = setTimeout(() => { this.dropTimer = null })
     }
     this.batchOf.set(file, this.batch)
   }
