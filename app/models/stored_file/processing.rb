@@ -120,7 +120,7 @@ class StoredFile < ApplicationRecord
       case file_type
       when :pdf then PdfCleaning.clean(source)
       when :svg then SvgDrawing.draw(source)
-      when :image then Cleaning.clean_image(source, filename: "upload", pixels: workspace_limit(:image, :pixels), longest_side: workspace_limit(:image, :longest_side))
+      when :image then Cleaning.clean_image(source, pixels: workspace_limit(:image, :pixels), longest_side: workspace_limit(:image, :longest_side))
       end
     end
 
