@@ -23,6 +23,10 @@ en:
         not_an_integer: "%{file_type}: the %{limit} must be a number like 2 or 0.5."
         unknown_key: "%{file_type} have no %{limit} limit."
         unknown_file_type: "\"%{file_type}\" isn't a kind of file we keep."
+      file_types:
+        image: "Images"
+        pdf: "PDFs"
+        svg: "SVG images"
       form:
         accept:
           image: "Accept images"
@@ -36,10 +40,6 @@ en:
           svg: "Largest SVG image (MB)"
         submit: "Save file limits"
         title: "File limits"
-      kinds:
-        image: "Images"
-        pdf: "PDFs"
-        svg: "SVG images"
       keys:
         longest_side: "longest side"
         pixels: "pixel count"

@@ -170,7 +170,7 @@ RSpec.describe Workspace, type: :model do
     it "has a label and a ceiling wording for every file type and limit the app configures" do
       limits = StoredFiles.config.select { |_, value| value.is_a?(Hash) }
 
-      expect(limits.keys.reject { |kind| I18n.exists?("stored_files.limits.kinds.#{kind}") }).to eq([])
+      expect(limits.keys.reject { |file_type| I18n.exists?("stored_files.limits.file_types.#{file_type}") }).to eq([])
       expect(limits.values.flat_map(&:keys).uniq.reject { |key| I18n.exists?("stored_files.limits.keys.#{key}") }).to eq([])
       expect(limits.values.flat_map(&:keys).uniq.reject { |key| key == :size || I18n.exists?("stored_files.limits.values.#{key}") }).to eq([])
     end

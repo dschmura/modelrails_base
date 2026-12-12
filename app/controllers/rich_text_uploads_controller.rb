@@ -47,7 +47,7 @@ class RichTextUploadsController < DirectUploadsController
 
   def refuse_kind_off
     off = self.class.limits_for(@holding_workspace)[:image] ? self.class.kind_of(blob_args[:content_type]) : :image
-    render json: { error: t("stored_files.kind_off", kind: t("stored_files.limits.kinds.#{off}")) }, status: :unprocessable_content
+    render json: { error: t("stored_files.kind_off", kind: t("stored_files.limits.file_types.#{off}")) }, status: :unprocessable_content
   end
 
   def kind = params.dig(:blob, :content_type) == "application/pdf" ? "pdf" : "image"

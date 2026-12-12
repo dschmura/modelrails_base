@@ -54,7 +54,7 @@ class Workspace < ApplicationRecord
 
     def file_limit_words(details)
       file_type, key, ceiling = details.values_at(:file_type, :key, :ceiling)
-      words = { file_type: file_limit_label(:kinds, file_type) }
+      words = { file_type: file_limit_label(:file_types, file_type) }
       words[:limit] = file_limit_label(:keys, key) if key
       words[:max] = file_limit_ceiling_words(key, ceiling) if ceiling
       words
