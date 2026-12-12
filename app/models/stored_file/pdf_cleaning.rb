@@ -31,6 +31,7 @@ class StoredFile < ApplicationRecord
     # A hostile structure breaks the JSON walk in ways no list names, so any error refuses the file now, never leaving it stuck.
     rescue StandardError => error
       Rails.logger.warn("StoredFile PDF was not cleaned: #{error.class}")
+      Rails.error.report(error, handled: true)
       raise Refused.new(:not_cleaned)
     end
 

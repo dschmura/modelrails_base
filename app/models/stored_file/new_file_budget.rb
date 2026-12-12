@@ -10,7 +10,7 @@ class StoredFile < ApplicationRecord
       return true if count.zero?
 
       key = key_for(user)
-      # Fails open: a store that answers nil, down or a null store, lets the write through, as Rails' rate_limit does.
+      # Fails open, as Rails' rate_limit does: a store that is down or null answers nil, which lets the write through.
       return true if Rails.cache.increment(key, count, expires_in: WINDOW).to_i <= LIMIT
 
       Rails.cache.decrement(key, count, expires_in: WINDOW)
