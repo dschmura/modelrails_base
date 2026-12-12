@@ -12,7 +12,7 @@ class StoredFile < ApplicationRecord
     SIZES = [ 320, 640, 1280, 2048 ].freeze
 
     included do
-      # An attempt is stuck 30 minutes after it started; a job that never started, only after sweep_after, so a backlog only delays.
+      # An attempt is stuck STUCK_AFTER after it started; a job that never started, only after sweep_after, so a backlog only delays.
       scope :stuck, -> {
         processing = where(state: "processing")
         processing.where(processing_started_at: ...STUCK_AFTER.ago)

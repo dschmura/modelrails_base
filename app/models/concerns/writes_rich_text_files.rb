@@ -126,7 +126,7 @@ module WritesRichTextFiles
     legacy.each { |node, id| node["sgid"] = sgids[id] }
   end
 
-  # Action Text resets embeds from each saved rich text, so a posted blob the field's lack was pasted: from elsewhere, or never saved.
+  # A posted blob the saved field does not embed was pasted from elsewhere, or never saved: Action Text rebuilds embeds on every save.
   def pasted?(legacy) = pasted(legacy).any?
 
   def pasted(legacy)

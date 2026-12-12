@@ -2,7 +2,7 @@ class StoredFile::RehomeJob < ApplicationJob
   queue_as :low
 
   BATCH_SIZE = 100
-  # Long enough for the stored_files worker to clean a pass's files, well inside the half hour after which one is failed as stuck.
+  # Long enough for the stored_files worker to clean a pass's files, well inside StoredFile::STUCK_AFTER, when one is failed as stuck.
   PASS_WAIT = 5.minutes
 
   # The cursor is the last body reached; `waiting` says an earlier batch of this pass left a node on a file still processing.
@@ -16,7 +16,7 @@ class StoredFile::RehomeJob < ApplicationJob
 
   private
 
-  # The re-home and the rewrite commit together: rehome_blob! takes no lock, so two runs can't make two files. See /docs/developer/stored-files.
+  # The re-home and the rewrite commit in one transaction, whose immediate SQLite lock keeps two runs from making two files. See /docs/developer/stored-files.
   def rehome(document_id)
     Document.transaction do
       document = Document.find(document_id)

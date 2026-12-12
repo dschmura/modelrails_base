@@ -7,7 +7,6 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
 
   class NotRehomed < StandardError; end
 
-  # Avatar and logo originals still kept as Active Storage attachments from before stored files.
   def self.legacy_originals = ORIGINALS.map { |record_type, name| ActiveStorage::Attachment.where(record_type:, name:) }.reduce(:or)
 
   def self.legacy_originals_remaining = legacy_originals.count
