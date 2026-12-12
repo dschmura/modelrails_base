@@ -59,7 +59,7 @@ en:
       taken_on_html: "Taken %{date}"
     editor:
       too_large_image: "%{name} is %{size}. Images can be up to %{limit}."
-      too_large_svg: "%{name} is %{size}. SVGs can be up to %{limit}."
+      too_large_svg: "%{name} is %{size}. SVG images can be up to %{limit}."
       too_large_pdf: "%{name} is %{size}. PDFs can be up to %{limit}."
       type_not_allowed: "%{name} can't be added. Add an image or a PDF."
       upload_failed: "%{name} couldn't be added. Try again, or add a smaller file of a supported type."
@@ -68,7 +68,7 @@ en:
         alt: "Suggested description"
         author: "Author"
         copyright: "Copyright"
-        description: "Description written into the file"
+        description: "Description the file came with"
         event: "Event"
         filename: "File name when uploaded"
         gps_latitude: "Latitude"
