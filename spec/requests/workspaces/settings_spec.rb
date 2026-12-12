@@ -46,8 +46,8 @@ RSpec.describe "Workspace Settings", type: :request do
       it "stores a size entered in megabytes as bytes" do
         workspace = create(:workspace)
         sign_in_as_owner_of(workspace)
-        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
-        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 20 * 1024 * 1024 } })
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "2" } } } }
+        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 2 * 1024 * 1024 } })
       end
 
       it "stores a fractional megabyte size as whole bytes" do
@@ -67,7 +67,7 @@ RSpec.describe "Workspace Settings", type: :request do
       end
 
       it "removes a limit whose field is left empty, keeping the limits the form does not carry" do
-        workspace = create(:workspace, file_limits: { "pdf" => { "size" => 5.megabytes }, "image" => { "pixels" => 1000 } })
+        workspace = create(:workspace, file_limits: { "pdf" => { "size" => 2.megabytes }, "image" => { "pixels" => 1000 } })
         sign_in_as_owner_of(workspace)
         patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "" } } } }
         expect(workspace.reload.file_limits).to eq({ "image" => { "pixels" => 1000 } })
@@ -76,11 +76,14 @@ RSpec.describe "Workspace Settings", type: :request do
       it "refuses a size above the app's limit with the message, keeping what was typed" do
         workspace = create(:workspace)
         sign_in_as_owner_of(workspace)
-        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "51" } } } }
+        ceiling = StoredFiles.config.pdf[:size]
+        typed = (ceiling / 1.megabyte + 1).to_s
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: typed } } } }
         expect(response).to have_http_status(:unprocessable_entity)
-        expect(response.body).to include("PDFs can be at most 50 MB.")
+        expect(response.body).to include(I18n.t("stored_files.limits.errors.above_ceiling", file_type: "PDFs",
+                                                                                            max: ActiveSupport::NumberHelper.number_to_human_size(ceiling)))
         pdf_size = Nokogiri::HTML(response.body).at_css("input[name='workspace[file_limits][pdf][size_mb]']")
-        expect(pdf_size["value"]).to eq("51")
+        expect(pdf_size["value"]).to eq(typed)
         expect(pdf_size["aria-invalid"]).to eq("true")
         expect(Nokogiri::HTML(response.body).at_css("[data-slot='error-summary'] a")["href"]).to eq("##{pdf_size["id"]}")
         expect(workspace.reload.file_limits).to eq({})
@@ -136,8 +139,8 @@ RSpec.describe "Workspace Settings", type: :request do
         admin = create(:user)
         create(:membership, :admin, user: admin, workspace: workspace)
         sign_in(admin)
-        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
-        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 20.megabytes } })
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "2" } } } }
+        expect(workspace.reload.file_limits).to eq({ "pdf" => { "size" => 2.megabytes } })
       end
 
       it "refuses a plain member, leaving the limits alone" do
@@ -145,7 +148,7 @@ RSpec.describe "Workspace Settings", type: :request do
         member = create(:user)
         create(:membership, user: member, workspace: workspace)
         sign_in(member)
-        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "2" } } } }
         expect(response).to redirect_to(workspace_path(workspace))
         expect(workspace.reload.file_limits).to eq({})
       end
@@ -155,17 +158,18 @@ RSpec.describe "Workspace Settings", type: :request do
         viewer = create(:user)
         create(:membership, :viewer, user: viewer, workspace: workspace)
         sign_in(viewer)
-        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "20" } } } }
+        patch workspace_settings_path(workspace), params: { workspace: { file_limits: { pdf: { size_mb: "2" } } } }
         expect(response).to redirect_to(workspace_path(workspace))
         expect(workspace.reload.file_limits).to eq({})
       end
 
       it "shows each file type with the app's limit beside the field" do
-        workspace = create(:workspace, file_limits: { "pdf" => { "size" => 5.megabytes } })
+        workspace = create(:workspace, file_limits: { "pdf" => { "size" => 2.megabytes } })
         sign_in_as_owner_of(workspace)
         get edit_workspace_settings_path(workspace)
-        expect(response.body).to include("up to 50 MB")
-        expect(Nokogiri::HTML(response.body).at_css("input[name='workspace[file_limits][pdf][size_mb]']")["value"]).to eq("5")
+        hint = I18n.t("stored_files.limits.form.size_hint", max: ActiveSupport::NumberHelper.number_to_human_size(StoredFiles.config.pdf[:size]))
+        expect(response.body).to include(ERB::Util.html_escape(hint))
+        expect(Nokogiri::HTML(response.body).at_css("input[name='workspace[file_limits][pdf][size_mb]']")["value"]).to eq("2")
       end
     end
 

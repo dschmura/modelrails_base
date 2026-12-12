@@ -1,6 +1,5 @@
 require "rails_helper"
 
-# Workspace::FileLimits' examples; a concern trait is not instantiated, so they describe the model.
 RSpec.describe Workspace, type: :model do
   describe "#file_limit" do
     it "answers every ceiling of the app when the workspace sets nothing" do
@@ -150,10 +149,12 @@ RSpec.describe Workspace, type: :model do
 
   describe "file_limits messages" do
     it "words each refusal as a sentence an admin can read, without the attribute's name" do
+      pdf_size, pixels, longest_side = StoredFiles.config.pdf[:size], StoredFiles.config.image.pixels, StoredFiles.config.image.longest_side
       messages = {
-        { "pdf" => { "size" => 52_428_801 } } => "PDFs can be at most 50 MB.",
-        { "image" => { "pixels" => 100_000_001 } } => "Images can be at most 100,000,000 pixels.",
-        { "image" => { "longest_side" => 4_097 } } => "Images can be at most 4,096 pixels on the longest side.",
+        { "pdf" => { "size" => pdf_size + 1 } } => "PDFs can be at most #{ActiveSupport::NumberHelper.number_to_human_size(pdf_size)}.",
+        { "image" => { "pixels" => pixels + 1 } } => "Images can be at most #{ActiveSupport::NumberHelper.number_to_delimited(pixels)} pixels.",
+        { "image" => { "longest_side" => longest_side + 1 } } =>
+          "Images can be at most #{ActiveSupport::NumberHelper.number_to_delimited(longest_side)} pixels on the longest side.",
         { "image" => { "size" => 0 } } => "Images: the file size must be more than zero.",
         { "svg" => { "size" => "big" } } => "SVG images: the file size must be a number like 2 or 0.5.",
         { "pdf" => { "pixels" => 1 } } => "PDFs have no pixel count limit.",
