@@ -52,14 +52,14 @@ export default class extends Controller {
       return this.#format(this.messagesValue.type_not_allowed, { name: file.name })
     }
 
-    const kind = this.#kind(file)
-    const { limit, label, message } = this.#limits[kind]
+    const fileType = this.#fileType(file)
+    const { limit, label, message } = this.#limits[fileType]
     if (file.size <= limit) return null
 
     return this.#format(message, { name: file.name, size: this.#megabytes(file.size, limit), limit: label })
   }
 
-  #kind(file) {
+  #fileType(file) {
     if (file.type === "application/pdf") return "pdf"
     const svgHeld = this.hasSvgLimitValue && this.svgLimitValue > 0 && this.svgLimitLabelValue
     return file.type === "image/svg+xml" && svgHeld ? "svg" : "image"
