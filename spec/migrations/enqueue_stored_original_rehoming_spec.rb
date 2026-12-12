@@ -7,7 +7,7 @@ RSpec.describe EnqueueStoredOriginalRehoming do
 
   def attach_photo(attached) = attached.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "photo.jpg", content_type: "image/jpeg")
 
-  def run_up = ActiveRecord::Migration.suppress_messages { described_class.new.up }
+  include MigrationRunner
 
   def enqueued_rehomes = enqueued_jobs.map { |job| job["job_class"] }.grep("StoredFile::RehomeOriginalsJob")
 
@@ -17,6 +17,16 @@ RSpec.describe EnqueueStoredOriginalRehoming do
     run_up
 
     expect(StoredFile::RehomeOriginalsJob).to have_been_enqueued.with(no_args).exactly(:once)
+  end
+
+  it "schedules it ten minutes out, so the container being replaced is gone before it is due" do
+    attach_photo(create(:user).avatar_original)
+
+    freeze_time do
+      run_up
+
+      expect(StoredFile::RehomeOriginalsJob).to have_been_enqueued.at(10.minutes.from_now)
+    end
   end
 
   it "enqueues it once where only a workspace's logo original exists" do
@@ -55,7 +65,7 @@ RSpec.describe EnqueueStoredOriginalRehoming do
   it "reverses without doing anything" do
     attach_photo(create(:user).avatar_original)
 
-    ActiveRecord::Migration.suppress_messages { described_class.new.down }
+    ActiveRecord::Migration.suppress_messages { described_class.new.migrate(:down) }
 
     expect(enqueued_rehomes).to be_empty
   end

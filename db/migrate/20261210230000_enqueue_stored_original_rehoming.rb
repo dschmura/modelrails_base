@@ -1,11 +1,13 @@
 # A fork step: moves older avatar and logo originals onto stored files, once. See /docs/developer/stored-files.
 # The job is looked up by name, so replaying migrations from zero still runs after it is renamed or removed.
 class EnqueueStoredOriginalRehoming < ActiveRecord::Migration[8.2]
-  def up
-    "StoredFile::RehomeOriginalsJob".safe_constantize&.perform_later if legacy_original?
+  def change
+    up_only do
+      # Ten minutes: the deploy's old container is still serving and has no such job.
+      job = "StoredFile::RehomeOriginalsJob".safe_constantize
+      job.set(wait: 10.minutes).perform_later if job && legacy_original?
+    end
   end
-
-  def down; end
 
   private
 
