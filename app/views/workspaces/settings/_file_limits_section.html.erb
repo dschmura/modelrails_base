@@ -20,7 +20,7 @@
       <% size = own["size"] %>
       <% size_mb = size.is_a?(Integer) ? (size.to_d / 1.megabyte).to_s("F").delete_suffix(".0") : size %>
       <fieldset class="space-y-3">
-        <legend class="font-medium text-text-heading"><%= t("stored_files.limits.kinds.#{kind}") %></legend>
+        <legend class="font-medium text-text-heading"><%= t("stored_files.limits.file_types.#{kind}") %></legend>
         <%= hidden_field_tag "workspace[file_limits][#{kind}][enabled]", "0", id: nil %>
         <%= ui :checkbox, name: "workspace[file_limits][#{kind}][enabled]", id: "file_limits_#{kind}_enabled", value: "1",
               label: t("stored_files.limits.form.accept.#{kind}"), checked: own["enabled"] != false %>
