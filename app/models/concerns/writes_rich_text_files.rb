@@ -24,7 +24,7 @@ module WritesRichTextFiles
     nodes = fragment.find_all(ActionText::Attachment.tag_name)
     named, legacy = stored_files_and_blobs_named(nodes)
     decided = decide(named.values.uniq, by:, workspace:)
-    return self if refused_before_writing?(decided, legacy, by)
+    return self if refuse_before_writing(decided, legacy, by)
 
     transaction(requires_new: true) do
       save! if new_record?
@@ -128,15 +128,16 @@ module WritesRichTextFiles
     legacy.reject { |_, blob_id| blob_id.in?(embedded) }.keys
   end
 
-  # The budget is spent last: spending is the one check that writes, and a write refused by another check spends nothing.
-  def refused_before_writing?(decided, legacy, by)
+  # The budget is spent last, so a write another check refuses spends nothing.
+  def refuse_before_writing(decided, legacy, by)
     refused = refusals(decided, legacy)
     copying = decided.count { |_, verb| verb == :copy }
     if refused.any? then refuse(refused)
     elsif copying > StoredFile::MAX_COPIES_PER_WRITE then refuse_copying_too_many
     elsif !StoredFile::NewFileBudget.spend(by, copying) then refuse([ :new_files_spent ])
-    else false
+    else return false
     end
+    true
   end
 
   def refusals(decided, legacy) = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
