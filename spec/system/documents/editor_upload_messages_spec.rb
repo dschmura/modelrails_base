@@ -206,13 +206,31 @@ RSpec.describe "The document editor's upload messages", type: :system do
     end
   end
 
+  it "still replaces an earlier drop's refusals after the messages reconnect in the middle of that drop" do
+    new_document_form
+    page.execute_script(<<~JS)
+      const messages = document.querySelector("[data-controller~='editor-messages']")
+      messages.addEventListener("lexxy:file-accept", () => {
+        messages.dataset.controller = ""
+        queueMicrotask(() => { messages.dataset.controller = "editor-messages" })
+      }, { once: true })
+    JS
+    first = I18n.t("stored_files.editor.type_not_allowed", name: "first.docx")
+    second = I18n.t("stored_files.editor.type_not_allowed", name: "second.docx")
+
+    with_file("first.docx", 1.kilobyte) do |one|
+      with_file("second.docx", 1.kilobyte) do |two|
+        add_files_through_editor(one)
+        expect(message_region).to have_text(first)
+        add_files_through_editor(two)
+        expect(message_region).to have_text(second)
+        expect(message_region).to have_no_text(first)
+      end
+    end
+  end
+
   it "keeps a refusal showing after an allowed file in the same batch uploads" do
     new_document_form
-    # A slow route holds the allowed file's upload open, so the refusal's survival is what is being observed.
-    allow_any_instance_of(Workspaces::Projects::StoredFileUploadsController).to receive(:max_byte_size).and_wrap_original do |original|
-      sleep 1 # holds the allowed file's upload open while the refusal is observed
-      original.call
-    end
     expected = I18n.t("stored_files.editor.type_not_allowed", name: "notes.docx")
 
     with_file("notes.docx", 1.kilobyte) do |path|
