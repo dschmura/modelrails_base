@@ -1,6 +1,13 @@
 require "rails_helper"
 
 RSpec.describe StoredFile do
+  include StoredFileFixtures
+
+  def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>A red bar</title><desc>Sales  rose</desc><!--#{" " * padding}--><rect width="40" height="20" fill="red"/></svg>)
+
+  # gps.jpg is stored 1600x1200 with an EXIF rotation, so the cleaner draws it upright.
+  def gps_drawn_size = Vips::Image.new_from_buffer(fixture_bytes("gps.jpg"), "").autorot.then { |image| [ image.width, image.height ] }
+
   def held_by_user_with_limits(limits)
     holder = create(:user)
     allow(holder).to receive(:stored_file_limits).and_return(limits)
@@ -68,14 +75,6 @@ RSpec.describe StoredFile do
   end
 
   describe "the start of an attempt" do
-    include StoredFileFixtures
-
-    def claimed_upload
-      stored_file = create(:stored_file)
-      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
-      [ stored_file, stored_file.begin_processing! ]
-    end
-
     # The row as each attempt's cleaning finds it; `ending` may raise to end that attempt there.
     def rows_while_cleaning(stored_file, &ending)
       seen = []
@@ -89,7 +88,7 @@ RSpec.describe StoredFile do
 
     it "is stamped when the attempt starts, and updated_at keeps the claim's time" do
       claimed_at = 10.minutes.ago.change(usec: 0)
-      stored_file, revision = travel_to(claimed_at) { claimed_upload }
+      stored_file, revision = travel_to(claimed_at) { processing_upload }
       seen = rows_while_cleaning(stored_file)
 
       before = Time.current
@@ -100,7 +99,7 @@ RSpec.describe StoredFile do
     end
 
     it "is not stamped on a row whose revision moved on" do
-      stored_file, revision = claimed_upload
+      stored_file, revision = processing_upload
       stored_file.bump_revision!
 
       stored_file.process(revision)
@@ -109,20 +108,21 @@ RSpec.describe StoredFile do
     end
 
     it "is cleared when the attempt ends in a transient failure, and the retry stamps its own" do
-      stored_file, revision = claimed_upload
+      first_attempt = 10.minutes.ago.change(usec: 0)
+      stored_file, revision = processing_upload
       attempts = 0
       seen = rows_while_cleaning(stored_file) { raise HotCell::TransientFailure, "restarting" if (attempts += 1) == 1 }
 
-      expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure)
+      travel_to(first_attempt) { expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure) }
       stamp_after_failure = stored_file.reload.processing_started_at
-      travel(20.minutes) { stored_file.process(revision) }
+      travel_to(first_attempt + 20.minutes) { stored_file.process(revision) }
 
       expect(stamp_after_failure).to be_nil
-      expect(seen.last["processing_started_at"] - seen.first["processing_started_at"]).to be_within(1.second).of(20.minutes)
+      expect(seen.map { |row| row["processing_started_at"] }).to eq([ first_attempt, first_attempt + 20.minutes ])
     end
 
     it "is cleared when a drawing stops at its deadline, so the retry waits unstamped" do
-      stored_file, revision = claimed_upload
+      stored_file, revision = processing_upload
       rows_while_cleaning(stored_file) { raise StoredFile::Cleaning::Refused.new(:too_large, deadline: true) }
 
       expect { stored_file.process(revision) }.to raise_error(StoredFile::Processing::SlowDrawing)
@@ -130,15 +130,17 @@ RSpec.describe StoredFile do
     end
 
     it "is kept when an unexpected error ends the attempt, so the sweep can find it" do
-      stored_file, revision = claimed_upload
+      freeze_time
+      stored_file, revision = processing_upload
       rows_while_cleaning(stored_file) { raise "storage is down" }
 
       expect { stored_file.process(revision) }.to raise_error(RuntimeError, "storage is down")
-      expect(stored_file.reload.processing_started_at).to be_within(1.second).of(Time.current)
+      expect(stored_file.reload.processing_started_at).to eq(Time.current)
     end
 
     it "leaves a newer attempt's stamp when a stale attempt ends in a retry" do
-      stored_file, revision = claimed_upload
+      freeze_time
+      stored_file, revision = processing_upload
       newer = 1.minute.from_now
       rows_while_cleaning(stored_file) do
         StoredFile.where(id: stored_file.id).update_all(revision: revision + 1, processing_started_at: newer)
@@ -146,7 +148,7 @@ RSpec.describe StoredFile do
       end
 
       expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure)
-      expect(stored_file.reload.processing_started_at).to be_within(1.second).of(newer)
+      expect(stored_file.reload.processing_started_at).to eq(newer)
     end
   end
 
@@ -166,15 +168,8 @@ RSpec.describe StoredFile do
   end
 
   describe "#fail_stuck!" do
-    def processing_upload
-      stored_file = create(:stored_file)
-      stored_file.upload.attach(io: StringIO.new("raw"), filename: "upload", content_type: "image/jpeg")
-      stored_file.begin_processing!
-      stored_file
-    end
-
     it "fails a file still processing at that revision and purges its raw upload" do
-      stored_file = processing_upload
+      stored_file, = processing_upload("raw")
 
       stored_file.fail_stuck!(stored_file.reload.revision)
 
@@ -183,7 +178,7 @@ RSpec.describe StoredFile do
     end
 
     it "leaves a file whose revision moved on" do
-      stored_file = processing_upload
+      stored_file, = processing_upload("raw")
       read = stored_file.reload.revision
       stored_file.bump_revision!
 
@@ -193,7 +188,7 @@ RSpec.describe StoredFile do
     end
 
     it "leaves a file that is already ready" do
-      stored_file = processing_upload
+      stored_file, = processing_upload("raw")
       StoredFile.where(id: stored_file.id).update_all(state: "ready")
 
       stored_file.fail_stuck!(stored_file.reload.revision)
@@ -203,38 +198,30 @@ RSpec.describe StoredFile do
   end
 
   describe "the holder's refresh when processing concludes" do
-    include StoredFileFixtures
-
-    def processing_in(holder)
-      stored_file = create(:stored_file, holder:)
-      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
-      [ stored_file, stored_file.begin_processing! ]
-    end
-
     it "refreshes the document holding a file made ready, once" do
       document = create(:document)
-      stored_file, revision = processing_in(document)
+      stored_file, revision = processing_upload(holder: document)
 
       expect { stored_file.process(revision) }.to have_broadcasted_to(document.to_gid_param).exactly(:once)
     end
 
     it "refreshes the document holding a file that fails, once" do
       document = create(:document)
-      stored_file, revision = processing_in(document)
+      stored_file, revision = processing_upload(holder: document)
 
       expect { stored_file.fail_stuck!(revision) }.to have_broadcasted_to(document.to_gid_param).exactly(:once)
     end
 
     it "refreshes no other document" do
       other = create(:document)
-      stored_file, revision = processing_in(create(:document))
+      stored_file, revision = processing_upload(holder: create(:document))
 
       expect { stored_file.process(revision) }.not_to have_broadcasted_to(other.to_gid_param)
     end
 
     it "refreshes nothing when an edit moved the revision on while the file was being cleaned" do
       document = create(:document)
-      stored_file, revision = processing_in(document)
+      stored_file, revision = processing_upload(holder: document)
       allow(StoredFile::Cleaning).to receive(:clean_image).and_wrap_original do |original, *args, **options|
         StoredFile.where(id: stored_file.id).update_all(revision: revision + 1)
         original.call(*args, **options)
@@ -245,14 +232,14 @@ RSpec.describe StoredFile do
 
     it "refreshes nothing when a stale refusal writes nothing" do
       document = create(:document)
-      stored_file, revision = processing_in(document)
+      stored_file, revision = processing_upload(holder: document)
       stored_file.bump_revision!
 
       expect { stored_file.fail_stuck!(revision) }.not_to have_broadcasted_to(document.to_gid_param)
     end
 
     it "refreshes nothing for a file no document holds yet" do
-      stored_file, revision = processing_in(nil)
+      stored_file, revision = processing_upload(holder: nil)
       allow(Turbo::StreamsChannel).to receive(:broadcast_refresh_to).and_call_original
 
       stored_file.process(revision)
@@ -261,7 +248,7 @@ RSpec.describe StoredFile do
     end
 
     it "still makes the file ready when the refresh raises" do
-      stored_file, revision = processing_in(create(:document))
+      stored_file, revision = processing_upload(holder: create(:document))
       allow(Turbo::StreamsChannel).to receive(:broadcast_refresh_to).and_raise(RuntimeError, "cable down")
 
       stored_file.process(revision)
@@ -271,20 +258,10 @@ RSpec.describe StoredFile do
   end
 
   describe "an SVG original" do
-    include StoredFileFixtures
-
-    def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><title>A red bar</title><desc>Sales  rose</desc><!--#{" " * padding}--><rect width="40" height="20" fill="red"/></svg>)
-
-    def processing_upload(bytes, declared: "image/svg+xml")
-      stored_file = create(:stored_file, details: { "filename" => "bar.svg" })
-      stored_file.upload.attach(io: StringIO.new(bytes), filename: "upload", content_type: declared, identify: false)
-      [ stored_file, stored_file.begin_processing! ]
-    end
-
     def padded_to(size) = bar_svg(padding: size - bar_svg.bytesize)
 
     it "is drawn to a PNG, made ready with its sized copies like any image" do
-      stored_file, revision = processing_upload(bar_svg)
+      stored_file, revision = processing_upload(bar_svg, declared: "image/svg+xml")
 
       stored_file.process(revision)
 
@@ -302,7 +279,7 @@ RSpec.describe StoredFile do
     end
 
     it "is known by its bytes, so a JPEG declared as an SVG is cleaned as a JPEG" do
-      stored_file, revision = processing_upload(fixture_bytes("gps.jpg"))
+      stored_file, revision = processing_upload(fixture_bytes("gps.jpg"), declared: "image/svg+xml")
 
       stored_file.process(revision)
 
@@ -310,7 +287,7 @@ RSpec.describe StoredFile do
     end
 
     it "keeps its title and description as the suggested alt, beside the details it held" do
-      stored_file, revision = processing_upload(bar_svg)
+      stored_file, revision = processing_upload(bar_svg, declared: "image/svg+xml", details: { "filename" => "bar.svg" })
 
       stored_file.process(revision)
 
@@ -319,7 +296,7 @@ RSpec.describe StoredFile do
 
     it "keeps its suggested alt to the text rules of every other detail" do
       title = "Sales\u202E#{"a" * StoredFile::Details::TEXT_LIMIT}"
-      stored_file, revision = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><title>#{title}</title></svg>))
+      stored_file, revision = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><title>#{title}</title></svg>), declared: "image/svg+xml")
 
       stored_file.process(revision)
 
@@ -328,7 +305,7 @@ RSpec.describe StoredFile do
 
     it "is never read by exiftool" do
       allow(StoredFile::Details).to receive(:extract).and_call_original
-      stored_file, revision = processing_upload(bar_svg)
+      stored_file, revision = processing_upload(bar_svg, declared: "image/svg+xml")
 
       stored_file.process(revision)
 
@@ -350,7 +327,7 @@ RSpec.describe StoredFile do
 
     it "is refused as too large past the SVG limit, before it is drawn" do
       allow(StoredFile::SvgDrawing).to receive(:draw).and_call_original
-      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size] + 1))
+      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size] + 1), declared: "image/svg+xml")
 
       stored_file.process(revision)
 
@@ -359,16 +336,15 @@ RSpec.describe StoredFile do
     end
 
     it "is refused as no PDF, never held to the SVG limit, when uploaded as a PDF" do
-      stored_file = create(:stored_file, kind: "pdf")
-      stored_file.upload.attach(io: StringIO.new(padded_to(StoredFiles.config.svg[:size] + 1)), filename: "upload", content_type: "application/pdf")
+      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size] + 1), declared: "application/pdf", kind: "pdf")
 
-      stored_file.process(stored_file.begin_processing!)
+      stored_file.process(revision)
 
       expect(stored_file.reload.failure).to eq("not_allowed")
     end
 
     it "is drawn at exactly the SVG limit" do
-      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size]))
+      stored_file, revision = processing_upload(padded_to(StoredFiles.config.svg[:size]), declared: "image/svg+xml")
 
       stored_file.process(revision)
 
@@ -377,16 +353,6 @@ RSpec.describe StoredFile do
   end
 
   describe "a workspace's own file limits" do
-    include StoredFileFixtures
-
-    def processing_in(workspace, fixture: "gps.jpg", kind: "image", declared: "image/jpeg")
-      stored_file = create(:stored_file, workspace:, kind:)
-      stored_file.upload.attach(io: StringIO.new(fixture_bytes(fixture)), filename: "upload", content_type: declared)
-      [ stored_file, stored_file.begin_processing! ]
-    end
-
-    def bar_svg(padding: 0) = %(<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><!--#{" " * padding}--><rect width="40" height="20" fill="red"/></svg>)
-
     it "makes limit_for the workspace's lowered size" do
       stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "image" => { "size" => 1_000 } }))
 
@@ -400,7 +366,7 @@ RSpec.describe StoredFile do
     end
 
     it "refuses a file over the workspace's lowered size that the app's own size would take" do
-      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "size" => 1_000 } }))
+      stored_file, revision = processing_upload(workspace: create(:workspace, file_limits: { "image" => { "size" => 1_000 } }))
 
       stored_file.process(revision)
 
@@ -408,15 +374,17 @@ RSpec.describe StoredFile do
     end
 
     it "refuses a file over the workspace's lowered pixel cap that the app's own cap would take" do
-      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "pixels" => 1_000_000 } }))
+      width, height = gps_drawn_size
+      stored_file, revision = processing_upload(workspace: create(:workspace, file_limits: { "image" => { "pixels" => width * height - 1 } }))
 
       stored_file.process(revision)
 
       expect(stored_file.reload).to have_attributes(state: "failed", failure: "too_many_pixels")
     end
 
-    it "keeps a file within the workspace's pixel cap" do
-      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "pixels" => 1_920_000 } }))
+    it "keeps a file exactly at the workspace's pixel cap" do
+      width, height = gps_drawn_size
+      stored_file, revision = processing_upload(workspace: create(:workspace, file_limits: { "image" => { "pixels" => width * height } }))
 
       stored_file.process(revision)
 
@@ -424,25 +392,27 @@ RSpec.describe StoredFile do
     end
 
     it "fits a file within the workspace's lowered longest side" do
-      stored_file, revision = processing_in(create(:workspace, file_limits: { "image" => { "longest_side" => 800 } }))
+      width, height = gps_drawn_size
+      half_the_longest_side = [ width, height ].max / 2
+      stored_file, revision = processing_upload(workspace: create(:workspace, file_limits: { "image" => { "longest_side" => half_the_longest_side } }))
 
       stored_file.process(revision)
 
-      expect(stored_file.reload).to have_attributes(state: "ready", width: 600, height: 800)
+      expect(stored_file.reload).to have_attributes(state: "ready", width: width / 2, height: height / 2)
     end
 
     it "holds an SVG to the workspace's lowered SVG size" do
-      stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "svg" => { "size" => 200 } }))
-      stored_file.upload.attach(io: StringIO.new(bar_svg(padding: 500)), filename: "upload", content_type: "image/svg+xml", identify: false)
+      workspace = create(:workspace, file_limits: { "svg" => { "size" => 200 } })
+      stored_file, revision = processing_upload(bar_svg(padding: 500), declared: "image/svg+xml", workspace:)
 
-      stored_file.process(stored_file.begin_processing!)
+      stored_file.process(revision)
 
       expect(stored_file.reload).to have_attributes(state: "failed", failure: "too_large")
     end
 
     it "refuses a file whose file type was turned off after it was uploaded, and keeps nothing of its upload" do
       workspace = create(:workspace)
-      stored_file, revision = processing_in(workspace)
+      stored_file, revision = processing_upload(workspace:)
       workspace.update!(file_limits: { "image" => { "enabled" => false } })
 
       stored_file.process(revision)
@@ -453,35 +423,47 @@ RSpec.describe StoredFile do
 
     it "refuses an SVG once the image file type is off" do
       workspace = create(:workspace, file_limits: { "image" => { "enabled" => false } })
-      stored_file = create(:stored_file, workspace:)
-      stored_file.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml", identify: false)
+      stored_file, revision = processing_upload(bar_svg, declared: "image/svg+xml", workspace:)
 
-      stored_file.process(stored_file.begin_processing!)
+      stored_file.process(revision)
 
       expect(stored_file.reload.failure).to eq("file_type_turned_off")
     end
 
-    it "refuses an SVG once SVGs alone are off, and still takes other images" do
+    it "refuses an SVG once SVGs alone are off" do
       workspace = create(:workspace, file_limits: { "svg" => { "enabled" => false } })
-      svg = create(:stored_file, workspace:)
-      svg.upload.attach(io: StringIO.new(bar_svg), filename: "upload", content_type: "image/svg+xml", identify: false)
-      photo, photo_revision = processing_in(workspace)
+      svg, revision = processing_upload(bar_svg, declared: "image/svg+xml", workspace:)
 
-      svg.process(svg.begin_processing!)
-      photo.process(photo_revision)
+      svg.process(revision)
 
-      expect([ svg.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
+      expect(svg.reload.failure).to eq("file_type_turned_off")
     end
 
-    it "refuses a PDF once PDFs alone are off, and still takes images" do
+    it "still takes a photo once SVGs alone are off" do
+      workspace = create(:workspace, file_limits: { "svg" => { "enabled" => false } })
+      photo, revision = processing_upload(workspace:)
+
+      photo.process(revision)
+
+      expect(photo.reload.state).to eq("ready")
+    end
+
+    it "refuses a PDF once PDFs alone are off" do
       workspace = create(:workspace, file_limits: { "pdf" => { "enabled" => false } })
-      pdf, pdf_revision = processing_in(workspace, fixture: "sample.pdf", kind: "pdf", declared: "application/pdf")
-      photo, photo_revision = processing_in(workspace)
+      pdf, revision = processing_upload(fixture_bytes("sample.pdf"), declared: "application/pdf", workspace:, kind: "pdf")
 
-      pdf.process(pdf_revision)
-      photo.process(photo_revision)
+      pdf.process(revision)
 
-      expect([ pdf.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
+      expect(pdf.reload.failure).to eq("file_type_turned_off")
+    end
+
+    it "still takes a photo once PDFs alone are off" do
+      workspace = create(:workspace, file_limits: { "pdf" => { "enabled" => false } })
+      photo, revision = processing_upload(workspace:)
+
+      photo.process(revision)
+
+      expect(photo.reload.state).to eq("ready")
     end
 
     it "enqueues no reprocessing of a ready file when its workspace lowers a limit, and keeps its file" do
@@ -496,10 +478,9 @@ RSpec.describe StoredFile do
 
     it "leaves a workspace logo's original under the app's limits when images are turned off and lowered" do
       workspace = create(:workspace, file_limits: { "image" => { "enabled" => false, "size" => 1_000, "pixels" => 1 } })
-      stored_file = create(:stored_file, workspace:, holder: workspace)
-      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
+      stored_file, revision = processing_upload(workspace:, holder: workspace)
 
-      stored_file.process(stored_file.begin_processing!)
+      stored_file.process(revision)
 
       expect(stored_file.reload.state).to eq("ready")
       expect(stored_file.limit_for(:size)).to eq(StoredFiles.config.image[:size])
@@ -525,7 +506,7 @@ RSpec.describe StoredFile do
     end
 
     it "keeps the app's limits for a file that belongs to no workspace" do
-      stored_file, revision = processing_in(nil)
+      stored_file, revision = processing_upload(workspace: nil)
 
       stored_file.process(revision)
 
@@ -559,7 +540,7 @@ RSpec.describe StoredFile do
   describe "#preview_upload" do
     it "answers a waiting image's bytes and type" do
       stored_file = create(:stored_file, state: "waiting")
-      stored_file.upload.attach(io: StringIO.new(File.binread(Rails.root.join("spec/fixtures/files/stored_files/gps.jpg"))), filename: "upload", content_type: "image/jpeg")
+      stored_file.upload.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "upload", content_type: "image/jpeg")
 
       expect(stored_file.preview_upload.last).to eq("image/jpeg")
     end
