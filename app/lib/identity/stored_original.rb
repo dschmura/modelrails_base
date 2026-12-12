@@ -1,8 +1,6 @@
 class Identity
-  # An uploaded original kept only as a sealed stored file the model holds, uploaded by original_uploader.
   # Assumes every stored file the model holds is this original. See /docs/developer/stored-files.
   module StoredOriginal
-    # A ready stored original through the files route; until then the attachment Identity falls back to.
     def cropper_url(&attachment_url)
       file = ready_original_file
       file ? Rails.application.routes.url_helpers.stored_file_path(file.signed_id(purpose: :stored_file)) : super
@@ -26,7 +24,6 @@ class Identity
       file.update!(edits: file.edits.to_h.merge("crop" => coords))
     end
 
-    # The original and the model's save land together, or neither does.
     def save_result
       return super unless @incoming_original
 
@@ -46,7 +43,7 @@ class Identity
       result
     end
 
-    # Refused before any blob is written or earlier original released: not an uploaded file, not image bytes, or past the job's limit.
+    # Runs before any blob is written or earlier original released.
     def refused_original(stored_file)
       return refused(:invalid) unless %i[read content_type size].all? { |reader| @incoming_original.respond_to?(reader) }
       return refused(:invalid) unless StoredFile::Cleaning.image_bytes?(@incoming_original)
