@@ -76,7 +76,7 @@ RSpec.describe StoredFile::ProcessJob do
   end
 
   it "refuses a stored file larger than its ceiling on the stored size, even when the declared size was smaller" do
-    stored_file, revision = processing_upload("\0" * (20.megabytes + 1))
+    stored_file, revision = processing_upload("\0" * (StoredFiles.config.image[:size] + 1))
     stored_file.upload.blob.update_column(:byte_size, 1)
     allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
 
@@ -144,7 +144,7 @@ RSpec.describe StoredFile::ProcessJob do
 
     it "refuses a PDF past the PDF ceiling on the stored size, even when the declared size was smaller, without cleaning it" do
       stored_file, revision = processing_pdf
-      stored_file.upload.blob.upload(StringIO.new("%PDF-1.7\n" + ("\0" * 50.megabytes)))
+      stored_file.upload.blob.upload(StringIO.new("%PDF-1.7\n" + ("\0" * StoredFiles.config.pdf[:size])))
       allow(StoredFile::PdfCleaning).to receive(:clean).and_call_original
 
       described_class.perform_now(stored_file, revision)

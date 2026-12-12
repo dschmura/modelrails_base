@@ -319,7 +319,7 @@ RSpec.describe Project, type: :model do
       expect(tags.keys & %w[GPSLatitude GPSLongitude]).to be_empty
     end
 
-    it "refuses a logo over 5 MB, which any other image up to 20 MB would pass" do
+    it "refuses a logo over 5 MB, which another image up to the app's image size would pass" do
       project = create(:project)
       over_five = fixture_bytes("gps.jpg").ljust(5.megabytes + 1, "\0")
 
