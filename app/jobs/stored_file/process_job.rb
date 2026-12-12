@@ -12,7 +12,7 @@ class StoredFile::ProcessJob < ApplicationJob
   retry_on StoredFile::Processing::SlowDrawing, wait: 5.minutes, attempts: 2, priority: 10 do |job, error|
     stored_file, revision = job.arguments
     Rails.error.report(error, handled: true, severity: :warning, context: { stored_file_id: stored_file.id }, source: "stored_file.process")
-    stored_file.fail_slow!(revision)
+    stored_file.fail_too_large!(revision)
   end
 
   def perform(stored_file, revision)
