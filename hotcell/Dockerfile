@@ -19,17 +19,14 @@ FROM ruby:${RUBY_VERSION}-slim
 # yet. It costs a layer and a little build time on every build.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
-# libvips and libheif's HEVC and AV1 decoders (named, so a missing one fails the build), and nothing else.
+# libvips and libheif's HEVC and AV1 decoders (named, so a missing one fails the build), exiftool to read a stored
+# file's details, and qpdf and librsvg2-2 to handle a PDF or SVG upload.
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-libde265 libheif-plugin-dav1d && \
+    apt-get install -y --no-install-recommends libvips42t64 libheif-plugin-libde265 libheif-plugin-dav1d libimage-exiftool-perl qpdf librsvg2-2 && \
     rm -rf /var/lib/apt/lists/*
 
 # A fork's own tools go on a RUN here, apart from the line above so upstream's changes to it merge cleanly.
 # RUN apt-get update && apt-get install -y --no-install-recommends <tools> && rm -rf /var/lib/apt/lists/*
-# exiftool reads a stored file's details, qpdf and librsvg2-2 are the tools a PDF or SVG upload is handled with.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends libimage-exiftool-perl qpdf librsvg2-2 && \
-    rm -rf /var/lib/apt/lists/*
 
 # The cell's user: no home directory and no shell. Pick a uid your host does not also use for a person —
 # without user namespace remapping this uid is the host's uid, and Debian's own range runs to 60000, so

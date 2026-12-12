@@ -146,14 +146,14 @@ These steps are for a fork's production host. Run them in order.
 
 | Setting | Where | Default | Keep together with |
 |---|---|---|---|
-| `cpus` | accessory `options:` | 2 | `OMP_NUM_THREADS` in `hotcell/Dockerfile` (default 2): libvips sizes its thread pool from the host's cores, not the quota |
+| `cpus` | accessory `options:` | 2 | `OMP_NUM_THREADS` and `RAYON_NUM_THREADS` in `hotcell/Dockerfile` (both default 2): libvips and librsvg size their thread pools from the host's cores, not the quota |
 | `memory` | accessory `options:` | 2g | the tmpfs size, and `concurrency × peak worker memory`; above the cell's own `memory` limit |
 | `concurrency` | `hotcell/config.rb` | 4 | `pids-limit`, `memory` |
 | `deadline` | `hotcell/config.rb` | 20 s | the longest image you accept, and the app's `timeout` |
 | `queue_wait` | `hotcell/config.rb` | 5 s | the app's `timeout` |
 | `timeout` | `HotCell.register` in `config/initializers/hotcell.rb` | 30 s | stays above `queue_wait + deadline + 1`, or every boot warns and a slow request ends in the app's timeout instead of the cell's answer |
 
-A starting point for a small host (one vCPU, 2 GB RAM), not yet measured: `cpus: 1`, `memory: 1g` with `memory-swap: 1g`, `concurrency: 2`, `OMP_NUM_THREADS=1`. Hot Cell's [tuning guide](https://github.com/basecamp/hotcell/blob/master/docs/tuning.md) has the arithmetic.
+A starting point for a small host (one vCPU, 2 GB RAM), not yet measured: `cpus: 1`, `memory: 1g` with `memory-swap: 1g`, `concurrency: 2`, `OMP_NUM_THREADS=1`, `RAYON_NUM_THREADS=1`. Hot Cell's [tuning guide](https://github.com/basecamp/hotcell/blob/master/docs/tuning.md) has the arithmetic.
 
 ## Upgrade it
 
@@ -163,12 +163,16 @@ The app's `hotcell-client` and the cell's `hotcell-server` must run the same ver
 2. Compare the gem's `install/*.tt` templates between the two versions and apply what changed to `hotcell/`. Re-running `bin/rails hotcell:install` shows nothing: it skips files that exist.
 3. After the pull request merges, build and push the new tag, change the accessory's `image:`, and run `kamal accessory reboot active_storage`. `kamal deploy` never touches accessories.
 
+The same three steps follow any change under `hotcell/` (the `Dockerfile`, `config.rb`, an operation file), gem bump or not: the cell runs the image it was last rebooted with, so a deploy of the app alone leaves it on the old code. A release that adds an operation or an apt package says so in its changelog.
+
+If the app deploys before the cell is rebuilt, the cell answers a new operation with `unsupported`, which `hotcell-core` treats as transient. A stored file's `StoredFile::ProcessJob` retries it five times (about 13 minutes of waits), then marks the file failed with `cleaner_unavailable`. Rebuild and reboot the cell first, or right after the deploy.
+
 The cell's other gems (ruby-vips, ffi, …) are audited by `bin/bundler-audit check hotcell` on every push and CI run.
 
 ## Add to it
 
 - **An attachment.** Give it `content_type:` and `size:` validations; the attachment guard requires both. Nothing changes in the cell for images.
-- **A tool or a custom operation.** Add the apt packages on the reserved `RUN` line in `hotcell/Dockerfile`, not on the template's libvips line, so upstream changes to that line merge cleanly. Put each operation in its own file under `hotcell/operations/`. The operation-parity invariant covers the gem's operations that `config/initializers/hotcell.rb` names; a custom operation's client class lives in the app, as the stored files details one does in `app/lib/stored_files/hot_cell/details/exiftool.rb`. Keep `hotcell/Gemfile` short: every gem in it is inside the blast radius.
+- **A tool or a custom operation.** Add the apt packages on the reserved `RUN` placeholder in `hotcell/Dockerfile`, below the template's apt line and not on it, so upstream changes to that line merge cleanly. Put each operation in its own file under `hotcell/operations/`. The operation-parity invariant covers the gem's operations that `config/initializers/hotcell.rb` names; a custom operation's client class lives in the app, as the stored files details one does in `app/lib/stored_files/hot_cell/details/exiftool.rb`. Keep `hotcell/Gemfile` short: every gem in it is inside the blast radius.
 
 ## Develop with it
 
