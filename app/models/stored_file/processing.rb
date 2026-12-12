@@ -111,9 +111,9 @@ class StoredFile < ApplicationRecord
       Cleaning.clean_image(source, filename: "upload", pixels: workspace_limit(:image, :pixels), longest_side: workspace_limit(:image, :longest_side))
     end
 
-    # The workspace's own value (false when its admin turned the file type off) for files its rich text holds; logos and avatars keep the app's.
+    # The workspace's own value (false when its admin turned the file type off) when the holder says it applies, or none holds the file yet.
     def workspace_limit(file_type, key)
-      return workspace.file_limit(file_type, key) if workspace && (holder.nil? || holder.is_a?(WritesRichTextFiles))
+      return workspace.file_limit(file_type, key) if workspace && (holder.nil? || holder.workspace_file_limits_apply?)
 
       StoredFiles.config[file_type.to_sym][key]
     end
