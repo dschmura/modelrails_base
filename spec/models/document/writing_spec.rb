@@ -20,7 +20,6 @@ RSpec.describe Document do
 
   def legacy_blob_upload = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "chart.jpg", content_type: "image/jpeg")
 
-  # The body as an edit form loaded it before re-homing: each blob's node, as Action Text kept it.
   def legacy_body_in(project, *blobs)
     html = "<p>Quarterly notes</p>#{blobs.map { |blob| ActionText::Attachment.from_attachable(blob).to_html }.join}"
     [ document_in(project).tap { |document| document.update!(body: html) }, html ]
@@ -674,7 +673,6 @@ RSpec.describe Document do
     end
 
     describe "a form loaded before re-homing" do
-      # Both passes of the job, then the purge of the blob the rewritten body no longer embeds.
       def rehome_until_purged
         StoredFile::RehomeJob.perform_now
         StoredFile.where(state: "processing").find_each { |stored_file| stored_file.process(stored_file.revision) }
