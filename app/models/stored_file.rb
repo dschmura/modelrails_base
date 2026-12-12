@@ -49,6 +49,9 @@ class StoredFile < ApplicationRecord
 
   def uploaded? = uploader_id.present?
 
+  # The uploader check spares every other reader a policy query per file; a holder whose owner is not the uploader must change it.
+  def details_link_for?(user) = state == "ready" && !user.nil? && uploader_id == user.id && StoredFilePolicy.new(user, self).update?
+
   def shown_details_hash = details.to_h.slice(*shown_details)
 
   def show_detail!(field, by:) = update!(shown_details: (shown_details | [ known_detail!(field, by) ]))
