@@ -55,6 +55,22 @@ RSpec.describe StoredFile do
     expect(stored_file.reload.description).to eq("A secret caption")
   end
 
+  it "cleans a description however it is saved, as Details cleans a detail's text" do
+    stored_file = create(:stored_file)
+
+    stored_file.update!(description: "  A lighthouse‮ at\ndusk  ")
+
+    expect(stored_file.reload.description).to eq("A lighthouse  at dusk")
+  end
+
+  it "saves a blank description as none" do
+    stored_file = create(:stored_file, description: "A lighthouse")
+
+    stored_file.update!(description: "   ")
+
+    expect(stored_file.reload.description).to be_nil
+  end
+
   it "an unclaimed file belongs to its uploader" do
     stored_file = create(:stored_file)
     other = create(:user)

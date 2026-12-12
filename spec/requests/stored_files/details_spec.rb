@@ -180,6 +180,8 @@ RSpec.describe "A stored file's details", type: :request do
 
       expect(response).to redirect_to(details_path_for(stored_file))
       expect(stored_file.reload.shown_details).to be_empty
+      follow_redirect!
+      expect(response.parsed_body.text).not_to include(*I18n.t("stored_files.details.update").values)
     end
 
     it "ignores a name that is no detail at all, without an error" do
