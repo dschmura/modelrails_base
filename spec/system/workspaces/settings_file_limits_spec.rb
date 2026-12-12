@@ -1,12 +1,6 @@
 require "rails_helper"
 
 RSpec.describe "Workspace file limits", type: :system do
-  def sign_in_new_owner_of(workspace)
-    user = create(:user)
-    create(:membership, :owner, user: user, workspace: workspace)
-    sign_in_via_form(user)
-  end
-
   def megabytes_over_the_pdf_ceiling = (StoredFiles.config.pdf[:size] / 1.megabyte + 1).to_s
 
   def pdf_ceiling_refusal
@@ -49,13 +43,11 @@ RSpec.describe "Workspace file limits", type: :system do
     sign_in_new_owner_of(workspace)
     visit edit_workspace_settings_path(workspace)
     expect(page).to have_text("File limits")
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations on file limits: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
 
     fill_in "Largest PDF (MB)", with: megabytes_over_the_pdf_ceiling
     click_button "Save file limits"
     expect(page).to have_text(pdf_ceiling_refusal)
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations on refused file limits: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 end
