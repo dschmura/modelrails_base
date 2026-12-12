@@ -266,7 +266,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "PDFs"))
     end
 
-    it "turns a declared SVG off with the image kind" do
+    it "turns a declared SVG off with the image file type" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "image" => { "enabled" => false } })
       sign_in(user)
@@ -324,7 +324,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(limits).to include(image: 500_000, svg: 2_000, pdf: StoredFiles.config.pdf[:size])
     end
 
-    it "drops a kind that is off from the editor's types, and an SVG with the image kind" do
+    it "drops a file type that is off from the editor's types, and an SVG with the image file type" do
       project = create(:project)
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
       pdf_off = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)

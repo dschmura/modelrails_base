@@ -392,7 +392,7 @@ RSpec.describe StoredFile do
       expect(stored_file.limit_for(:size)).to eq(1_000)
     end
 
-    it "makes limit_for 0 for a kind the workspace turned off" do
+    it "makes limit_for 0 for a file type the workspace turned off" do
       stored_file = create(:stored_file, workspace: create(:workspace, file_limits: { "image" => { "enabled" => false } }))
 
       expect(stored_file.limit_for(:size)).to eq(0)
@@ -504,7 +504,7 @@ RSpec.describe StoredFile do
       expect(logo.limit_for(:size)).to eq(5.megabytes)
     end
 
-    it "governs a file a document holds, once the workspace turned its kind off" do
+    it "governs a file a document holds, once the workspace turned its file type off" do
       workspace = create(:workspace, file_limits: { "image" => { "enabled" => false } })
       document = create(:document)
       stored_file = create(:stored_file, workspace:, holder: document)

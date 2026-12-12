@@ -57,7 +57,7 @@ RSpec.describe "Workspace Settings", type: :request do
         expect(workspace.reload.file_limits).to eq({ "svg" => { "size" => 524_288 } })
       end
 
-      it "turns a kind off and back on" do
+      it "turns a file type off and back on" do
         workspace = create(:workspace)
         sign_in_as_owner_of(workspace)
         patch workspace_settings_path(workspace), params: { workspace: { file_limits: { svg: { enabled: "0" } } } }
@@ -160,7 +160,7 @@ RSpec.describe "Workspace Settings", type: :request do
         expect(workspace.reload.file_limits).to eq({})
       end
 
-      it "shows each kind with the app's limit beside the field" do
+      it "shows each file type with the app's limit beside the field" do
         workspace = create(:workspace, file_limits: { "pdf" => { "size" => 5.megabytes } })
         sign_in_as_owner_of(workspace)
         get edit_workspace_settings_path(workspace)
