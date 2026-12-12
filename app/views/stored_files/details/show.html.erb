@@ -5,7 +5,6 @@
 <% title = if @stored_file.description.present? then t(".title_named", name: @stored_file.description.truncate(60, separator: " ", omission: "…")) elsif pdf then t(".title_pdf") else t(".title_image") end %>
 <% resource = @stored_file.holder.resource if @stored_file.holder.is_a?(Document) %>
 <% content_for(:title) { title } %>
-<%# Each change redirects back here; the morph keeps the page where it was and data-focus-key re-focuses the pressed control. %>
 <% turbo_refreshes_with method: :morph, scroll: :preserve %>
 
 <section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -35,7 +34,7 @@
       <% end %>
     <% end %>
     <%= form_with model: @stored_file, url: path, method: :patch, builder: UI::FormBuilder, class: "mt-6 space-y-4" do |f| %>
-      <%= f.text_area :description, label: t(".description.label"), hint: t(".description.hint"), maxlength: StoredFile::Details::TEXT_LIMIT,
+      <%= f.text_area :description, label: t(".description.label"), help: t(".description.hint"), maxlength: StoredFile::Details::TEXT_LIMIT,
             data: { suggestion_target: "field" } %>
       <p id="description-not-saved" class="text-sm text-text-body" hidden data-suggestion-target="note"><%= t(".description.not_saved") %></p>
       <%= f.submit t(".description.save"), data: { focus_key: "description-save" } %>

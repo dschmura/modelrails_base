@@ -1,7 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Puts a file's suggested description in the field without saving or reloading. insertText keeps
-// the browser's undo, so what the owner had typed comes back with one undo. See /docs/developer/stored-files.
 export default class extends Controller {
   static targets = ["field", "note", "status", "use"]
   static values = { text: String, announcement: String }
@@ -15,6 +13,7 @@ export default class extends Controller {
     const field = this.fieldTarget
     field.focus()
     field.select()
+    // insertText, not value=, so one undo restores what the owner typed.
     if (!document.execCommand("insertText", false, this.textValue)) field.value = this.textValue
 
     this.noteTarget.hidden = false

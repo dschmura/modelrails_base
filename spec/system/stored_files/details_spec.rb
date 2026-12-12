@@ -71,6 +71,8 @@ RSpec.describe "A stored file's details page", type: :system do
     expect(page).to have_no_text(not_saved)
     served = page.evaluate_async_script("fetch(location.href).then((answer) => answer.text()).then(arguments[0])")
     expect(Nokogiri::HTML(served).at_xpath("//button[normalize-space()='#{I18n.t("stored_files.details.show.description.use")}']")["hidden"]).not_to be_nil
+    hint = find("p", text: I18n.t("stored_files.details.show.description.hint"))
+    expect(find_field(description)[:"aria-describedby"].to_s.split).to eq([ hint[:id] ])
     fill_in description, with: "My own words"
     page.execute_script("window.stillTheSamePage = true")
 
@@ -81,7 +83,7 @@ RSpec.describe "A stored file's details page", type: :system do
     expect(page.evaluate_script("document.activeElement.id")).to eq(field[:id])
     expect(page).to have_css("[role=status]", text: I18n.t("stored_files.details.show.description.announced"), visible: :all)
     note = find("p", text: not_saved)
-    expect(field[:"aria-describedby"].split).to include(note[:id])
+    expect(field[:"aria-describedby"].split).to eq([ hint[:id], note[:id] ])
     expect(stored_file.reload.description).to be_nil
     expect_aaa_in_both_themes
 
