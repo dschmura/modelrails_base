@@ -14,19 +14,37 @@ export default class extends Controller {
     messages: Object
   }
 
+  initialize() {
+    this.batch = 0
+    this.batchOpen = false
+    this.batchOf = new WeakMap()
+  }
+
   refuse(event) {
     const { file } = event.detail
+    this.#join(file)
     const message = this.#refusal(file)
     if (!message) return
 
     event.preventDefault()
-    this.#show(message)
+    this.#show(message, this.batchOf.get(file))
   }
 
   uploaded(event) {
     const { file, error } = event.detail
-    if (error) this.#show(this.#format(this.messagesValue.upload_failed, { name: file.name }))
-    else this.#clear()
+    const batch = this.batchOf.get(file) ?? this.batch
+    if (error) this.#show(this.#format(this.messagesValue.upload_failed, { name: file.name }), batch)
+    else this.#clearBefore(batch)
+  }
+
+  // Files offered in one task are one drop; the next drop replaces that drop's messages.
+  #join(file) {
+    if (!this.batchOpen) {
+      this.batchOpen = true
+      this.batch += 1
+      setTimeout(() => { this.batchOpen = false })
+    }
+    this.batchOf.set(file, this.batch)
   }
 
   #refusal(file) {
@@ -71,15 +89,19 @@ export default class extends Controller {
     return template.replace(/%\{(\w+)\}/g, (_, key) => values[key])
   }
 
-  #show(text) {
+  #show(text, batch) {
+    this.#clearBefore(batch)
     const alert = this.messageTarget.content.firstElementChild.cloneNode(true)
     alert.removeAttribute("role") // The region around it announces; a second live region would say it twice.
     alert.removeAttribute("aria-live")
     alert.querySelector("[data-slot='alert-description']").textContent = text
-    this.statusTarget.replaceChildren(alert)
+    alert.dataset.batch = batch
+    this.statusTarget.append(alert)
   }
 
-  #clear() {
-    this.statusTarget.replaceChildren()
+  #clearBefore(batch) {
+    this.statusTarget.querySelectorAll("[data-batch]").forEach((alert) => {
+      if (Number(alert.dataset.batch) < batch) alert.remove()
+    })
   }
 }

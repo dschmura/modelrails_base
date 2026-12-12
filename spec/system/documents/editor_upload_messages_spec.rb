@@ -173,7 +173,40 @@ RSpec.describe "The document editor's upload messages", type: :system do
     expect(page).to have_no_css("lexxy-editor figure.attachment")
   end
 
-  it "keeps a refusal showing while an allowed file in the same batch uploads, and clears it when that upload succeeds" do
+  it "says every file refused in one batch, not only the last" do
+    new_document_form
+    limit = StoredFiles.config.image[:size]
+    too_large = I18n.t("stored_files.editor.too_large_image", name: "IMG_3001.jpeg", size: human_size(limit + 1.megabyte),
+                                                              limit: human_size(limit))
+    wrong_type = I18n.t("stored_files.editor.type_not_allowed", name: "notes.docx")
+
+    with_file("IMG_3001.jpeg", limit + 1.megabyte) do |big|
+      with_file("notes.docx", 1.kilobyte) do |doc|
+        add_files_through_editor(big, doc)
+        expect(message_region).to have_text(too_large)
+        expect(message_region).to have_text(wrong_type)
+        expect(message_region).to have_css("[data-slot='alert-description']", count: 2, visible: :all)
+      end
+    end
+  end
+
+  it "replaces the refusals of an earlier drop when the next drop is refused" do
+    new_document_form
+    first = I18n.t("stored_files.editor.type_not_allowed", name: "first.docx")
+    second = I18n.t("stored_files.editor.type_not_allowed", name: "second.docx")
+
+    with_file("first.docx", 1.kilobyte) do |one|
+      with_file("second.docx", 1.kilobyte) do |two|
+        add_files_through_editor(one)
+        expect(message_region).to have_text(first)
+        add_files_through_editor(two)
+        expect(message_region).to have_text(second)
+        expect(message_region).to have_no_text(first)
+      end
+    end
+  end
+
+  it "keeps a refusal showing after an allowed file in the same batch uploads" do
     new_document_form
     # A slow route holds the allowed file's upload open, so the refusal's survival is what is being observed.
     allow_any_instance_of(Workspaces::Projects::StoredFileUploadsController).to receive(:max_byte_size).and_wrap_original do |original|
@@ -184,10 +217,9 @@ RSpec.describe "The document editor's upload messages", type: :system do
 
     with_file("notes.docx", 1.kilobyte) do |path|
       add_files_through_editor(path, Rails.root.join("spec/fixtures/files/avatar.png").to_s)
+      expect_editor_value_to_hold_an_uploaded_file
       expect(message_region).to have_text(expected, exact: true)
     end
-
-    expect(message_region).to have_no_css("[data-slot='alert-description']", visible: :all)
   end
 
   it "keeps its message region in the page from first render, and a showing message passes AAA in both themes" do
