@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe StoredFile do
+  include StoredFileFixtures
+
   def attach_blob_as(stored_file, name, blob)
     stored_file.public_send(name).attach(blob)
     stored_file.save!
@@ -90,6 +92,37 @@ RSpec.describe StoredFile do
     expect(stored_file.visible_to?(member.user)).to be(true)
     expect(stored_file.visible_to?(create(:user))).to be(false)
     expect(stored_file.owner).to eq(stored_file.uploader)
+  end
+
+  describe "#details_link_for?" do
+    it "offers the link to the owner of a ready file" do
+      stored_file = ready_stored_file
+
+      expect(stored_file.details_link_for?(stored_file.uploader)).to be(true)
+    end
+
+    it "offers no link while the file is not ready" do
+      stored_file = create(:stored_file, state: "processing")
+
+      expect(stored_file.details_link_for?(stored_file.uploader)).to be(false)
+    end
+
+    it "offers no link to someone not signed in" do
+      expect(ready_stored_file.details_link_for?(nil)).to be(false)
+    end
+
+    it "offers no link to anyone but the uploader" do
+      stored_file = ready_stored_file(holder: create(:workspace))
+      member = add_member(stored_file.holder)
+
+      expect(stored_file.details_link_for?(member.user)).to be(false)
+    end
+
+    it "offers no link to an uploader who may no longer see the file" do
+      stored_file = ready_stored_file(holder: create(:workspace))
+
+      expect(stored_file.details_link_for?(stored_file.uploader)).to be(false)
+    end
   end
 
   it "hides every detail until its owner shows it" do

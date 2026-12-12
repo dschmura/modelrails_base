@@ -1,5 +1,4 @@
-<%# The local is the document's attachment: alt and caption come from its node, the rest from the stored file. No file name, url or size.
-    The description stands in for a missing alt and names a PDF's link; a shown date and the owner's link sit above the figcaption. %>
+<%# Never render the file name, url or size. %>
 <% signed_id = stored_file.signed_id(purpose: :stored_file) %>
 <% pdf = stored_file.kind == "pdf" %>
 <figure class="attachment attachment--<%= stored_file.state == "ready" && !pdf ? "preview" : "file" %>">
@@ -26,9 +25,7 @@
   <% if (taken_on = StoredFile::Details.date(stored_file.shown_details_hash["taken_at"])) %>
     <p class="attachment__date text-sm text-text-body"><%= t(".taken_on_html", date: tag.time(l(taken_on, format: :long), datetime: taken_on.iso8601)) %></p>
   <% end %>
-  <%# A ready file's owner gets a way to its details page; StoredFilePolicy#update? keeps it from every reader.
-      The uploader check spares other readers a query per file; a holder whose owner is not the uploader changes it too (see /docs/developer/stored-files). %>
-  <% if stored_file.state == "ready" && Current.user && stored_file.uploader_id == Current.user.id && StoredFilePolicy.new(Current.user, stored_file.attachable).update? %>
+  <% if stored_file.details_link_for?(Current.user) %>
     <%# Hand-rolled: the one text button cell, btn-text, is fenced to action rows and drops the underline an in-prose link keeps. %>
     <%= link_to stored_file_details_path(signed_id), class: "attachment__details inline-flex min-h-input min-w-11 items-center justify-center px-2 text-sm text-text-heading underline focus-ring" do %>
       <%= t(".details_link") %><% if (named = stored_file.caption.presence || stored_file.description.presence) %><span class="sr-only"><%= t(".details_link_name", name: named) %></span><% end %>
