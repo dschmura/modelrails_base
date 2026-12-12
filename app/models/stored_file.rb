@@ -1,6 +1,7 @@
 class StoredFile < ApplicationRecord
   # A stored file's holder says who owns it and who may see it. See /docs/developer/stored-files.
-  UPLOAD_CONTENT_TYPES = (ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf image/svg+xml]).freeze
+  SVG_CONTENT_TYPE = "image/svg+xml"
+  UPLOAD_CONTENT_TYPES = (ApplicationRecord::IMAGE_CONTENT_TYPES + [ "application/pdf", SVG_CONTENT_TYPE ]).freeze
   FILE_CONTENT_TYPES = %w[image/jpeg image/png application/pdf].freeze
   # The sized copy a document draws, and the editor with it.
   DOCUMENT_SIZE = 1280
@@ -30,6 +31,16 @@ class StoredFile < ApplicationRecord
   validates :upload, content_type: UPLOAD_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
   validates :file, content_type: FILE_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
   validates :original, content_type: %w[application/octet-stream], size: { less_than: ORIGINAL_SIZE }
+
+  # The `kind` column a declared upload gets: image or pdf, an SVG being an image.
+  def self.kind_for(content_type)
+    content_type == "application/pdf" ? "pdf" : "image" if UPLOAD_CONTENT_TYPES.include?(content_type)
+  end
+
+  # The section of config/stored_files.yml whose limits a declared upload falls under: image, svg or pdf.
+  def self.file_type_for(content_type)
+    { "application/pdf" => :pdf, SVG_CONTENT_TYPE => :svg }.fetch(content_type, :image) if UPLOAD_CONTENT_TYPES.include?(content_type)
+  end
 
   def owner = holder ? holder.stored_file_owner(self) : uploader
 

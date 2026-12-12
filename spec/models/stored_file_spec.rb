@@ -140,4 +140,16 @@ RSpec.describe StoredFile do
 
     expect(user.destroy).to be_truthy
   end
+
+  it "names the kind of each content type an upload may declare, and none for any other" do
+    kinds = %w[image/jpeg image/heic image/svg+xml application/pdf text/html].map { StoredFile.kind_for(it) }
+
+    expect(kinds).to eq([ "image", "image", "image", "pdf", nil ])
+  end
+
+  it "names the file type whose limits each content type an upload may declare falls under, and none for any other" do
+    file_types = %w[image/jpeg image/heic image/svg+xml application/pdf text/html].map { StoredFile.file_type_for(it) }
+
+    expect(file_types).to eq([ :image, :image, :svg, :pdf, nil ])
+  end
 end
