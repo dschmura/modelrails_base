@@ -7,7 +7,6 @@ class StoredFile < ApplicationRecord
   DOCUMENT_SIZE = 1280
   # Room over the 50 MB cap for the nonce and tag the sealer adds.
   ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
-  # The most files one write copies from other holders. Each copy also spends the writer's new-file budget, as an upload does.
   MAX_COPIES_PER_WRITE = 20
 
   include Processing
@@ -27,17 +26,16 @@ class StoredFile < ApplicationRecord
 
   serialize :details, coder: JSON
   encrypts :details, :description
+  normalizes :description, with: ->(text) { Details.text(text) }
 
   validates :upload, content_type: UPLOAD_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
   validates :file, content_type: FILE_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
   validates :original, content_type: %w[application/octet-stream], size: { less_than: ORIGINAL_SIZE }
 
-  # The `kind` column a declared upload gets: image or pdf, an SVG being an image.
   def self.kind_for(content_type)
     content_type == "application/pdf" ? "pdf" : "image" if UPLOAD_CONTENT_TYPES.include?(content_type)
   end
 
-  # The section of config/stored_files.yml whose limits a declared upload falls under: image, svg or pdf.
   def self.file_type_for(content_type)
     { "application/pdf" => :pdf, SVG_CONTENT_TYPE => :svg }.fetch(content_type, :image) if UPLOAD_CONTENT_TYPES.include?(content_type)
   end
@@ -47,7 +45,6 @@ class StoredFile < ApplicationRecord
   # Someone not signed in is refused first, so no holder or missing uploader can match them nil to nil.
   def visible_to?(user) = !user.nil? && (holder ? holder.stored_file_visible_to?(user, self) : user == uploader)
 
-  # No uploader, as for a file re-homed from before stored files, means nobody gets the original.
   def original_for?(user) = !user.nil? && uploaded? && (holder ? holder.stored_file_original_for?(user, self) : user == uploader)
 
   def uploaded? = uploader_id.present?
