@@ -5,8 +5,8 @@ class StoredFile < ApplicationRecord
   FILE_CONTENT_TYPES = %w[image/jpeg image/png application/pdf].freeze
   # The sized copy a document draws, and the editor with it.
   DOCUMENT_SIZE = 1280
-  # Room over the 50 MB cap for the nonce and tag the sealer adds.
-  ORIGINAL_SIZE = 50.megabytes + 1.kilobyte
+  # Room over the largest upload for the nonce and tag the sealer adds.
+  SEALING_ROOM = 1.kilobyte
   MAX_COPIES_PER_WRITE = 20
 
   include Processing
@@ -28,9 +28,9 @@ class StoredFile < ApplicationRecord
   encrypts :details, :description
   normalizes :description, with: ->(text) { Details.text(text) }
 
-  validates :upload, content_type: UPLOAD_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
-  validates :file, content_type: FILE_CONTENT_TYPES, size: { less_than_or_equal_to: 50.megabytes }
-  validates :original, content_type: %w[application/octet-stream], size: { less_than: ORIGINAL_SIZE }
+  validates :upload, content_type: UPLOAD_CONTENT_TYPES, size: { less_than_or_equal_to: -> { StoredFiles.largest_size } }
+  validates :file, content_type: FILE_CONTENT_TYPES, size: { less_than_or_equal_to: -> { StoredFiles.largest_size } }
+  validates :original, content_type: %w[application/octet-stream], size: { less_than: -> { StoredFiles.largest_size + SEALING_ROOM } }
 
   def self.kind_for(content_type)
     content_type == "application/pdf" ? "pdf" : "image" if UPLOAD_CONTENT_TYPES.include?(content_type)
