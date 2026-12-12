@@ -16,7 +16,6 @@ RSpec.describe StoredFilesSweepJob do
     stored_file
   end
 
-  # An attempt that starts at `started_at` and dies mid-cleaning, as a killed worker leaves it.
   def started_and_died(stored_file, started_at)
     allow(StoredFile::Cleaning).to receive(:clean_image).and_raise("the worker died")
     travel_to(started_at) { expect { stored_file.process(stored_file.revision) }.to raise_error("the worker died") }
@@ -121,7 +120,7 @@ RSpec.describe StoredFilesSweepJob do
   it "carries on past a row that fails and reports it" do
     failing, swept = travel_to(3.days.ago) { [ waiting_upload, waiting_upload ] }
     allow(Rails.error).to receive(:report)
-    allow_any_instance_of(StoredFile).to receive(:sweep_unclaimed!).and_wrap_original do |original, *arguments|
+    allow_any_instance_of(StoredFile).to receive(:sweep_unclaimed).and_wrap_original do |original, *arguments|
       raise "storage is down" if original.receiver.id == failing.id
 
       original.call(*arguments)
