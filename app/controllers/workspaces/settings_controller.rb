@@ -43,7 +43,6 @@ module Workspaces
       StoredFiles.config.select { |_, ceilings| ceilings.is_a?(Hash) }.keys.map(&:to_s)
     end
 
-    # The form's megabytes become bytes; an empty field or a switched-on file type removes its key rather than storing a blank.
     def file_limits_from_form
       submitted = params.require(:workspace).require(:file_limits).permit(file_types_with_limits.index_with { [ :enabled, :size_mb ] })
       limits = @workspace.file_limits.deep_dup

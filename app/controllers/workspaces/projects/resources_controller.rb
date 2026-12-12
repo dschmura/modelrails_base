@@ -5,7 +5,6 @@ module Workspaces
       include ProjectScoped
       include EnforcesProjectTool
       enforces_tool :docs
-      # A save can copy up to StoredFile::MAX_COPIES_PER_WRITE files, each a processing job, so saves are counted per writer too.
       rate_limit to: 30, within: 3.minutes, only: [ :create, :update ],
         by: -> { Current.user&.id || request.remote_ip },
         with: -> {
