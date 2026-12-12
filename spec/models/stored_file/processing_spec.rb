@@ -113,10 +113,10 @@ RSpec.describe StoredFile do
       seen = rows_while_cleaning(stored_file) { raise HotCell::TransientFailure, "restarting" if (attempts += 1) == 1 }
 
       expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure)
-      between_attempts = stored_file.reload.processing_started_at
+      stamp_after_failure = stored_file.reload.processing_started_at
       travel(20.minutes) { stored_file.process(revision) }
 
-      expect(between_attempts).to be_nil
+      expect(stamp_after_failure).to be_nil
       expect(seen.last["processing_started_at"] - seen.first["processing_started_at"]).to be_within(1.second).of(20.minutes)
     end
 
@@ -470,6 +470,17 @@ RSpec.describe StoredFile do
       photo.process(photo_revision)
 
       expect([ svg.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
+    end
+
+    it "refuses a PDF once PDFs alone are off, and still takes images" do
+      workspace = create(:workspace, file_limits: { "pdf" => { "enabled" => false } })
+      pdf, pdf_revision = processing_in(workspace, fixture: "sample.pdf", kind: "pdf", declared: "application/pdf")
+      photo, photo_revision = processing_in(workspace)
+
+      pdf.process(pdf_revision)
+      photo.process(photo_revision)
+
+      expect([ pdf.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
     end
 
     it "enqueues no reprocessing of a ready file when its workspace lowers a limit, and keeps its file" do
