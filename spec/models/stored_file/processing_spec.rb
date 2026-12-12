@@ -472,6 +472,17 @@ RSpec.describe StoredFile do
       expect([ svg.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
     end
 
+    it "refuses a PDF once PDFs alone are off, and still takes images" do
+      workspace = create(:workspace, file_limits: { "pdf" => { "enabled" => false } })
+      pdf, pdf_revision = processing_in(workspace, fixture: "sample.pdf", kind: "pdf", declared: "application/pdf")
+      photo, photo_revision = processing_in(workspace)
+
+      pdf.process(pdf_revision)
+      photo.process(photo_revision)
+
+      expect([ pdf.reload.failure, photo.reload.state ]).to eq([ "file_type_turned_off", "ready" ])
+    end
+
     it "enqueues no reprocessing of a ready file when its workspace lowers a limit, and keeps its file" do
       workspace = create(:workspace)
       stored_file = ready_stored_file(workspace:)
