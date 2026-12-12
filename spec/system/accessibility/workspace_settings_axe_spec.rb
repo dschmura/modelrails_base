@@ -2,15 +2,7 @@
 
 require "rails_helper"
 
-# The workspace-settings surfaces are axe-clean in both themes; the audit runs at WCAG 2.2 AAA locally and in CI.
 RSpec.describe "Workspace settings section — AAA", type: :system do
-  def sign_in_new_owner_of(workspace)
-    user = create(:user)
-    create(:membership, :owner, user: user, workspace: workspace)
-    sign_in_via_form(user)
-    user
-  end
-
   it "Profile settings page is axe-clean at AAA (both themes)" do
     workspace = create(:workspace, name: "Acme", max_members: 50)
     sign_in_new_owner_of(workspace)

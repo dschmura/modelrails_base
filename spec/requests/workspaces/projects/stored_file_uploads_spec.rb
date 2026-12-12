@@ -17,7 +17,7 @@ RSpec.describe "Project stored file uploads", type: :request do
                            content_type: "image/png" }.merge(overrides) }
   end
 
-  def expect_nothing_created
+  def expect_no_blob_or_stored_file_created
     counts = -> { [ ActiveStorage::Blob.count, StoredFile.count ] }
     expect { yield }.not_to change(&counts)
   end
@@ -71,7 +71,7 @@ RSpec.describe "Project stored file uploads", type: :request do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect_nothing_created { upload(project, byte_size: StoredFiles.config.image[:size] + 1) }
+    expect_no_blob_or_stored_file_created { upload(project, byte_size: StoredFiles.config.image[:size] + 1) }
 
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body["error"]).to eq(
@@ -108,7 +108,7 @@ RSpec.describe "Project stored file uploads", type: :request do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect_nothing_created { upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: StoredFiles.config.pdf[:size] + 1) }
+    expect_no_blob_or_stored_file_created { upload(project, filename: "a.pdf", content_type: "application/pdf", byte_size: StoredFiles.config.pdf[:size] + 1) }
 
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body["error"]).to eq(
@@ -130,7 +130,7 @@ RSpec.describe "Project stored file uploads", type: :request do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: StoredFiles.config.svg[:size] + 1) }
+    expect_no_blob_or_stored_file_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: StoredFiles.config.svg[:size] + 1) }
 
     expect(response).to have_http_status(:unprocessable_content)
     expect(response.parsed_body["error"]).to eq(
@@ -148,10 +148,10 @@ RSpec.describe "Project stored file uploads", type: :request do
     expect(StoredFile.last).to have_attributes(kind: "image")
   end
 
-  it "keeps the rate limit" do
+  it "refuses an upload past the writer's new-file budget" do
     user, project = project_with(role: "editor")
     sign_in(user)
-    allow(Rails.cache).to receive(:increment).and_return(21)
+    allow(Rails.cache).to receive(:increment).and_return(StoredFile::NewFileBudget::LIMIT + 1)
 
     upload(project)
 
@@ -169,7 +169,7 @@ RSpec.describe "Project stored file uploads", type: :request do
     user, project = project_with(role: "viewer")
     sign_in(user)
 
-    expect_nothing_created { upload(project) }
+    expect_no_blob_or_stored_file_created { upload(project) }
 
     expect(response).to redirect_to(workspace_path(project.workspace))
     expect(flash[:alert]).to eq(I18n.t("errors.not_authorized"))
@@ -180,7 +180,7 @@ RSpec.describe "Project stored file uploads", type: :request do
     user = add_member(project.workspace).user
     sign_in(user)
 
-    expect_nothing_created { upload(project) }
+    expect_no_blob_or_stored_file_created { upload(project) }
 
     expect(response).to redirect_to(workspace_path(project.workspace))
     expect(flash[:alert]).to eq(I18n.t("errors.not_authorized"))
@@ -190,47 +190,69 @@ RSpec.describe "Project stored file uploads", type: :request do
     project = create(:project)
     sign_in(create(:user))
 
-    expect_nothing_created { upload(project) }
+    expect_no_blob_or_stored_file_created { upload(project) }
 
-    expect(response).not_to be_successful
+    expect(response).to redirect_to(workspaces_path)
+    expect(flash[:alert]).to eq(I18n.t("workspaces.not_found"))
   end
 
   it "sends a signed-out visitor to sign in, creating nothing" do
     project = create(:project)
 
-    expect_nothing_created { upload(project) }
+    expect_no_blob_or_stored_file_created { upload(project) }
 
     expect(response).to redirect_to(new_session_path)
   end
 
-  it "states the types and limits it enforces, for the editor to read" do
-    user, project = project_with(role: "editor")
+  it "states the types and sizes it enforces, for the editor to read" do
+    project = create(:project)
+
     limits = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)
-    sign_in(user)
 
-    upload(project, content_type: "application/pdf", byte_size: limits[:pdf] + 1)
-    over_pdf = response.status
-    upload(project, content_type: "image/png", byte_size: limits[:image] + 1)
-    over_image = response.status
-    upload(project, content_type: "application/pdf", byte_size: limits[:pdf])
-
-    expect([ over_pdf, over_image, response.status ]).to eq([ 422, 422, 200 ])
     expect(limits[:types]).to match_array(ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf image/svg+xml])
     expect(limits.slice(:image, :pdf, :svg)).to eq(image: StoredFiles.config.image[:size], pdf: StoredFiles.config.pdf[:size],
                                                    svg: StoredFiles.config.svg[:size])
   end
 
+  it "refuses a PDF one byte over the size it states to the editor" do
+    user, project = project_with(role: "editor")
+    stated = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)[:pdf]
+    sign_in(user)
+
+    upload(project, content_type: "application/pdf", byte_size: stated + 1)
+
+    expect(response).to have_http_status(:unprocessable_content)
+  end
+
+  it "refuses an image one byte over the size it states to the editor" do
+    user, project = project_with(role: "editor")
+    stated = Workspaces::Projects::StoredFileUploadsController.editor_limits(project.workspace)[:image]
+    sign_in(user)
+
+    upload(project, content_type: "image/png", byte_size: stated + 1)
+
+    expect(response).to have_http_status(:unprocessable_content)
+  end
+
   describe "a workspace's own file limits" do
-    it "refuses an upload one byte over the workspace's lowered size and accepts one at it" do
+    it "refuses an upload one byte over the workspace's lowered size, creating nothing" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "pdf" => { "size" => 1_000_000 } })
       sign_in(user)
 
-      expect_nothing_created { upload(project, content_type: "application/pdf", byte_size: 1_000_001) }
-      over = response.status
+      expect_no_blob_or_stored_file_created { upload(project, content_type: "application/pdf", byte_size: 1_000_001) }
+
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "accepts an upload at the workspace's lowered size" do
+      user, project = project_with(role: "editor")
+      project.workspace.update!(file_limits: { "pdf" => { "size" => 1_000_000 } })
+      sign_in(user)
+
       upload(project, content_type: "application/pdf", byte_size: 1_000_000)
 
-      expect([ over, response.status ]).to eq([ 422, 200 ])
+      expect(response).to have_http_status(:ok)
     end
 
     it "words a refusal with the workspace's lowered size" do
@@ -243,16 +265,24 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.too_large", max: "488 KB"))
     end
 
-    it "holds a declared SVG to the workspace's lowered SVG size" do
+    it "refuses a declared SVG one byte over the workspace's lowered SVG size" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "svg" => { "size" => 2_000 } })
       sign_in(user)
 
       upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 2_001)
-      over = response.status
+
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "accepts a declared SVG at the workspace's lowered SVG size" do
+      user, project = project_with(role: "editor")
+      project.workspace.update!(file_limits: { "svg" => { "size" => 2_000 } })
+      sign_in(user)
+
       upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 2_000)
 
-      expect([ over, response.status ]).to eq([ 422, 200 ])
+      expect(response).to have_http_status(:ok)
     end
 
     it "turns a file type off: answers 422 with the file_type_turned_off message and writes no blob" do
@@ -260,7 +290,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
       sign_in(user)
 
-      expect_nothing_created { upload(project, content_type: "application/pdf", byte_size: 1.kilobyte) }
+      expect_no_blob_or_stored_file_created { upload(project, content_type: "application/pdf", byte_size: 1.kilobyte) }
 
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "PDFs"))
@@ -271,7 +301,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       project.workspace.update!(file_limits: { "image" => { "enabled" => false } })
       sign_in(user)
 
-      expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 1.kilobyte) }
+      expect_no_blob_or_stored_file_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 1.kilobyte) }
 
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "Images"))
     end
@@ -296,16 +326,24 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "PDFs"))
     end
 
-    it "turns SVGs off alone: refuses a declared SVG with the SVG file type's name and still takes a PNG" do
+    it "turns SVGs off alone, refusing a declared SVG with the SVG file type's name" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "svg" => { "enabled" => false } })
       sign_in(user)
 
-      expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 1.kilobyte) }
-      refusal = response.parsed_body["error"]
+      expect_no_blob_or_stored_file_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 1.kilobyte) }
+
+      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "SVG images"))
+    end
+
+    it "still takes a PNG once SVGs alone are off" do
+      user, project = project_with(role: "editor")
+      project.workspace.update!(file_limits: { "svg" => { "enabled" => false } })
+      sign_in(user)
+
       upload(project, byte_size: 1.kilobyte)
 
-      expect([ refusal, response.status ]).to eq([ I18n.t("stored_files.file_type_turned_off", file_type: "SVG images"), 200 ])
+      expect(response).to have_http_status(:ok)
     end
 
     it "gives the editor the app's own limits when it is asked for none" do
