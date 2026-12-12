@@ -192,11 +192,11 @@ RSpec.describe StoredFile do
       end
     end
 
-    describe "#sweep_unclaimed!" do
+    describe "#sweep_unclaimed" do
       it "destroys a waiting file nobody holds" do
         stored_file = waiting_upload
 
-        swept = stored_file.sweep_unclaimed!
+        swept = stored_file.sweep_unclaimed
 
         expect([ swept, described_class.exists?(stored_file.id) ]).to eq([ true, false ])
       end
@@ -205,7 +205,7 @@ RSpec.describe StoredFile do
         stored_file = waiting_upload
         described_class.find(stored_file.id).claim!(holder: create(:user))
 
-        swept = stored_file.sweep_unclaimed!
+        swept = stored_file.sweep_unclaimed
 
         expect([ swept, described_class.exists?(stored_file.id) ]).to eq([ false, true ])
       end

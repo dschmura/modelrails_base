@@ -17,7 +17,7 @@ class StoredFile < ApplicationRecord
     end
 
     # For the sweep: destroyed only if it is still waiting and unheld when the transaction takes it, so a claim that lands first wins.
-    def sweep_unclaimed!
+    def sweep_unclaimed
       transaction do
         next false unless StoredFile.exists?(id:, holder_id: nil, state: "waiting")
 
