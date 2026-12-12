@@ -276,6 +276,26 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "Images"))
     end
 
+    it "names images when a declared PNG is refused with images turned off" do
+      user, project = project_with(role: "editor")
+      project.workspace.update!(file_limits: { "image" => { "enabled" => false } })
+      sign_in(user)
+
+      upload(project, byte_size: 1.kilobyte)
+
+      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "Images"))
+    end
+
+    it "names PDFs when a declared PDF is refused with images turned off too" do
+      user, project = project_with(role: "editor")
+      project.workspace.update!(file_limits: { "image" => { "enabled" => false }, "pdf" => { "enabled" => false } })
+      sign_in(user)
+
+      upload(project, content_type: "application/pdf", byte_size: 1.kilobyte)
+
+      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "PDFs"))
+    end
+
     it "turns SVGs off alone: refuses a declared SVG with the SVG file type's name and still takes a PNG" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "svg" => { "enabled" => false } })
