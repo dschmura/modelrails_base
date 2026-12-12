@@ -61,7 +61,7 @@ class StoredFile < ApplicationRecord
     # For the job, once its retries of a transient cell failure run out.
     def fail_unavailable!(revision) = refuse(revision, "cleaner_unavailable")
 
-    def fail_slow!(revision) = refuse(revision, "too_large")
+    def fail_too_large!(revision) = refuse(revision, "too_large")
 
     def process(revision)
       return unless start_attempt(revision)
