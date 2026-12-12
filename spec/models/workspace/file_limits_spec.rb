@@ -49,13 +49,13 @@ RSpec.describe Workspace, type: :model do
       expect(workspace.file_limit(:image, :size)).to be(false)
     end
 
-    it "answers the ceiling when a kind's value is not a hash" do
+    it "answers the ceiling when a file type's value is not a hash" do
       workspace = build(:workspace, file_limits: { "pdf" => 1 })
 
       expect(workspace.file_limit(:pdf, :size)).to eq(StoredFiles.config.pdf[:size])
     end
 
-    it "raises for a kind or key the app does not have, since the answer is an integer or false" do
+    it "raises for a file type or key the app does not have, since the answer is an integer or false" do
       workspace = build(:workspace, file_limits: {})
 
       expect { workspace.file_limit(:pdf, :bogus) }.to raise_error(ArgumentError)
@@ -63,14 +63,14 @@ RSpec.describe Workspace, type: :model do
       expect { workspace.file_limit(:video, :size) }.to raise_error(ArgumentError)
     end
 
-    it "turns a kind off" do
+    it "turns a file type off" do
       workspace = build(:workspace, file_limits: { "pdf" => { "enabled" => false } })
 
       expect(workspace.file_limit(:pdf, :size)).to be(false)
       expect(workspace.file_limit(:image, :size)).to eq(StoredFiles.config.image[:size])
     end
 
-    it "keeps a kind on when it is switched on explicitly" do
+    it "keeps a file type on when it is switched on explicitly" do
       workspace = build(:workspace, file_limits: { "pdf" => { "enabled" => true } })
 
       expect(workspace.file_limit(:pdf, :size)).to eq(StoredFiles.config.pdf[:size])
@@ -78,7 +78,7 @@ RSpec.describe Workspace, type: :model do
   end
 
   describe "file_limits validation" do
-    it "accepts an empty hash, a lowered value and a kind turned off" do
+    it "accepts an empty hash, a lowered value and a file type turned off" do
       workspace = build(:workspace, file_limits: { "image" => { "size" => 1 }, "pdf" => { "enabled" => false } })
 
       expect(workspace).to be_valid
@@ -101,21 +101,21 @@ RSpec.describe Workspace, type: :model do
       workspace = build(:workspace, file_limits: { "pdf" => { "size" => ceiling + 1 } })
 
       expect(workspace).not_to be_valid
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, kind: "pdf", key: "size", ceiling: ceiling } ])
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, file_type: "pdf", key: "size", ceiling: ceiling } ])
     end
 
-    it "refuses a kind the app does not know" do
+    it "refuses a file type the app does not know" do
       workspace = build(:workspace, file_limits: { "video" => { "size" => 1 } })
 
       expect(workspace).not_to be_valid
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :unknown_kind, kind: "video" } ])
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :unknown_file_type, file_type: "video" } ])
     end
 
-    it "refuses a key the kind does not have" do
+    it "refuses a key the file type does not have" do
       workspace = build(:workspace, file_limits: { "pdf" => { "pixels" => 1 } })
 
       expect(workspace).not_to be_valid
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :unknown_key, kind: "pdf", key: "pixels" } ])
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :unknown_key, file_type: "pdf", key: "pixels" } ])
     end
 
     it "refuses a value that is not a whole number" do
@@ -123,8 +123,8 @@ RSpec.describe Workspace, type: :model do
 
       expect(workspace).not_to be_valid
       expect(workspace.errors.details[:file_limits]).to eq([
-        { error: :not_an_integer, kind: "pdf", key: "size" },
-        { error: :not_an_integer, kind: "image", key: "size" }
+        { error: :not_an_integer, file_type: "pdf", key: "size" },
+        { error: :not_an_integer, file_type: "image", key: "size" }
       ])
     end
 
@@ -132,14 +132,14 @@ RSpec.describe Workspace, type: :model do
       workspace = build(:workspace, file_limits: { "pdf" => { "size" => 0 } })
 
       expect(workspace).not_to be_valid
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :below_minimum, kind: "pdf", key: "size" } ])
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :below_minimum, file_type: "pdf", key: "size" } ])
     end
 
     it "refuses an enabled flag that is not true or false" do
       workspace = build(:workspace, file_limits: { "pdf" => { "enabled" => "no" } })
 
       expect(workspace).not_to be_valid
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :not_a_boolean, kind: "pdf" } ])
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :not_a_boolean, file_type: "pdf" } ])
     end
 
     it "refuses limits that are not a hash of hashes" do
@@ -167,7 +167,7 @@ RSpec.describe Workspace, type: :model do
       expect(rendered).to eq(messages.values.map { |message| [ message ] })
     end
 
-    it "has a label and a ceiling wording for every kind and limit the app configures" do
+    it "has a label and a ceiling wording for every file type and limit the app configures" do
       limits = StoredFiles.config.select { |_, value| value.is_a?(Hash) }
 
       expect(limits.keys.reject { |kind| I18n.exists?("stored_files.limits.kinds.#{kind}") }).to eq([])
@@ -179,7 +179,7 @@ RSpec.describe Workspace, type: :model do
       workspace = build(:workspace, file_limits: { "pdf" => { "size" => StoredFiles.config.pdf[:size] + 1 } })
       workspace.valid?
 
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, kind: "pdf", key: "size", ceiling: StoredFiles.config.pdf[:size] } ])
+      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, file_type: "pdf", key: "size", ceiling: StoredFiles.config.pdf[:size] } ])
     end
   end
 end

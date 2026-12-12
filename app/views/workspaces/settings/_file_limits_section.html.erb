@@ -3,7 +3,7 @@
 <% field_ids = { "size" => "size_mb", nil => "enabled" } %>
 <% items = refusals.map do |refusal|
      field = field_ids[refusal.options[:key]]
-     href = "#file_limits_#{refusal.options[:kind]}_#{field}" if field && kinds.include?(refusal.options[:kind])
+     href = "#file_limits_#{refusal.options[:file_type]}_#{field}" if field && kinds.include?(refusal.options[:file_type])
      { message: refusal.message, href: href }
    end %>
 <section class="space-y-4" aria-labelledby="settings-file-limits-heading">
@@ -15,7 +15,7 @@
         items: items %>
   <%= form_with model: workspace, url: workspace_settings_path(workspace), method: :patch, class: "space-y-6" do |form| %>
     <% kinds.each do |kind| %>
-      <% size_error = refusals.find { |refusal| refusal.options[:kind] == kind && refusal.options[:key] == "size" }&.message %>
+      <% size_error = refusals.find { |refusal| refusal.options[:file_type] == kind && refusal.options[:key] == "size" }&.message %>
       <% own = workspace.file_limits.fetch(kind, {}) %>
       <% size = own["size"] %>
       <% size_mb = size.is_a?(Integer) ? (size.to_d / 1.megabyte).to_s("F").delete_suffix(".0") : size %>
