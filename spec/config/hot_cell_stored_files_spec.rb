@@ -64,7 +64,7 @@ RSpec.describe "Stored files through a Hot Cell" do
     performed = []
     subscriber = ActiveSupport::Notifications.subscribe("perform.hot_cell") { |*, payload| performed << payload[:operation] }
 
-    cleaned = File.open(Rails.root.join("spec/fixtures/files/hotcell/sample.png"), "rb") { |io| StoredFile::Cleaning.clean_image(io, filename: "sample.png") }
+    cleaned = File.open(Rails.root.join("spec/fixtures/files/hotcell/sample.png"), "rb") { |io| StoredFile::Cleaning.clean_image(io) }
 
     ActiveSupport::Notifications.unsubscribe(subscriber)
     expect(performed).to eq([ "stored_files.images.header", "active_storage.transformers.image.vips" ])
