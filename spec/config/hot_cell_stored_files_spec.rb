@@ -80,7 +80,7 @@ RSpec.describe "Stored files through a Hot Cell" do
     cleaned = StoredFile::SvgDrawing.draw(StringIO.new(svg))
 
     ActiveSupport::Notifications.unsubscribe(subscriber)
-    expect(performed).to eq([ "stored_files.svg.check" ])
+    expect(performed).to eq([ "stored_files.svg.draw" ])
     expect(cleaned).to have_attributes(content_type: "image/png", width: 64, height: 32)
     expect { Vips::Image.new_from_buffer(svg, "") }.to raise_error(Vips::Error)
   end
