@@ -1,5 +1,4 @@
 class StoredFile < ApplicationRecord
-  # The new stored files one writer may make in a window: an upload spends one, a document save one per copy. See /docs/developer/stored-files.
   module NewFileBudget
     LIMIT = 20
     WINDOW = 3.minutes
@@ -11,6 +10,7 @@ class StoredFile < ApplicationRecord
       return true if count.zero?
 
       key = key_for(user)
+      # Fails open, as Rails' rate_limit does: a store that is down or null answers nil, which lets the write through.
       return true if Rails.cache.increment(key, count, expires_in: WINDOW).to_i <= LIMIT
 
       Rails.cache.decrement(key, count, expires_in: WINDOW)

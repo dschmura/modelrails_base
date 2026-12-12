@@ -135,7 +135,6 @@ class StoredFile < ApplicationRecord
       Date.new(year, month, day) if Date.valid_date?(year, month, day)
     end
 
-    # Every detail's text, and an SVG's suggested alt: no control character, embedding, override or isolate, and capped.
     # The ALM, LRM and RLM marks right-to-left titles use stay.
     def text(value)
       return unless value.is_a?(String) || value.is_a?(Numeric)
