@@ -10,7 +10,7 @@ RSpec.describe StoredFile::ProcessJob do
     [ stored_file, stored_file.begin_processing! ]
   end
 
-  it "waits for the surrounding transaction to commit even in an app whose jobs enqueue at once" do
+  it "pins enqueue_after_transaction_commit, even in an app whose jobs enqueue at once" do
     app_default = ActiveJob::Base.enqueue_after_transaction_commit
     ActiveJob::Base.enqueue_after_transaction_commit = false
 

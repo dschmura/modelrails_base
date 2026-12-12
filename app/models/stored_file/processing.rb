@@ -61,7 +61,6 @@ class StoredFile < ApplicationRecord
     # For the job, once its retries of a transient cell failure run out.
     def fail_unavailable!(revision) = refuse(revision, "cleaner_unavailable")
 
-    # A drawing past its deadline twice records too_large too: SvgDrawing refuses a deadline as too large.
     def fail_too_large!(revision) = refuse(revision, "too_large")
 
     def process(revision)
