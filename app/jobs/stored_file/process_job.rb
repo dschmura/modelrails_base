@@ -9,7 +9,7 @@ class StoredFile::ProcessJob < ApplicationJob
     stored_file.fail_unavailable!(revision)
   end
 
-  # One retry after a wait, served behind fresh uploads (Solid Queue runs the lower number first; a fresh job is 0).
+  # One retry after a wait, served behind fresh uploads.
   retry_on StoredFile::Processing::SlowDrawing, wait: 5.minutes, attempts: 2, priority: 10 do |job, error|
     stored_file, revision = job.arguments
     Rails.error.report(error, handled: true, severity: :warning, context: { stored_file_id: stored_file.id }, source: "stored_file.process")
