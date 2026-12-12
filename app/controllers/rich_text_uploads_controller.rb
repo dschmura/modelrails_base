@@ -6,7 +6,7 @@ class RichTextUploadsController < DirectUploadsController
   SVG_CONTENT_TYPE = "image/svg+xml"
   CONTENT_TYPES = ApplicationRecord::IMAGE_CONTENT_TYPES + %w[application/pdf] + [ SVG_CONTENT_TYPE ]
 
-  # The workspace's size for each kind (the app's, for none), false when off; an SVG is off with the image kind too.
+  # The workspace's size for each file type (the app's, for none), false when off; an SVG is off with the image file type too.
   def self.limits_for(workspace)
     return StoredFiles.config.slice(:image, :pdf, :svg).transform_values { it[:size] } unless workspace
 
@@ -14,7 +14,7 @@ class RichTextUploadsController < DirectUploadsController
     { image:, pdf: workspace.file_limit(:pdf, :size), svg: image && workspace.file_limit(:svg, :size) }
   end
 
-  # What the editor reads to refuse a file before it uploads; a kind that is off has no types and a size of 0.
+  # What the editor reads to refuse a file before it uploads; a file type that is off has no content types and a size of 0.
   def self.editor_limits(workspace = nil)
     limits = limits_for(workspace)
     types = CONTENT_TYPES.select { |type| limits[kind_of(type)] }
@@ -28,7 +28,7 @@ class RichTextUploadsController < DirectUploadsController
   def create
     verify_authorized
     @holding_workspace = upload_workspace or raise "#{self.class}#upload_workspace answered no workspace"
-    return refuse_kind_off if CONTENT_TYPES.include?(blob_args[:content_type]) && !limit_kind_size
+    return refuse_file_type_turned_off if CONTENT_TYPES.include?(blob_args[:content_type]) && !file_type_size
 
     super
   end
@@ -41,13 +41,13 @@ class RichTextUploadsController < DirectUploadsController
 
   def allowed_content_types = CONTENT_TYPES
 
-  def max_byte_size = limit_kind_size
+  def max_byte_size = file_type_size
 
-  def limit_kind_size = self.class.limits_for(@holding_workspace)[self.class.kind_of(blob_args[:content_type])]
+  def file_type_size = self.class.limits_for(@holding_workspace)[self.class.kind_of(blob_args[:content_type])]
 
-  def refuse_kind_off
+  def refuse_file_type_turned_off
     off = self.class.limits_for(@holding_workspace)[:image] ? self.class.kind_of(blob_args[:content_type]) : :image
-    render json: { error: t("stored_files.kind_off", kind: t("stored_files.limits.file_types.#{off}")) }, status: :unprocessable_content
+    render json: { error: t("stored_files.file_type_turned_off", file_type: t("stored_files.limits.file_types.#{off}")) }, status: :unprocessable_content
   end
 
   def kind = params.dig(:blob, :content_type) == "application/pdf" ? "pdf" : "image"

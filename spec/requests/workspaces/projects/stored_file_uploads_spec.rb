@@ -255,7 +255,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect([ over, response.status ]).to eq([ 422, 200 ])
     end
 
-    it "turns a kind off: answers 422 with the kind_off message and writes no blob" do
+    it "turns a file type off: answers 422 with the file_type_turned_off message and writes no blob" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
       sign_in(user)
@@ -263,7 +263,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect_nothing_created { upload(project, content_type: "application/pdf", byte_size: 1.kilobyte) }
 
       expect(response).to have_http_status(:unprocessable_content)
-      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.kind_off", kind: "PDFs"))
+      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "PDFs"))
     end
 
     it "turns a declared SVG off with the image kind" do
@@ -273,10 +273,10 @@ RSpec.describe "Project stored file uploads", type: :request do
 
       expect_nothing_created { upload(project, filename: "a.svg", content_type: "image/svg+xml", byte_size: 1.kilobyte) }
 
-      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.kind_off", kind: "Images"))
+      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.file_type_turned_off", file_type: "Images"))
     end
 
-    it "turns SVGs off alone: refuses a declared SVG with the SVG kind's name and still takes a PNG" do
+    it "turns SVGs off alone: refuses a declared SVG with the SVG file type's name and still takes a PNG" do
       user, project = project_with(role: "editor")
       project.workspace.update!(file_limits: { "svg" => { "enabled" => false } })
       sign_in(user)
@@ -285,7 +285,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       refusal = response.parsed_body["error"]
       upload(project, byte_size: 1.kilobyte)
 
-      expect([ refusal, response.status ]).to eq([ I18n.t("stored_files.kind_off", kind: "SVG images"), 200 ])
+      expect([ refusal, response.status ]).to eq([ I18n.t("stored_files.file_type_turned_off", file_type: "SVG images"), 200 ])
     end
 
     it "gives the editor the app's own limits when it is asked for none" do
@@ -305,7 +305,7 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(response.parsed_body["error"]).to eq(I18n.t("direct_uploads.type_not_allowed"))
     end
 
-    it "answers a project viewer with the authorization refusal, never the kind_off one, when the kind is off" do
+    it "answers a project viewer with the authorization refusal, never the file_type_turned_off one, when the file type is off" do
       user, project = project_with(role: "viewer")
       project.workspace.update!(file_limits: { "pdf" => { "enabled" => false } })
       sign_in(user)
