@@ -47,7 +47,7 @@ class StoredFilesImagesHeader < ActiveStorage::HotCell::Server::VipsOperation
 end
 
 # Draws an SVG the app has already checked to a PNG, the steps bin/svg-rasterize takes with the cell off.
-class StoredFilesSvgCheck < ActiveStorage::HotCell::Server::VipsOperation
+class StoredFilesSvgDraw < ActiveStorage::HotCell::Server::VipsOperation
   operation "stored_files.svg.check"
 
   # A canvas-wide 4096 px blur drew within 1 GB of RLIMIT_DATA here; file_size holds the PNG to the largest image kept.

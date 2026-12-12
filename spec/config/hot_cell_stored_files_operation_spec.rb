@@ -195,7 +195,7 @@ RSpec.describe "The stored files operations" do
 
   def svg_operation
     require Rails.root.join("hotcell/operations/stored_files.rb").to_s
-    StoredFilesSvgCheck
+    StoredFilesSvgDraw
   end
 
   def sized_svg(width, height) = %(<svg xmlns="http://www.w3.org/2000/svg" width="#{width}" height="#{height}"><rect width="#{width}" height="#{height}" fill="blue"/></svg>)
