@@ -33,9 +33,10 @@ RSpec.describe StoredFile do
       configure_pdf_size(60.megabytes)
       stored_file = build(:stored_file, kind: "pdf")
 
-      stored_file.upload.attach(blob_declared_at(60.megabytes + 1))
+      stored_file.upload.attach(blob_declared_at(StoredFiles.largest_size + 1))
 
       expect(stored_file).not_to be_valid
+      expect(stored_file.errors.where(:upload).map(&:type)).to eq([ :file_size_not_less_than_or_equal_to ])
     end
 
     it "keeps a cleaned file between 50 MB and a fork's PDF size raised above it" do

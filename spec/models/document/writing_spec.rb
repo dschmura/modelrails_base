@@ -641,7 +641,7 @@ RSpec.describe Document do
 
       it "leaves the node of a blob over the upload cap, saving the rest of the body and making no file" do
         project = create(:project)
-        oversized = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("\0" * (50.megabytes + 1)), filename: "huge.jpg", content_type: "image/jpeg", identify: false)
+        oversized = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("\0" * (StoredFiles.largest_size + 1)), filename: "huge.jpg", content_type: "image/jpeg", identify: false)
         document, html = legacy_body_in(project, oversized)
 
         written = document.write("#{html}<p>Added later</p>", by: project.created_by, workspace: project.workspace)

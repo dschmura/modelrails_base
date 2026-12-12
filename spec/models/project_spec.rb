@@ -370,9 +370,9 @@ RSpec.describe Project, type: :model do
     it "keeps the earlier logo when the new upload is over what any stored file takes" do
       project = create(:project)
       earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
-      over_fifty = fixture_bytes("gps.jpg").ljust(50.megabytes + 1, "\0")
+      over_the_largest = fixture_bytes("gps.jpg").ljust(StoredFiles.largest_size + 1, "\0")
 
-      expect { project.upload_logo!(StringIO.new(over_fifty), by: project.created_by) }.to raise_error(ActiveRecord::RecordInvalid)
+      expect { project.upload_logo!(StringIO.new(over_the_largest), by: project.created_by) }.to raise_error(ActiveRecord::RecordInvalid)
 
       expect(project.reload.logo_file).to eq(earlier)
     end
