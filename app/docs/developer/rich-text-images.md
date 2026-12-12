@@ -33,7 +33,6 @@ Step 4 finds notes through `@workspace.notes`, so it needs this association. `de
 # app/models/note.rb
 class Note < ApplicationRecord
   include Tenanted
-  include HoldsFiles
   include WritesRichTextFiles
 
   has_rich_text :content
@@ -44,7 +43,7 @@ class Note < ApplicationRecord
 end
 ```
 
-- **`HoldsFiles`** (`app/models/concerns/holds_files.rb`) gives the note `has_many :stored_files`, destroyed with it, and the holder methods a model may override. The default `stored_file_visible_to?` answers yes for the uploader alone, so without the override above, nobody else would see the note's figures.
+- **`HoldsFiles`** (`app/models/concerns/holds_files.rb`) comes with `WritesRichTextFiles`, which includes it, so the note doesn't include it again. It gives the note `has_many :stored_files`, destroyed with it, and the holder methods a model may override. The default `stored_file_visible_to?` answers yes for the uploader alone, so without the override above, nobody else would see the note's figures.
 - **`WritesRichTextFiles`** (`app/models/concerns/writes_rich_text_files.rb`) gives the note `write` and `without_pasted` (step 4). `writes_rich_text_files :content` names the field the same way `has_rich_text` does. A model that includes the concern but never makes that call raises `NotImplementedError` when it writes, and the error names the missing call.
 - **`stored_file_visible_to?(user, stored_file)`** should match who may open the page that shows the note. `Workspace#opens_for?` is true for a current member of a workspace that is neither deleted nor suspended. The answer decides two things:
   - who is served the cleaned file through `/files` (`StoredFilePolicy#show?`);
@@ -52,8 +51,8 @@ end
 
   The original stays with its uploader: `HoldsFiles`'s default `stored_file_original_for?` answers yes for the uploader alone.
 - **`self.preload_stored_file_visibility(holders)`** is optional. Define it when `stored_file_visible_to?` reads associations, as the note's reads `workspace`. `write` calls it once with all the holders of one class that a save copies from, so it can load what the check reads in one go, for example `ActiveRecord::Associations::Preloader.new(records: holders, associations: :workspace).call`. `Document` defines one. Without it, a save that copies from several notes loads each note's associations one at a time, and Bullet's N+1 check fails the fork's request specs.
-- **`stored_file_in_rich_text?(stored_file)`** says whether a file the note holds belongs to its written field. `write` keeps or releases a held file, and lets someone copy it, only when this is true. The default reads the saved field, never the posted body, and is true for a file that field names. Keep the default. Override it to answer `true` only for a model that holds files through that one field and nothing else. `Document` overrides it, because the nodes of its re-homed files still name their old blobs (see [Files from before Release 1](/docs/developer/stored-files#files-from-before-release-1)).
-- **The refusal messages.** `write` adds each refusal to `errors` on the written field, under one of five keys. Copy the document's messages from `config/locales/en/stored_files.en.yml` and change "document" to your model's word:
+- **`stored_file_in_rich_text?(stored_file)`** says whether a file the note holds belongs to its written field. `write` keeps or releases a held file, and lets someone copy it, only when this is true. The default reads the saved field, never the posted body, and is true for a file that field names. Keep the default. Override it to answer `true` only for a model that holds files through that one field and nothing else. `Document` overrides it, because the nodes of its re-homed files still name their old blobs (see [Files from before stored files](/docs/developer/stored-files#files-from-before-stored-files)).
+- **The refusal messages.** `write` adds each refusal to `errors` on the written field, under one of seven keys. Copy the document's messages from `config/locales/en/stored_files.en.yml` and change "document" to your model's word where it names the field being saved:
 
   ```yaml
   # config/locales/en/notes.en.yml
@@ -69,9 +68,11 @@ end
                 file_not_ready: "A file you added is still being prepared. Wait a moment and save again, or remove it."
                 file_changed: "A file you added changed while you were saving. Reload the page and save again."
                 file_pasted: "An image or PDF in this edit isn't part of the note as it was last saved. Remove it, or upload it here, then save again."
+                new_files_spent: "Many images and PDFs were added in the last few minutes. Wait a few minutes, then save again."
+                too_many_copies: "This edit adds more than %{count} images or PDFs from other documents. Add up to %{count} at a time, saving in between."
   ```
 
-  You don't supply `%{workspace}`; the vocabulary backend fills it in (`config/initializers/vocabulary.rb`). If a key is missing, the test environment raises `I18n::MissingTranslationData` when that refusal's message is read.
+  You don't supply `%{workspace}`; the vocabulary backend fills it in (`config/initializers/vocabulary.rb`). `write` supplies `%{count}`. `too_many_copies` keeps "other documents", since a note's copies come from any written field in the workspace, a document's included. If a key is missing, the test environment raises `I18n::MissingTranslationData` when that refusal's message is read.
 
 ## 2. The upload route
 
@@ -87,7 +88,9 @@ resources :workspaces, param: :slug, only: [] do
 end
 ```
 
-That gives `POST /workspaces/:workspace_slug/note-files`, the helper `workspace_note_uploads_path(workspace)`, and the controller `Workspaces::NoteUploadsController`, beside the note's `workspace_notes_path`, `workspace_note_path`, `new_workspace_note_path` and `edit_workspace_note_path`. `config/routes/app.rb` is the fork's own routes file.
+Put this block in `config/routes/app.rb`, not `config/routes.rb`. `config/routes.rb` is the template's and loads yours with `draw(:app)`; `config/routes/app.rb` is the fork's own routes file: the template freezes it once created, and `.gitattributes` marks it `merge=ours`, so a sync keeps the fork's copy.
+
+That gives `POST /workspaces/:workspace_slug/note-files`, the helper `workspace_note_uploads_path(workspace)`, and the controller `Workspaces::NoteUploadsController`, beside the note's `workspace_notes_path`, `workspace_note_path`, `new_workspace_note_path` and `edit_workspace_note_path`.
 
 The upload route and the note's own actions both authorize through `NotePolicy`. Its `create?` should refuse some members, so that step 5 has someone to refuse. Here, as in the extending page's example policy, it asks for the `manage_projects` permission, which the viewer role lacks:
 
@@ -128,11 +131,11 @@ module Workspaces
 end
 ```
 
-`RichTextUploadsController` (`app/controllers/rich_text_uploads_controller.rb`) does the rest. It takes images, SVGs and PDFs, makes a `waiting` stored file that its uploader owns and that no record holds yet, and answers the JSON the editor needs. A subclass supplies one call and one method:
+`RichTextUploadsController` (`app/controllers/rich_text_uploads_controller.rb`) does the rest. It takes images, SVG images and PDFs, makes a `waiting` stored file that its uploader owns and that no record holds yet, and answers the JSON the editor needs. A subclass supplies one call and one method:
 
 - **The call: `authorize` in the subclass's own `create`, before `super`.** The base's `create` calls `verify_authorized` first, so a subclass that never authorizes raises `Pundit::AuthorizationNotPerformedError` before any blob exists. `spec/code_smells/mutating_actions_are_authorized_spec.rb` reads the routed controller's own `create`, so that is where the call has to be. Never use `skip_authorization`. It satisfies both of those checks, and it checks nothing.
 - **The method: a private `upload_workspace`.** It returns the request's scoped workspace, the same one the `authorize` call checked. Here that is `@workspace`, which `WorkspaceScoped` finds from the URL among the signed-in user's own workspaces, and which also gives the policy its `Current.workspace`. Never look the workspace up from a param. If the subclass doesn't define the method, the base raises `NotImplementedError`; if the method returns `nil`, the base raises too. Both happen before any blob or stored file is written.
-- **Don't override the base's limits in a subclass.** `editor_limits(workspace)` reads the base's `CONTENT_TYPES` and the workspace's own limits (never above the app's in `config/stored_files.yml`), not the subclass's `allowed_content_types` or `max_byte_size`. A subclass that overrides those would refuse files its editor lets through, or let through files its editor refuses. To change what rich text takes, change the base, as [Security](/docs/developer/security) describes under Rich-Text Direct Uploads.
+- **Don't override the base's limits in a subclass.** The form's `editor_messages_data(workspace)` helper reads `RichTextUploadsController.editor_limits(workspace)`, which reads the base's `CONTENT_TYPES` and the workspace's own limits (never above the app's in `config/stored_files.yml`), not the subclass's `allowed_content_types` or `max_byte_size`. A subclass that overrides those would refuse files its editor lets through, or let through files its editor refuses. To change what rich text takes, change the base, as [Security](/docs/developer/security) describes under Rich-Text Direct Uploads.
 
 An upload that no save claims is destroyed by `StoredFilesSweepJob` once it is older than `sweep_after` (see [Sweeping](/docs/developer/stored-files#sweeping)).
 
@@ -144,21 +147,11 @@ This is the editor from the document form (`app/views/workspaces/projects/resour
 <%# app/views/workspaces/notes/_form.html.erb %>
 <%= form_with model: [@workspace, @note], url: (@note.persisted? ? workspace_note_path(@workspace, @note) : workspace_notes_path(@workspace)) do |form| %>
   <%= render UI::FormFieldComponent.new(
-        label: "Content",
+        label: t("workspaces.notes.form.content_label"),
         error: @note.errors.messages_for(:content).first,
         id: "note_content"
       ) do |field| %>
-    <% limits = Workspaces::NoteUploadsController.editor_limits(@workspace) %>
-    <div data-controller="editor-messages"
-         data-action="lexxy:file-accept->editor-messages#refuse lexxy:upload-end->editor-messages#uploaded"
-         data-editor-messages-types-value="<%= limits[:types].to_json %>"
-         data-editor-messages-image-limit-value="<%= limits[:image] %>"
-         data-editor-messages-pdf-limit-value="<%= limits[:pdf] %>"
-         data-editor-messages-svg-limit-value="<%= limits[:svg] %>"
-         data-editor-messages-image-limit-label-value="<%= number_to_human_size(limits[:image]) %>"
-         data-editor-messages-pdf-limit-label-value="<%= number_to_human_size(limits[:pdf]) %>"
-         data-editor-messages-svg-limit-label-value="<%= number_to_human_size(limits[:svg]) %>"
-         data-editor-messages-messages-value="<%= t("stored_files.editor").to_json %>">
+    <%= tag.div data: editor_messages_data(@workspace) do %>
       <%= form.rich_text_area :content,
             **field.html_input_attrs,
             data: { direct_upload_url: workspace_note_uploads_path(@workspace),
@@ -168,17 +161,29 @@ This is the editor from the document form (`app/views/workspaces/projects/resour
       <template data-editor-messages-target="message">
         <%= render UI::AlertComponent.new(tone: :warning, description: " ", class: "mt-2") %>
       </template>
-    </div>
+    <% end %>
   <% end %>
-  <%= form.submit "Save note" %>
+  <%= form.submit t("workspaces.notes.form.submit") %>
 <% end %>
 ```
 
-A field that leaves out the two `svg` values holds an SVG to the image limit, and the route refuses one over the SVG limit with the generic upload failure. The `new` and `edit` views each render this partial. Put the label and the button's words in your locale file, as the document form does with `t(...)`.
+The label and the button's words come from your locale file, as the document form's do. Add them to the note's locale file from step 1, under the same `en:` key:
+
+```yaml
+# config/locales/en/notes.en.yml, beside activerecord:
+en:
+  workspaces:
+    notes:
+      form:
+        content_label: "Content"
+        submit: "Save note"
+```
+
+The `new` and `edit` views each render this partial.
 
 - **`direct_upload_url`** is the route from step 2. Without it, `config/initializers/rich_text_attachments.rb` turns the editor's attachments off.
 - **`blob_url_template`** is the uploader-only preview route, so the editor draws a new image from it. Lexxy's default template points at an Active Storage route that doesn't know the stored file's signed id.
-- **`editor-messages`** refuses a file before it uploads if its type isn't allowed or it is over the size limit, and says why in the live region. The types and limits come from `editor_limits`, and the wording from `stored_files.editor`. The live region has to be in the page, empty, from the first render.
+- **`editor-messages`** refuses a file before it uploads if its type isn't allowed or it is over the size limit, and says why in the live region. `editor_messages_data(@workspace)` (`app/helpers/editor_messages_helper.rb`) writes the wrapper's controller, actions, types, limits and wording: the types and limits from `RichTextUploadsController.editor_limits`, and the wording from `stored_files.editor`. The live region has to be in the page, empty, from the first render.
 - **The field's chrome and error.** `UI::FormFieldComponent` gives the editor its label, and shows the first of `@note.errors.messages_for(:content)`, where `write` puts its refusals. `**field.html_input_attrs` passes the label's and the error's wiring to the editor.
 
 ## 4. The save
