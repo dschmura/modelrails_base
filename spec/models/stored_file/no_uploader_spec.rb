@@ -1,7 +1,6 @@
 require "rails_helper"
 
 RSpec.describe StoredFile do
-  # A document others can reach: its project's creator, another project member and a client, as a document's file allows.
   def shared_document_figure
     project = create(:project, clientside_enabled: true)
     resource = create(:resource, project:, status: "published", shared_with_client: true)

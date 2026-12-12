@@ -1,6 +1,5 @@
 require "rails_helper"
 
-# The identity picker end to end over sealed originals. See /docs/developer/avatars-and-logos.
 RSpec.describe "Identity picker over sealed originals", type: :system do
   include ActiveJob::TestHelper
 
