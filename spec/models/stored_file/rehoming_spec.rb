@@ -10,7 +10,6 @@ RSpec.describe StoredFile do
 
   def body_naming(*attachables) = attachables.map { |attachable| ActionText::Attachment.from_attachable(attachable).to_html }.join
 
-  # A document whose saved body embeds these blobs, as Action Text kept them before stored files.
   def resource_embedding(*blobs, **attributes)
     create(:resource, **attributes).tap { |resource| resource.resourceable.update!(body: body_naming(*blobs)) }
   end
@@ -89,6 +88,88 @@ RSpec.describe StoredFile do
         expect(again).to eq(first)
         expect(again.state).to eq("ready")
         expect(StoredFile.where(holder: resource.resourceable).count).to eq(1)
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      def named_in(document) = stored_nodes(document).map { |node| GlobalID::Locator.locate_signed(node["sgid"], for: ActionText::Attachable::LOCATOR_NAME) }
+
+      %w[cleaner_unavailable stuck].each do |failure|
+        it "retries the file re-homed earlier that failed as #{failure} in place, so a body naming it still names it" do
+          blob = blob_from_before
+          resource = resource_embedding(blob)
+          failed = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+          failed.update!(state: "failed", failure:)
+          failed.upload.purge
+          resource.resourceable.update!(body: body_naming(blob, failed))
+          clear_enqueued_jobs
+
+          retried = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+
+          expect([ retried.id, retried.state, retried.revision ]).to eq([ failed.id, "processing", failed.revision + 1 ])
+          expect(retried.upload.download).to eq(fixture_bytes("gps.jpg"))
+          expect(named_in(resource.resourceable)).to eq([ blob, failed ])
+          expect(StoredFile::ProcessJob).to have_been_enqueued.with(retried, retried.revision)
+        end
+      end
+
+      it "retries in place a copy that carries the blob it came from, so the body naming the copy still names it" do
+        blob = blob_from_before
+        source = resource_embedding(blob)
+        rehomed = StoredFile.rehome_blob!(blob, holder: source.resourceable)
+        rehomed.process(rehomed.revision)
+        document = create(:resource, project: source.project).resourceable
+        copy = rehomed.reload.copy_for(holder: document, workspace: source.project.workspace)
+        copy.update!(state: "failed", failure: "cleaner_unavailable")
+        document.update!(body: body_naming(copy))
+
+        retried = StoredFile.rehome_blob!(blob, holder: document)
+
+        expect([ retried.id, retried.state ]).to eq([ copy.id, "processing" ])
+        expect(named_in(document)).to eq([ copy ])
+      end
+
+      it "retries nothing, and enqueues nothing, when another caller moved the file on since it was read" do
+        blob = blob_from_before
+        resource = resource_embedding(blob)
+        stale = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+        stale.update!(state: "failed", failure: "stuck")
+        StoredFile.where(id: stale.id).update_all(state: "processing", failure: nil, revision: stale.revision + 1)
+        clear_enqueued_jobs
+
+        retried = stale.retry_rehoming(blob)
+
+        expect(retried).to be(false)
+        expect(stale.reload.revision).to eq(stale.revision)
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      it "leaves the file failed for good on the fourth meeting, once three retries have failed too" do
+        blob = blob_from_before
+        resource = resource_embedding(blob)
+        stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+        3.times do
+          stored_file.update!(state: "failed", failure: "stuck")
+          stored_file = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+        end
+        stored_file.update!(state: "failed", failure: "stuck")
+        clear_enqueued_jobs
+
+        fourth = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+
+        expect([ fourth.id, fourth.state, fourth.failure ]).to eq([ stored_file.id, "failed", "stuck" ])
+        expect(StoredFile::ProcessJob).not_to have_been_enqueued
+      end
+
+      it "keeps the file re-homed earlier that processing refused for good, and makes no fresh one" do
+        blob = blob_from_before("notes", filename: "chart.jpg", content_type: "image/jpeg")
+        resource = resource_embedding(blob)
+        refused = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+        refused.process(refused.revision)
+        clear_enqueued_jobs
+
+        again = StoredFile.rehome_blob!(blob, holder: resource.resourceable)
+
+        expect([ again, again.state, again.failure ]).to eq([ refused, "failed", "not_allowed" ])
         expect(StoredFile::ProcessJob).not_to have_been_enqueued
       end
 

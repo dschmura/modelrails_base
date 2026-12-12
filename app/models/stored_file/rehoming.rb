@@ -5,9 +5,31 @@ class StoredFile < ApplicationRecord
 
     class NotRehomable < StandardError; end
 
+    # Failures a later pass may outlive: re-homing again retries such a file in place, keeping its id for any body naming it.
+    TRANSIENT_FAILURES = %w[cleaner_unavailable stuck].freeze
+    MAX_REHOMING_RETRIES = 3
+
+    def rehomed_from?(blob) = details.to_h["rehomed_from_blob_id"] == blob.id
+
+    # Guarded on the failed revision, so two callers never both retry it.
+    def retry_rehoming(blob)
+      retries = details.to_h["rehoming_retries"].to_i
+      return false unless failure.in?(TRANSIENT_FAILURES) && retries < MAX_REHOMING_RETRIES
+
+      bytes = blob.download
+      moved = StoredFile.where(id:, state: "failed", revision:)
+                        .update_all(state: "processing", failure: nil, revision: revision + 1, processing_started_at: nil, updated_at: Time.current)
+      return false if moved.zero?
+
+      reload.update!(details: details.merge("rehoming_retries" => retries + 1),
+                     upload: { io: StringIO.new(bytes), filename: "upload", content_type: blob.content_type })
+      ProcessJob.perform_later(self, revision)
+      true
+    end
+
     class_methods do
-      # One stored file per blob and holder, so the job and a save posting the old node again never make a second.
-      # Called inside the transaction that rewrites the node, whose immediate SQLite lock keeps two callers from racing.
+      # Finds the holder's earlier file from this blob before making one. Its caller's transaction holds SQLite's immediate
+      # lock, so two callers never both make one.
       def rehome_blob!(blob, holder:)
         raise NotRehomable, "only a document is re-homed onto, not a #{holder.class.name}" unless holder.is_a?(Document)
         raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless kind_for(blob.content_type)
@@ -64,7 +86,9 @@ class StoredFile < ApplicationRecord
       end
 
       # The blob's id sits in the file's details beside its name: no column to migrate, and never a detail anyone is shown.
-      def rehomed_from(blob, holder) = where(holder:).find { |stored_file| stored_file.details.to_h["rehomed_from_blob_id"] == blob.id }
+      def rehomed_from(blob, holder)
+        where(holder:).find { |held| held.rehomed_from?(blob) }&.tap { |stored_file| stored_file.retry_rehoming(blob) }
+      end
 
       # Nobody is known to have uploaded the blob, so the file has no uploader and its original goes to nobody.
       def rehome(blob, holder)
