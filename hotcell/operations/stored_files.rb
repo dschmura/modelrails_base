@@ -99,7 +99,7 @@ class StoredFilesPdfQpdf < ::HotCell::Operation
   SUCCEEDED = [ 0, 3 ].freeze
   # qpdf's AppArmor profile on Ubuntu opens only files named .pdf or .json, so every file here is named so.
   FILES = { "open" => [ %w[upload.pdf], %w[decrypted.pdf structure.json] ],
-            "rewrite" => [ %w[decrypted.pdf scrubbed.json], %w[cleaned.pdf structure.json] ] }.freeze
+            "rewrite" => [ %w[decrypted.pdf scrubbed.json], %w[cleaned.pdf checked.json] ] }.freeze
 
   class Locked < ::HotCell::UnreadableInput
     def self.cause = ::HotCell::Codes::PROTECTED
@@ -126,9 +126,9 @@ class StoredFilesPdfQpdf < ::HotCell::Operation
       qpdf!(*STRUCTURE, decrypted, structure)
     end
 
-    def rewrite(decrypted, scrubbed, cleaned, structure)
-      qpdf!(decrypted, "--update-from-json=#{scrubbed}", *REWRITE, cleaned)
-      qpdf!(*STRUCTURE, cleaned, structure)
+    def rewrite(decrypted, scrubbed_json, cleaned, checked)
+      qpdf!(decrypted, "--update-from-json=#{scrubbed_json}", *REWRITE, cleaned)
+      qpdf!(*STRUCTURE, cleaned, checked)
     end
 
     def qpdf!(*arguments)
