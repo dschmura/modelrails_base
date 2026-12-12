@@ -6,7 +6,6 @@ module Workspaces
     skip_before_action :set_project, only: [ :index, :new, :create ]
     helper_method :project_logo_src
 
-    # The smallest sized copy: the largest avatar drawn here is 64px, so 320 covers any screen density.
     LOGO_SIZE = StoredFile::SIZES.first
 
     def index
@@ -62,7 +61,6 @@ module Workspaces
       params.require(:project).permit(:name, :description)
     end
 
-    # A ready stored logo wins; until then a logo attached before stored files keeps showing. See /docs/developer/stored-files.
     # Both are read for every project, so the index's preloads of each are always used.
     def project_logo_src(project)
       stored, attached = project.logo_file, project.logo.blob

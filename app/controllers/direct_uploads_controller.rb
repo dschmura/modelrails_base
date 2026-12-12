@@ -7,7 +7,6 @@ class DirectUploadsController < ApplicationController
   # request; the disk service needs it to mint the signed upload URL.
   include ActiveStorage::SetCurrent
 
-  # Each upload spends one of the writer's new stored files, a budget a document save's copies spend too.
   rate_limit to: StoredFile::NewFileBudget::LIMIT, within: StoredFile::NewFileBudget::WINDOW, scope: StoredFile::NewFileBudget::SCOPE,
     by: -> { Current.user&.id || request.remote_ip },
     with: -> { render json: { error: t("direct_uploads.rate_limited") }, status: :too_many_requests }

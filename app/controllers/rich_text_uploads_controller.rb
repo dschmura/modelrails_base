@@ -5,7 +5,6 @@
 class RichTextUploadsController < DirectUploadsController
   CONTENT_TYPES = StoredFile::UPLOAD_CONTENT_TYPES
 
-  # The workspace's size for each file type (the app's, for none), false when off; an SVG is off with the image file type too.
   def self.limits_for(workspace)
     return StoredFiles.config.slice(:image, :pdf, :svg).transform_values { it[:size] } unless workspace
 
@@ -13,7 +12,6 @@ class RichTextUploadsController < DirectUploadsController
     { image:, pdf: workspace.file_limit(:pdf, :size), svg: image && workspace.file_limit(:svg, :size) }
   end
 
-  # What the editor reads to refuse a file before it uploads; a file type that is off has no content types and a size of 0.
   def self.editor_limits(workspace = nil)
     limits = limits_for(workspace)
     types = CONTENT_TYPES.select { |type| limits[StoredFile.file_type_for(type)] }
