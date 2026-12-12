@@ -36,8 +36,13 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
     false
   end
 
-  # One made from this attachment on an earlier pass, or a new upload's, which supersedes an attachment its save did not purge.
-  def held_original(attachment) = attachment.record.stored_files.order(:id).last
+  # One made from this attachment on an earlier pass, retried in place after a transient failure, or a new upload's,
+  # which supersedes an attachment its save did not purge.
+  def held_original(attachment)
+    held = attachment.record.stored_files.order(:id).last
+    held.retry_rehoming(attachment.blob) if held&.rehomed_from?(attachment.blob)
+    held
+  end
 
   # An avatar is its user's own picture; nobody recorded which admin uploaded a logo, so its original goes to nobody.
   def rehome_onto(attachment)

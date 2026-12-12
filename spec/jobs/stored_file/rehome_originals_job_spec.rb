@@ -4,13 +4,11 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
   include ActiveJob::TestHelper
   include StoredFileFixtures
 
-  # An original kept as Active Storage kept it before stored files: GPS in its bytes, the crop in its blob's metadata.
   def attach_legacy_original(attached, crop: { "x" => 10, "y" => 20, "w" => 300, "h" => 300 })
     attached.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "original.jpg", content_type: "image/jpeg", metadata: { "crop" => crop })
     attached.blob
   end
 
-  # What ProcessJob does to each file a pass made, so the next pass finds it ready.
   def clean_rehomed_originals = StoredFile.where(state: "processing").find_each { |stored_file| stored_file.process(stored_file.revision) }
 
   def cropper_address(model) = model.identity.cropper_url { |attachment| "attachment #{attachment.blob_id}" }
@@ -73,7 +71,7 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
     blob = attach_legacy_original(user.avatar_original)
     described_class.perform_now
     stored_file = user.stored_files.sole
-    stored_file.fail_unavailable!(stored_file.revision)
+    stored_file.update!(state: "failed", failure: "not_allowed")
     clear_enqueued_jobs
     allow(Rails.error).to receive(:report)
 
@@ -84,6 +82,63 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
       expect(ActiveStorage::Blob.service.exist?(blob.key)).to be(true)
       expect(Rails.error).to have_received(:report).with(described_class::NotRehomed, hash_including(context: { attachment_id: user.avatar_original.id }))
       expect(described_class).not_to have_been_enqueued
+    end
+  end
+
+  it "retries in place a stored original it made that failed as cleaner_unavailable, keeping the old original meanwhile" do
+    user = create(:user)
+    blob = attach_legacy_original(user.avatar_original)
+    described_class.perform_now
+    failed = user.stored_files.sole
+    failed.update!(state: "failed", failure: "cleaner_unavailable")
+    failed.upload.purge
+    clear_enqueued_jobs
+
+    described_class.perform_now
+
+    retried = user.stored_files.sole
+    aggregate_failures do
+      expect([ retried.id, retried.state, retried.revision ]).to eq([ failed.id, "processing", failed.revision + 1 ])
+      expect(retried.upload.blob.byte_size).to eq(blob.byte_size)
+      expect(user.reload.avatar_original.blob).to eq(blob)
+      expect(StoredFile::ProcessJob).to have_been_enqueued.with(retried, retried.revision)
+    end
+  end
+
+  it "leaves a stored original it made failed for good, and reports it, once three retries have failed too" do
+    user = create(:user)
+    attach_legacy_original(user.avatar_original)
+    described_class.perform_now
+    3.times do
+      user.stored_files.sole.update!(state: "failed", failure: "stuck")
+      described_class.perform_now
+    end
+    user.stored_files.sole.update!(state: "failed", failure: "stuck")
+    clear_enqueued_jobs
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(user.stored_files.sole.state).to eq("failed")
+      expect(Rails.error).to have_received(:report).with(described_class::NotRehomed, hash_including(context: { attachment_id: user.avatar_original.id }))
+      expect(StoredFile::ProcessJob).not_to have_been_enqueued
+    end
+  end
+
+  it "keeps a user's own newer upload that failed as cleaner_unavailable, and the old original with it, reporting it" do
+    user = create(:user)
+    upload = create(:stored_file, holder: user, uploader: user, state: "failed", failure: "cleaner_unavailable")
+    blob = attach_legacy_original(user.avatar_original)
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    aggregate_failures do
+      expect(user.stored_files.to_a).to eq([ upload ])
+      expect([ upload.reload.state, upload.revision ]).to eq([ "failed", 0 ])
+      expect(user.reload.avatar_original.blob).to eq(blob)
+      expect(Rails.error).to have_received(:report).with(described_class::NotRehomed, hash_including(context: { attachment_id: user.avatar_original.id }))
     end
   end
 
