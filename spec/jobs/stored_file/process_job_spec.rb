@@ -4,12 +4,6 @@ RSpec.describe StoredFile::ProcessJob do
   include ActiveJob::TestHelper
   include StoredFileFixtures
 
-  def processing_upload(bytes = fixture_bytes("gps.jpg"), content_type: "image/jpeg", **attributes)
-    stored_file = create(:stored_file, **attributes)
-    stored_file.upload.attach(io: StringIO.new(bytes), filename: "upload", content_type:)
-    [ stored_file, stored_file.begin_processing! ]
-  end
-
   it "pins enqueue_after_transaction_commit, even in an app whose jobs enqueue at once" do
     app_default = ActiveJob::Base.enqueue_after_transaction_commit
     ActiveJob::Base.enqueue_after_transaction_commit = false
@@ -49,7 +43,7 @@ RSpec.describe StoredFile::ProcessJob do
   end
 
   it "keeps a PNG with transparency as file.png" do
-    stored_file, revision = processing_upload(fixture_bytes("alpha.png"), content_type: "image/png")
+    stored_file, revision = processing_upload(fixture_bytes("alpha.png"), declared: "image/png")
 
     described_class.perform_now(stored_file, revision)
 
@@ -89,7 +83,7 @@ RSpec.describe StoredFile::ProcessJob do
   describe "a PDF" do
     include QpdfHelpers
 
-    def processing_pdf(bytes = sample_pdf, **attributes) = processing_upload(bytes, content_type: "application/pdf", kind: "pdf", **attributes)
+    def processing_pdf(bytes = sample_pdf, **attributes) = processing_upload(bytes, declared: "application/pdf", kind: "pdf", **attributes)
 
     it "makes a waiting PDF ready as a cleaned file.pdf, with its original sealed and no sized copies" do
       stored_file, revision = processing_pdf
@@ -268,7 +262,7 @@ RSpec.describe StoredFile::ProcessJob do
   end
 
   describe "an SVG whose drawing hits the deadline" do
-    def slow_svg_upload = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>), content_type: "image/svg+xml")
+    def slow_svg_upload = processing_upload(%(<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>), declared: "image/svg+xml")
 
     def drawings_stopped_at_the_deadline
       allow(StoredFile::SvgDrawing).to receive(:draw).and_raise(StoredFile::Cleaning::Refused.new(:too_large, deadline: true))
