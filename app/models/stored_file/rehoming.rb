@@ -1,5 +1,4 @@
 class StoredFile < ApplicationRecord
-  # A rich text's bare blob from before stored files, taken onto a stored file its document holds. See /docs/developer/stored-files.
   module Rehoming
     extend ActiveSupport::Concern
 
@@ -34,10 +33,9 @@ class StoredFile < ApplicationRecord
         raise NotRehomable, "only a document is re-homed onto, not a #{holder.class.name}" unless holder.is_a?(Document)
         raise NotRehomable, "blob #{blob.id} is #{blob.content_type}, neither an image nor a PDF" unless kind_for(blob.content_type)
 
-        rehomed_from(blob, holder) || rehome(blob, holder)
+        rehomed_from(blob, holder) || create_rehomed(blob, holder)
       end
 
-      # The blob a rich-text node names, by its sgid first, else by any Active Storage address its url reaches.
       def legacy_blob(node)
         named = attachable_named(node["sgid"])
         return named if named.is_a?(ActiveStorage::Blob)
@@ -45,7 +43,6 @@ class StoredFile < ApplicationRecord
         blob_addressed(node["url"]) unless named
       end
 
-      # Document bodies whose embeds, which Action Text resets from the body on each save, still hold a blob this re-homes.
       def legacy_bodies
         embedding = ActiveStorage::Attachment.joins(:blob).where(record_type: ActionText::RichText.polymorphic_name, name: "embeds")
                                              .where(active_storage_blobs: { content_type: UPLOAD_CONTENT_TYPES })
@@ -71,8 +68,7 @@ class StoredFile < ApplicationRecord
         nil
       end
 
-      # The path as a browser's URL parser requests it: leading controls and spaces, tabs and newlines gone, backslashes as
-      # slashes, unsafe characters escaped, every slash after a scheme taken with the host, and dot segments resolved.
+      # Mirrors the WHATWG URL parser's path steps; see /docs/developer/stored-files.
       def browser_path(url)
         url = url.sub(/\A[\x00-\x20]+/, "").delete("\t\n\r").tr("\\", "/").gsub(/[^!-~]|["<>`{}|^\[\]]/) { |character| ERB::Util.url_encode(character) }
         path = url.split(/[?#]/, 2).first.to_s.sub(%r{\A[a-z][a-z\d+.-]*:}i, "").sub(%r{\A/{2,}[^/]*}, "")
@@ -85,13 +81,11 @@ class StoredFile < ApplicationRecord
         end.join("/").prepend("/")
       end
 
-      # The blob's id sits in the file's details beside its name: no column to migrate, and never a detail anyone is shown.
       def rehomed_from(blob, holder)
         where(holder:).find { |held| held.rehomed_from?(blob) }&.tap { |stored_file| stored_file.retry_rehoming(blob) }
       end
 
-      # Nobody is known to have uploaded the blob, so the file has no uploader and its original goes to nobody.
-      def rehome(blob, holder)
+      def create_rehomed(blob, holder)
         workspace = holder.resource&.project&.workspace or raise NotRehomable, "document #{holder.id} has no workspace"
         raise NotRehomable, "blob #{blob.id} is not embedded by this document, or is attached outside its workspace's document bodies" unless embedded_here?(blob, holder, workspace)
 
