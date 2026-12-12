@@ -57,7 +57,7 @@ Each uploaded file is one `StoredFile` row (the `stored_files` table). It is not
 
 A model holding stored files includes `HoldsFiles`, which gives it `has_many :stored_files` (destroyed with it) and the seams a fork overrides. Each default asks the holder's own records, never `Current.workspace`.
 
-- `stored_file_owner(stored_file)` is the uploader.
+- `stored_file_owner(stored_file)` is the uploader. A document's card shows the Details link only when the file's uploader is the reader, so a holder that overrides `stored_file_owner` must change that check too (`app/views/stored_files/_stored_file.html.erb`).
 - `stored_file_visible_to?(user, stored_file)` is the owner alone, unless the holder answers otherwise.
 - `stored_file_original_for?(user, stored_file)` is the owner alone.
 - `stored_file_limits` is `{}`: a holder's own lower limits.

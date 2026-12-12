@@ -168,6 +168,46 @@ RSpec.describe "A document's stored files", type: :request do
     end
   end
 
+  describe "several, on one reader's page" do
+    def document_with_files_by(project, uploaders)
+      resource = create(:resource, project:, created_by: project.created_by, resourceable: create(:document))
+      stored_files = uploaders.map { |uploader| ready_stored_file(uploader:, workspace: project.workspace, holder: resource.resourceable) }
+      nodes = stored_files.map { |stored_file| ActionController::Base.helpers.content_tag("action-text-attachment", "", saved_node(stored_file, alt: "A chart", caption: "Chart #{stored_file.id}")) }
+      resource.resourceable.update!(body: ActionText::Content.new(nodes.join))
+      [ workspace_project_resource_path(project.workspace, project, resource), stored_files ]
+    end
+
+    def other_uploaders(count) = Array.new(count) { create(:user) }
+
+    def details_hrefs = page.css("a").map { |link| link["href"] }.select { |href| href.end_with?("/details") }
+
+    it "reads no more users for three files than for one when the reader uploaded none of them" do
+      project = create(:project)
+      reader = create(:project_membership, :viewer, project:).user
+      one_file, = document_with_files_by(project, other_uploaders(1))
+      three_files, = document_with_files_by(project, other_uploaders(3))
+      sign_in(reader)
+      get one_file
+
+      reads_for_one = count_selects_touching('"users"') { get one_file }
+      reads_for_three = count_selects_touching('"users"') { get three_files }
+
+      expect(reads_for_three).to eq(reads_for_one)
+      expect(details_hrefs).to be_empty
+    end
+
+    it "gives a reader the details link of the one file they uploaded among others' files, and no other" do
+      project = create(:project)
+      reader = create(:project_membership, :viewer, project:).user
+      path, stored_files = document_with_files_by(project, [ other_uploaders(1).sole, reader, other_uploaders(1).sole ])
+      sign_in(reader)
+
+      get path
+
+      expect(details_hrefs).to eq([ stored_file_details_path(stored_files.second.signed_id(purpose: :stored_file)) ])
+    end
+  end
+
   %w[waiting processing].each do |state|
     describe "one that is #{state}" do
       it "says the image is being prepared and requests no image" do
