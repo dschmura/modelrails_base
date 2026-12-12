@@ -39,7 +39,8 @@ class RichTextUploadsController < DirectUploadsController
   def file_type_size = self.class.limits_for(@holding_workspace)[StoredFile.file_type_for(blob_args[:content_type])]
 
   def refuse_file_type_turned_off
-    off = self.class.limits_for(@holding_workspace)[:image] ? StoredFile.file_type_for(blob_args[:content_type]) : :image
+    file_type = StoredFile.file_type_for(blob_args[:content_type])
+    off = file_type == :svg && !self.class.limits_for(@holding_workspace)[:image] ? :image : file_type
     render json: { error: t("stored_files.file_type_turned_off", file_type: t("stored_files.limits.file_types.#{off}")) }, status: :unprocessable_content
   end
 
