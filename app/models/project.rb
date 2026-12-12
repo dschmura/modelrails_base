@@ -124,7 +124,6 @@ class Project < ApplicationRecord
 
   def stored_file_limits = { image: { size: 5.megabytes } }
 
-  # A new logo is a stored file, cleaned before anyone sees it, and replaces the earlier one. See /docs/developer/stored-files.
   def upload_logo!(io, by:)
     raise NotAnImage unless StoredFile::Cleaning.image_bytes?(io)
 

@@ -1,7 +1,6 @@
 class WorkspaceIdentity < Identity
   include StoredOriginal
 
-  # by: the admin saving a new logo original, who becomes its stored file's uploader.
   def initialize(model, by: nil)
     super(model)
     @by = by

@@ -47,7 +47,6 @@ class Workspace < ApplicationRecord
       end
     end
 
-    # Details keep the raw file type, key and ceiling; the message, kept out of Rails' own error keys, names them. Read it with errors.messages_for(:file_limits).
     def file_limit_error(type, **details)
       errors.add(:file_limits, type, **details, message: I18n.t(type, scope: FILE_LIMIT_ERRORS, **file_limit_words(details)))
     end
