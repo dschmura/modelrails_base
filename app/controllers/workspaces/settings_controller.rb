@@ -4,7 +4,7 @@ module Workspaces
 
     PLAIN_MEGABYTES = /\A\d{1,6}(\.\d{1,7})?\z/
 
-    helper_method :file_limit_kinds
+    helper_method :file_types_with_limits
 
     def edit
       authorize @workspace, policy_class: Workspaces::SettingsPolicy
@@ -39,20 +39,20 @@ module Workspaces
       render :edit, status: :unprocessable_entity
     end
 
-    def file_limit_kinds
+    def file_types_with_limits
       StoredFiles.config.select { |_, ceilings| ceilings.is_a?(Hash) }.keys.map(&:to_s)
     end
 
-    # The form's megabytes become bytes; an empty field or a switched-on kind removes its key rather than storing a blank.
+    # The form's megabytes become bytes; an empty field or a switched-on file type removes its key rather than storing a blank.
     def file_limits_from_form
-      submitted = params.require(:workspace).require(:file_limits).permit(file_limit_kinds.index_with { [ :enabled, :size_mb ] })
+      submitted = params.require(:workspace).require(:file_limits).permit(file_types_with_limits.index_with { [ :enabled, :size_mb ] })
       limits = @workspace.file_limits.deep_dup
-      submitted.each do |kind, fields|
-        own = limits.fetch(kind, {})
+      submitted.each do |file_type, fields|
+        own = limits.fetch(file_type, {})
         own_setting(own, "enabled", false) if fields[:enabled] == "0"
         own.delete("enabled") if fields[:enabled] == "1"
         own_setting(own, "size", megabytes_to_bytes(fields[:size_mb])) if fields.key?(:size_mb)
-        own.empty? ? limits.delete(kind) : limits[kind] = own
+        own.empty? ? limits.delete(file_type) : limits[file_type] = own
       end
       limits
     end
