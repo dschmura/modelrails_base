@@ -1,25 +1,20 @@
 class StoredFile < ApplicationRecord
-  # Checks an uploaded SVG as XML, then draws the PNG that is shown for it in a child process. See /docs/developer/stored-files.
   module SvgDrawing
     Cleaned = StoredFile::Cleaning::Cleaned
     Refused = StoredFile::Cleaning::Refused
     SVG_NAMESPACES = [ nil, "http://www.w3.org/2000/svg" ].freeze
-    # Strict, with no network, no DTD loading and no entity expansion: a parse error is a refusal, never recovered.
+    # Never add NOENT or DTDLOAD.
     PARSING = Nokogiri::XML::ParseOptions::STRICT | Nokogiri::XML::ParseOptions::NONET
-    # A detailed illustration runs to a few thousand elements; 1 MB of empty groups would be 250,000 for librsvg to walk.
     ELEMENT_CAP = 20_000
-    # A drop shadow or a glow takes five to eight primitives, so two such effects fit; a long chain costs far more to draw.
     FILTER_PRIMITIVE_CAP = 16
     # A CSS url() not to a #fragment, any @import, and any escape, which could spell either.
     CSS_REFERENCE = /url\s*\(\s*(?!['"]?#)|@import|\\/i
     RASTERIZER = Rails.root.join("bin/svg-rasterize")
-    # A canvas-wide blur at 4096 px, the slowest legitimate drawing found, took 5 s on Linux; past 10 s it is refused.
     DEADLINE = 10
     TOO_MANY_PIXELS = 3
     PNG_END = [ 0, "IEND", Zlib.crc32("IEND") ].pack("Na4N").freeze
-    # Linux only (macOS refuses the limit): 4 GB, since a canvas-wide 4096 px blur failed to draw within 2 GB.
+    # Linux only: macOS refuses RLIMIT_AS.
     MEMORY = RUBY_PLATFORM.include?("linux") ? { rlimit_as: 4.gigabytes } : {}
-    # What the cell's failures mean here; another permanent one is :not_cleaned, and a transient one raises for the job's retry.
     CELL_REFUSALS = { "too_many_pixels" => :too_many_pixels, ::HotCell::Codes::MEMORY => :too_large, ::HotCell::Codes::FSIZE => :too_large }.freeze
 
     module_function
@@ -31,7 +26,6 @@ class StoredFile < ApplicationRecord
       rasterized(source, deadline)
     end
 
-    # Only a suggestion for the person adding the file: nothing here writes an alt.
     def suggested_alt(io)
       _, document = checked(io)
       parts = %w[title desc].filter_map { |name| document.root.elements.find { it.name == name }&.text&.squish.presence }
@@ -58,21 +52,20 @@ class StoredFile < ApplicationRecord
       raise Refused.new(:not_allowed)
     end
 
-    # librsvg with no base address loads nothing outside the document today; refusing every such reference keeps that ours.
+    # Refuse every external reference, whatever librsvg allows.
     def external_reference?(document)
       document.xpath("//@*").any? { |attribute| (attribute.name == "href" && !attribute.value.start_with?("#")) || attribute.value.match?(CSS_REFERENCE) } ||
         document.xpath("//*[local-name() = 'style']").any? { it.text.match?(CSS_REFERENCE) }
     end
 
     # Rails keeps libvips's SVG loader blocked here; the child opens it, with no environment, and dies with its group at the deadline.
-    # It also ends itself a second after the deadline, for when this process is SIGKILLed; the CPU limit, never reached first, backs that up.
     def rasterized(source, deadline)
       image = StoredFiles.config.image
       command = [ RbConfig.ruby, "--disable-gems", *load_path.flat_map { [ "-I", it ] }, RASTERIZER.to_s, image.pixels.to_s, image.longest_side.to_s, (deadline + 1).to_s ]
       Open3.popen3({}, *command, unsetenv_others: true, pgroup: true, rlimit_cpu: deadline.ceil * Etc.nprocessors, **MEMORY) do |stdin, stdout, stderr, waiter|
         writer = Thread.new { fed(stdin, source) }
         readers = [ stdout, stderr ].map { |stream| reader(stream) }
-        finished = finished?(waiter, deadline)
+        finished = join_or_kill(waiter, deadline)
         writer.join
         raise Refused.new(:too_large, deadline: true) unless finished
 
@@ -83,7 +76,6 @@ class StoredFile < ApplicationRecord
       end
     end
 
-    # In the Hot Cell when it is on: it keeps the deadline and the pixel cap, and its PNG is checked here like the child's.
     def drawn_in_cell(source)
       Dir.mktmpdir("svg") do |directory|
         input, output = %w[upload.svg drawn.png].map { File.join(directory, it) }
@@ -117,7 +109,7 @@ class StoredFile < ApplicationRecord
     end
 
     # Killed with its group at the deadline, or when this thread is killed first, as it is when the app shuts down.
-    def finished?(waiter, deadline)
+    def join_or_kill(waiter, deadline)
       finished = waiter.join(deadline)
     ensure
       stop(waiter) unless finished
@@ -148,7 +140,6 @@ class StoredFile < ApplicationRecord
       bytes.byteslice(position..) == PNG_END
     end
 
-    # ruby-vips and the gems it requires, so the child loads them without Bundler or Rails.
     def load_path(name = "ruby-vips", seen = Set.new)
       spec = Gem.loaded_specs[name]
       return [] unless spec && seen.add?(name)
@@ -156,6 +147,6 @@ class StoredFile < ApplicationRecord
       spec.full_require_paths + spec.runtime_dependencies.flat_map { load_path(it.name, seen) }
     end
 
-    private_class_method :checked, :external_reference?, :rasterized, :drawn_in_cell, :reader, :fed, :finished?, :stop, :cleaned, :whole_png?, :load_path
+    private_class_method :checked, :external_reference?, :rasterized, :drawn_in_cell, :reader, :fed, :join_or_kill, :stop, :cleaned, :whole_png?, :load_path
   end
 end
