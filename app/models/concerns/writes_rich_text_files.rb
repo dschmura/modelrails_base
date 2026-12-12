@@ -1,5 +1,4 @@
-# A save decides each stored file its holder's rich text names: claimed, kept, copied, dropped or refused. See /docs/developer/stored-files.
-# The holder names that rich text once, `writes_rich_text_files :body`, as it names it to has_rich_text.
+# Fork recipe: /docs/developer/rich-text-images.
 module WritesRichTextFiles
   extend ActiveSupport::Concern
   # Below this concern in any include order, so a writer's answers override the holder defaults.
@@ -25,19 +24,15 @@ module WritesRichTextFiles
     nodes = fragment.find_all(ActionText::Attachment.tag_name)
     named, legacy = stored_files_and_blobs_named(nodes)
     decided = decide(named.values.uniq, by:, workspace:)
-    refused = refusals(decided, legacy)
-    return refuse(refused) if refused.any?
-    copying = decided.count { |_, verb| verb == :copy }
-    return refuse_copying_too_many if copying > StoredFile::MAX_COPIES_PER_WRITE
-    return refuse([ :new_files_spent ]) unless StoredFile::NewFileBudget.spend(by, copying)
+    return self if refused_before_writing?(decided, legacy, by)
 
     transaction(requires_new: true) do
       save! if new_record?
-      decided.merge!(rehome(legacy).index_with(:keep))
+      rehomed = rehome_legacy_blobs(legacy)
       name_by_sgid(legacy)
       claim_waiting(decided)
-      release_unnamed(decided)
-      copies = copy_held_elsewhere(decided, workspace:)
+      release_unnamed(decided.merge(rehomed.index_with(:keep)))
+      copies = copies_by_source(decided, workspace:)
       rewrite(named, decided, copies)
       public_send(:"#{written_field}=", fragment.to_html)
       save!
@@ -75,15 +70,13 @@ module WritesRichTextFiles
     stored_files.where.not(id: named_ids).find_each { |stored_file| stored_file.release! if stored_file_in_rich_text?(stored_file) }
   end
 
-  # Each copy, by the file it came from, so the node naming that file can name the copy.
-  def copy_held_elsewhere(decided, workspace:)
+  def copies_by_source(decided, workspace:)
     sources = decided.filter_map { |stored_file, verb| stored_file if verb == :copy }
     # Only a ready source gets past copy_for's first check to read these.
     preload(sources.select { |stored_file| stored_file.state == "ready" }, [ :uploader, { original_attachment: :blob } ])
     sources.to_h { |stored_file| [ stored_file, stored_file.copy_for(holder: self, workspace:) ] }
   end
 
-  # The holder is read only for a file another holder in this workspace holds, so only those load it, with what its visibility reads.
   def decide(stored_files, by:, workspace:)
     held_elsewhere = stored_files.select { |stored_file| held_elsewhere_in?(stored_file, workspace) }
     preload(held_elsewhere, :holder)
@@ -115,7 +108,6 @@ module WritesRichTextFiles
     ids.transform_values { |id| stored_files[id] }
   end
 
-  # A node naming a blob, by the id in its sgid, else by the address it carries; a stored file's node names none.
   def blobs_named(nodes)
     nodes.reject { |node| stored_file_id(node["sgid"]) }.to_h { |node| [ node, blob_id(node["sgid"]) || StoredFile.legacy_blob(node)&.id ] }.compact
   end
@@ -136,6 +128,17 @@ module WritesRichTextFiles
     legacy.reject { |_, blob_id| blob_id.in?(embedded) }.keys
   end
 
+  # The budget is spent last: spending is the one check that writes, and a write refused by another check spends nothing.
+  def refused_before_writing?(decided, legacy, by)
+    refused = refusals(decided, legacy)
+    copying = decided.count { |_, verb| verb == :copy }
+    if refused.any? then refuse(refused)
+    elsif copying > StoredFile::MAX_COPIES_PER_WRITE then refuse_copying_too_many
+    elsif !StoredFile::NewFileBudget.spend(by, copying) then refuse([ :new_files_spent ])
+    else false
+    end
+  end
+
   def refusals(decided, legacy) = (decided.values & REFUSED_BEFORE_WRITING) | (pasted?(legacy) ? [ :file_pasted ] : [])
 
   # Only the written field's own embeds: a blob from another of the holder's fields may reach a wider audience here.
@@ -145,7 +148,7 @@ module WritesRichTextFiles
   end
 
   # The node stays on its blob until the file is ready, and the file counts as named in any state, so no save redoes its cleaning.
-  def rehome(legacy)
+  def rehome_legacy_blobs(legacy)
     ActiveStorage::Blob.where(id: legacy.values).filter_map do |blob|
       StoredFile.rehome_blob!(blob, holder: self)
     rescue StoredFile::Rehoming::NotRehomable, ActiveRecord::RecordInvalid, ActiveStorage::FileNotFoundError
