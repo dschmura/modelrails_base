@@ -77,6 +77,20 @@ RSpec.describe "One budget of new stored files per writer, spent by uploads and 
     expect([ refused.stored_files.count, saved.stored_files.count ]).to eq([ 0, 1 ])
   end
 
+  it "spends nothing on a save refused for another reason, so the last file left can still be copied" do
+    project = writing_project
+    sources = ready_elsewhere(project, 2)
+    elsewhere = ready_stored_file(workspace: create(:workspace), holder: create(:document))
+    count_new_files_in_memory
+    19.times { upload_into(project) }
+
+    refused = save_copying(project, [ sources.first, elsewhere ])
+    expect(response).to have_http_status(:unprocessable_entity)
+    saved = save_copying(project, sources.drop(1))
+
+    expect([ refused.stored_files.count, saved.stored_files.count ]).to eq([ 0, 1 ])
+  end
+
   it "frees the budget once three minutes have passed" do
     project = writing_project
     sources = ready_elsewhere(project, 2)

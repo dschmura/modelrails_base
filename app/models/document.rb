@@ -3,7 +3,6 @@
 # The model exists to satisfy the polymorphic resourceable association on Resource,
 # giving documents a dedicated type in the resource hierarchy.
 class Document < ApplicationRecord
-  include HoldsFiles
   include WritesRichTextFiles
 
   has_rich_text :body
@@ -13,7 +12,6 @@ class Document < ApplicationRecord
   # A document holds files for its body alone, including re-homed ones whose node still names a blob.
   def stored_file_in_rich_text?(_stored_file) = true
 
-  # What stored_file_visible_to? reads, loaded at once for the documents one save copies from.
   def self.preload_stored_file_visibility(documents)
     ActiveRecord::Associations::Preloader.new(records: documents, associations: { resource: { project: :workspace } }).call
   end
