@@ -9,12 +9,11 @@ RSpec.describe StoredFiles do
     expect(limits).to all(be_an(Integer).and(be_positive))
   end
 
-  it "keeps no file type's size above the 50 MB a stored file's upload may be" do
-    config = described_class.config
+  it "answers the largest file type's size, whichever type a fork raised" do
+    config = described_class.config.deep_dup.tap { it.image[:size] = it.pdf[:size] + 1 }
+    allow(described_class).to receive(:config).and_return(config)
 
-    sizes = [ config.image[:size], config.svg[:size], config.pdf[:size] ]
-
-    expect(sizes).to all(be <= 50.megabytes)
+    expect(described_class.largest_size).to eq(config.image[:size])
   end
 
   it "reads the sweep's grace period as a duration" do

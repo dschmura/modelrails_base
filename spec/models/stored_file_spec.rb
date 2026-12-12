@@ -8,6 +8,63 @@ RSpec.describe StoredFile do
     stored_file.save!
   end
 
+  # A small blob whose recorded byte_size claims the size, so no example writes 50 MB.
+  def blob_declared_at(byte_size, content_type: "application/pdf")
+    blob = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("sample.pdf")), filename: "upload", content_type:, identify: false)
+    blob.tap { it.update_column(:byte_size, byte_size) }
+  end
+
+  def configure_pdf_size(size)
+    config = StoredFiles.config.deep_dup.tap { it.pdf[:size] = size }
+    allow(StoredFiles).to receive(:config).and_return(config)
+  end
+
+  describe "the largest upload, file and original it keeps" do
+    it "keeps an upload between 50 MB and a fork's PDF size raised above it" do
+      configure_pdf_size(60.megabytes)
+      stored_file = build(:stored_file, kind: "pdf")
+
+      stored_file.upload.attach(blob_declared_at(55.megabytes))
+
+      expect(stored_file).to be_valid
+    end
+
+    it "refuses an upload one byte over the largest configured size" do
+      configure_pdf_size(60.megabytes)
+      stored_file = build(:stored_file, kind: "pdf")
+
+      stored_file.upload.attach(blob_declared_at(60.megabytes + 1))
+
+      expect(stored_file).not_to be_valid
+    end
+
+    it "keeps a cleaned file between 50 MB and a fork's PDF size raised above it" do
+      configure_pdf_size(60.megabytes)
+      stored_file = build(:stored_file, kind: "pdf")
+
+      stored_file.file.attach(blob_declared_at(55.megabytes))
+
+      expect(stored_file).to be_valid
+    end
+
+    it "keeps a sealed original of the largest upload, with room for what the sealer adds" do
+      configure_pdf_size(60.megabytes)
+      stored_file = build(:stored_file, kind: "pdf")
+
+      stored_file.original.attach(blob_declared_at(60.megabytes + 1.kilobyte - 1, content_type: "application/octet-stream"))
+
+      expect(stored_file).to be_valid
+    end
+
+    it "refuses an upload one byte over the largest size the app ships with" do
+      stored_file = build(:stored_file, kind: "pdf")
+
+      stored_file.upload.attach(blob_declared_at(StoredFiles.largest_size + 1))
+
+      expect(stored_file).not_to be_valid
+    end
+  end
+
   it "refuses a kind outside the list at the database" do
     stored_file = create(:stored_file)
 
