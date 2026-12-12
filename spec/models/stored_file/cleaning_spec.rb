@@ -129,11 +129,12 @@ RSpec.describe StoredFile::Cleaning do
       expect(read_back(cleaned).bands).to eq(3)
     end
 
-    it "caps the longest side at 4096" do
-      wide = Vips::Image.xyz(5000, 40).extract_band(0).cast(:uchar).write_to_buffer(".png")
+    it "caps the longest side at the configured longest side" do
+      longest_side = StoredFiles.config.image.longest_side
+      wide = Vips::Image.xyz(longest_side * 2, 40).extract_band(0).cast(:uchar).write_to_buffer(".png")
       cleaned = described_class.clean_image(StringIO.new(wide))
 
-      expect([ cleaned.width, cleaned.height ]).to eq([ 4096, 33 ])
+      expect([ cleaned.width, cleaned.height ]).to eq([ longest_side, 20 ])
     end
 
     it "refuses bytes that are not an allowed image" do
