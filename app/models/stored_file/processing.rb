@@ -10,8 +10,6 @@ class StoredFile < ApplicationRecord
     STUCK_AFTER = 30.minutes
     # The srcset widths, made once by the job: the route serves only these and never transforms on request.
     SIZES = [ 320, 640, 1280, 2048 ].freeze
-    # Known by its bytes, never its declared type; an image whose bytes are an SVG is drawn to a PNG.
-    SVG_CONTENT_TYPE = "image/svg+xml"
 
     included do
       # An attempt is stuck 30 minutes after it started; a job that never started, only after sweep_after, so a backlog only delays.
