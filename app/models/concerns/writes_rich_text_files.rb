@@ -2,6 +2,8 @@
 # The holder names that rich text once, `writes_rich_text_files :body`, as it names it to has_rich_text.
 module WritesRichTextFiles
   extend ActiveSupport::Concern
+  # Below this concern in any include order, so a writer's answers override the holder defaults.
+  include HoldsFiles
 
   included do
     class_attribute :rich_text_with_files, instance_writer: false
@@ -14,6 +16,9 @@ module WritesRichTextFiles
   REFUSED_BEFORE_WRITING = %i[file_from_another_workspace file_not_visible].freeze
   # What a stored file's node never keeps: the file says these itself, to whoever may see it.
   NODE_ATTRIBUTES_STRIPPED = %w[url filename filesize].freeze
+
+  # Rich text is the workspace's own content, so its admins' file limits govern it.
+  def workspace_file_limits_apply? = true
 
   def write(html, by:, workspace:)
     fragment = ActionText::Fragment.wrap(html)
