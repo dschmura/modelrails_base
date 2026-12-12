@@ -113,10 +113,10 @@ RSpec.describe StoredFile do
       seen = rows_while_cleaning(stored_file) { raise HotCell::TransientFailure, "restarting" if (attempts += 1) == 1 }
 
       expect { stored_file.process(revision) }.to raise_error(HotCell::TransientFailure)
-      between_attempts = stored_file.reload.processing_started_at
+      stamp_after_failure = stored_file.reload.processing_started_at
       travel(20.minutes) { stored_file.process(revision) }
 
-      expect(between_attempts).to be_nil
+      expect(stamp_after_failure).to be_nil
       expect(seen.last["processing_started_at"] - seen.first["processing_started_at"]).to be_within(1.second).of(20.minutes)
     end
 

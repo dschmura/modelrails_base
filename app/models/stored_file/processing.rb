@@ -138,7 +138,7 @@ class StoredFile < ApplicationRecord
         original_content_type: content_type_of(source), original_key_fingerprint: Original.fingerprint(Original.key) }
     end
 
-    # Every file of a kind is held to the limits of the file type it is named for, an SVG to the image's as well.
+    # An SVG is drawn as an image, so it takes the image file type too.
     def kind_file_type = kind.to_sym
 
     def workspace_limit(file_type, key)
