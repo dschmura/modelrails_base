@@ -174,6 +174,16 @@ The cell's other gems (ruby-vips, ffi, …) are audited by `bin/bundler-audit ch
 - **An attachment.** Give it `content_type:` and `size:` validations; the attachment guard requires both. Nothing changes in the cell for images.
 - **A tool or a custom operation.** Add the apt packages on the reserved `RUN` placeholder in `hotcell/Dockerfile`, below the template's apt line and not on it, so upstream changes to that line merge cleanly. Put each operation in its own file under `hotcell/operations/`. The operation-parity invariant covers the gem's operations that `config/initializers/hotcell.rb` names; a custom operation's client class lives in the app, as the stored files details one does in `app/lib/stored_files/hot_cell/details/exiftool.rb`. Keep `hotcell/Gemfile` short: every gem in it is inside the blast radius.
 
+## Change stored-file limits
+
+The cell can't read the app's `config/stored_files.yml`, so `hotcell/operations/stored_files.rb` keeps its own copies of the numbers it enforces. A fork that changes those limits changes the cell too:
+
+- **SVG drawing.** `StoredFilesSvgDraw` holds `SIZE` (the SVG size, 1 MB), `PIXELS` (the image pixel cap, 100,000,000) and `LONGEST_SIDE` (4096). Change `svg.size`, `image.pixels` or `image.longest_side` and change the matching constant.
+- **The drawn PNG.** The same operation's `file_size` limit is 20 MB, the image size, so it can write the largest image the app keeps. Raise it with `image.size`.
+- **PDF cleaning.** `StoredFilesPdfQpdf`'s `file_size` limit is 64 MB. A PDF ceiling (`pdf.size`) above that needs it raised too.
+
+`spec/config/hot_cell_stored_files_operation_spec.rb` fails until the cell agrees with the app. Then rebuild and reboot the cell, as in [Upgrade it](#upgrade-it).
+
 ## Develop with it
 
 The cell can run on a laptop as a plain process; a containerized cell works only on Linux, because descriptor passing doesn't cross the VM Docker uses on macOS. Install the cell's bundle once (`BUNDLE_GEMFILE=hotcell/Gemfile bundle install`), then add Hot Cell's two lines to `Procfile.dev`:
