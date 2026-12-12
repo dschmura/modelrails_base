@@ -31,7 +31,7 @@ module WritesRichTextFiles
     return refuse_copying_too_many if copying > StoredFile::MAX_COPIES_PER_WRITE
     return refuse([ :new_files_spent ]) unless StoredFile::NewFileBudget.spend(by, copying)
 
-    transaction do
+    transaction(requires_new: true) do
       save! if new_record?
       decided.merge!(rehome(legacy).index_with(:keep))
       name_by_sgid(legacy)

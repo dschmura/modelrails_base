@@ -166,6 +166,23 @@ RSpec.describe Document do
       expect(ActiveStorage::PurgeJob).not_to have_been_enqueued
     end
 
+    it "keeps the file the old body names, and the old body, when a copy fails inside a caller's own transaction" do
+      project = create(:project)
+      document = document_in(project)
+      named = ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: document)
+      document.update!(body: figure(named.attachable_sgid))
+      copyable = ready_stored_file(workspace: project.workspace, holder: document_in(project))
+      unopenable = ready_stored_file(workspace: project.workspace, holder: document_in(project))
+      unopenable.original.attach(io: StringIO.new(StoredFile::Original.encrypt("bytes", stored_file_id: unopenable.id + 1)), **StoredFile::Original::STORED_AS)
+      html = [ copyable, unopenable ].map { |stored_file| figure(stored_file.attachable_sgid) }.join
+
+      ActiveRecord::Base.transaction { document.write(html, by: project.created_by, workspace: project.workspace) }
+
+      expect(document.errors.details[:body]).to include({ error: :file_not_ready })
+      expect(StoredFile).to exist(named.id)
+      expect(stored_nodes(document.reload).map { |node| node["sgid"] }).to eq([ named.attachable_sgid ])
+    end
+
     it "reads no file's bytes to claim or keep" do
       project = create(:project)
       document = document_in(project)
