@@ -38,7 +38,8 @@ RSpec.describe WritesRichTextFiles do
   it "refuses on the field its holder names" do
     memo = define_memo.create!
     project = create(:project)
-    elsewhere = ready_stored_file(workspace: create(:workspace), holder: create(:resource).resourceable)
+    other_workspace = create(:workspace)
+    elsewhere = ready_stored_file(workspace: other_workspace, holder: create(:resource, project: create(:project, workspace: other_workspace)).resourceable)
 
     memo.write(node_naming(elsewhere), by: project.created_by, workspace: project.workspace)
 
@@ -69,7 +70,7 @@ RSpec.describe WritesRichTextFiles do
 
     expect(written.errors).to be_empty
     expect(document.stored_files.sole).to have_attributes(uploader: project.created_by, state: "processing")
-    expect(document.stored_files.sole.id).not_to eq(source.id)
+    expect(stored_nodes(document).sole["sgid"]).to eq(document.stored_files.sole.attachable_sgid)
   end
 
   it "never copies a file its holder holds outside the written field, as a fork's holder would hold a logo" do

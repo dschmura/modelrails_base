@@ -49,9 +49,10 @@ RSpec.describe StoredFile::SvgDrawing do
     end
 
     it "fits a large drawing within the longest side" do
-      cleaned = drawn(svg(attributes: 'width="8192" height="2048"'))
+      longest_side = StoredFiles.config.image.longest_side
+      cleaned = drawn(svg(attributes: %(width="#{longest_side * 2}" height="#{longest_side / 2}")))
 
-      expect([ cleaned.width, cleaned.height ]).to eq([ 4096, 1024 ])
+      expect([ cleaned.width, cleaned.height ]).to eq([ longest_side, longest_side / 4 ])
     end
 
     it "keeps no text chunk in the PNG it draws" do
@@ -207,13 +208,15 @@ RSpec.describe StoredFile::SvgDrawing do
     it "refuses turbulence that would draw for minutes, soon after the deadline" do
       reason, seconds = seconds_to_refuse(turbulent_svg, 1)
 
-      expect([ reason, seconds < 4 ]).to eq([ :too_large, true ])
+      expect(reason).to eq(:too_large)
+      expect(seconds).to be < 4
     end
 
     it "refuses thousands of full-canvas shapes soon after the deadline" do
       reason, seconds = seconds_to_refuse(many_rects_svg, 1)
 
-      expect([ reason, seconds < 4 ]).to eq([ :too_large, true ])
+      expect(reason).to eq(:too_large)
+      expect(seconds).to be < 4
     end
 
     it "is flagged as a deadline refusal" do
@@ -285,7 +288,7 @@ RSpec.describe StoredFile::SvgDrawing do
       genuine_png.sub(/IHDR.{13}.{4}/mn) { |chunk| png_chunk("IHDR", [ width, height ].pack("NN") + chunk.byteslice(12, 5))[4..] }
     end
 
-    def refused_for_output(bytes)
+    def drawing_or_refusal_for_output(bytes)
       Dir.mktmpdir do |directory|
         File.binwrite(File.join(directory, "output.png"), bytes)
         File.write(File.join(directory, "child.rb"), %($stdout.binmode.write(File.binread(#{File.join(directory, 'output.png').dump}))\n))
@@ -295,23 +298,23 @@ RSpec.describe StoredFile::SvgDrawing do
     end
 
     it "keeps a whole PNG" do
-      expect(refused_for_output(genuine_png)).to have_attributes(width: 4, height: 4)
+      expect(drawing_or_refusal_for_output(genuine_png)).to have_attributes(width: 4, height: 4)
     end
 
     it "refuses bytes after IEND" do
-      expect(refused_for_output(genuine_png + "<p>after</p>")).to eq(:not_cleaned)
+      expect(drawing_or_refusal_for_output(genuine_png + "<p>after</p>")).to eq(:not_cleaned)
     end
 
     it "refuses an XMP chunk after IEND, even when another IEND ends the file" do
-      expect(refused_for_output(genuine_png + png_chunk("iTXt", "XML:com.adobe.xmp\0\0\0\0\0<x/>".b) + png_chunk("IEND"))).to eq(:not_cleaned)
+      expect(drawing_or_refusal_for_output(genuine_png + png_chunk("iTXt", "XML:com.adobe.xmp\0\0\0\0\0<x/>".b) + png_chunk("IEND"))).to eq(:not_cleaned)
     end
 
     it "refuses a header wider than the longest side" do
-      expect(refused_for_output(png_with_sides(StoredFiles.config.image.longest_side + 1, 4))).to eq(:not_cleaned)
+      expect(drawing_or_refusal_for_output(png_with_sides(StoredFiles.config.image.longest_side + 1, 4))).to eq(:not_cleaned)
     end
 
     it "keeps a header exactly the longest side" do
-      expect(refused_for_output(png_with_sides(StoredFiles.config.image.longest_side, 4))).not_to be_a(Symbol)
+      expect(drawing_or_refusal_for_output(png_with_sides(StoredFiles.config.image.longest_side, 4))).to have_attributes(width: StoredFiles.config.image.longest_side)
     end
   end
 

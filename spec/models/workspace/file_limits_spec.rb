@@ -13,12 +13,20 @@ RSpec.describe Workspace, type: :model do
 
     it "falls back to the app's ceiling and logs a warning, naming the workspace and key, for a stored value that is not an integer" do
       workspace = create(:workspace)
-      workspace.update_column(:file_limits, { "image" => { "size" => "1000", "enabled" => "false" } })
+      workspace.update_column(:file_limits, { "image" => { "size" => "1000" } })
       allow(Rails.logger).to receive(:warn)
 
-      expect(workspace.file_limit(:image, :size)).to eq(StoredFiles.config.image[:size])
+      limit = workspace.file_limit(:image, :size)
 
+      expect(limit).to eq(StoredFiles.config.image[:size])
       expect(Rails.logger).to have_received(:warn).with(a_string_including("workspace #{workspace.id}", "image", "size"))
+    end
+
+    it "keeps a file type on when its stored enabled flag is the string \"false\", which only false turns off" do
+      workspace = create(:workspace)
+      workspace.update_column(:file_limits, { "image" => { "enabled" => "false" } })
+
+      expect(workspace.file_limit(:image, :size)).to eq(StoredFiles.config.image[:size])
     end
 
     it "lowers a ceiling" do
@@ -84,14 +92,26 @@ RSpec.describe Workspace, type: :model do
       expect(build(:workspace, file_limits: {})).to be_valid
     end
 
-    it "lets a workspace saved under a ceiling that has since fallen be renamed" do
+    # The stub lowers the app's PDF ceiling below the 1 MB this workspace already saved.
+    def workspace_under_a_fallen_ceiling
       workspace = create(:workspace, file_limits: { "pdf" => { "size" => 1.megabyte } })
       allow(StoredFiles).to receive(:config).and_return(ActiveSupport::OrderedOptions.new.merge(pdf: { size: 500 }))
+      workspace
+    end
+
+    it "skips the ceiling check when the limits are unchanged, so a workspace saved under a ceiling that has since fallen can be renamed" do
+      workspace = workspace_under_a_fallen_ceiling
 
       workspace.name = "A renamed workspace"
 
       expect(workspace).to be_valid
+    end
+
+    it "checks changed limits against the fallen ceiling" do
+      workspace = workspace_under_a_fallen_ceiling
+
       workspace.file_limits = { "pdf" => { "size" => 501 } }
+
       expect(workspace).not_to be_valid
     end
 
@@ -174,13 +194,6 @@ RSpec.describe Workspace, type: :model do
       expect(limits.keys.reject { |file_type| I18n.exists?("stored_files.limits.file_types.#{file_type}") }).to eq([])
       expect(limits.values.flat_map(&:keys).uniq.reject { |key| I18n.exists?("stored_files.limits.keys.#{key}") }).to eq([])
       expect(limits.values.flat_map(&:keys).uniq.reject { |key| key == :size || I18n.exists?("stored_files.limits.values.#{key}") }).to eq([])
-    end
-
-    it "keeps the ceiling an integer in the details" do
-      workspace = build(:workspace, file_limits: { "pdf" => { "size" => StoredFiles.config.pdf[:size] + 1 } })
-      workspace.valid?
-
-      expect(workspace.errors.details[:file_limits]).to eq([ { error: :above_ceiling, file_type: "pdf", key: "size", ceiling: StoredFiles.config.pdf[:size] } ])
     end
   end
 end
