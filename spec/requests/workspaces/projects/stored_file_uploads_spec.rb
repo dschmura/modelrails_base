@@ -58,11 +58,11 @@ RSpec.describe "Project stored file uploads", type: :request do
     expect(response.parsed_body.dig("direct_upload", "headers")).to be_present
   end
 
-  it "accepts an image declared at 11.7 MB" do
+  it "accepts an image declared at the configured image size" do
     user, project = project_with(role: "editor")
     sign_in(user)
 
-    upload(project, byte_size: 11.7.megabytes.to_i)
+    upload(project, byte_size: StoredFiles.config.image[:size])
 
     expect(response).to have_http_status(:ok)
   end
