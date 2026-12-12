@@ -5,19 +5,19 @@ class StoredFile::RehomeJob < ApplicationJob
   # Long enough for the stored_files worker to clean a pass's files, well inside StoredFile::STUCK_AFTER, when one is failed as stuck.
   PASS_WAIT = 5.minutes
 
-  # The cursor is the last body reached; `waiting` says an earlier batch of this pass left a node on a file still processing.
-  def perform(cursor = nil, waiting = false)
+  def perform(cursor = nil, pass_waiting = false)
     batch = StoredFile.legacy_bodies.where(id: (cursor.to_i + 1)..).order(:id).limit(BATCH_SIZE).pluck(:id, :record_id)
-    waiting = batch.map { |_body_id, document_id| rehome(document_id) }.any? || waiting
-    if batch.size == BATCH_SIZE then self.class.perform_later(batch.last.first, waiting)
-    elsif waiting then self.class.set(wait: PASS_WAIT).perform_later
+    pass_waiting = batch.map { |_body_id, document_id| rehome_document(document_id) }.any? || pass_waiting
+    if batch.size == BATCH_SIZE then self.class.perform_later(batch.last.first, pass_waiting)
+    elsif pass_waiting then self.class.set(wait: PASS_WAIT).perform_later
     end
   end
 
   private
 
-  # The re-home and the rewrite commit in one transaction, whose immediate SQLite lock keeps two runs from making two files. See /docs/developer/stored-files.
-  def rehome(document_id)
+  # Returns true while the pass must wait. The re-home and the rewrite commit in one transaction, whose immediate
+  # SQLite lock keeps two runs from making two files. See /docs/developer/stored-files.
+  def rehome_document(document_id)
     Document.transaction do
       document = Document.find(document_id)
       fragment = ActionText::Fragment.wrap(document.body.body.to_html)
@@ -30,7 +30,6 @@ class StoredFile::RehomeJob < ApplicationJob
     false
   end
 
-  # Only a ready file takes the node, so the blob outlives a file processing refuses. A refused blob keeps its node for good.
   def rewrite(node, document)
     blob = StoredFile.legacy_blob(node) or return
     stored_file = StoredFile.rehome_blob!(blob, holder: document)

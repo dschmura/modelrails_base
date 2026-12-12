@@ -11,26 +11,28 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
 
   def self.legacy_originals_remaining = legacy_originals.count
 
-  # The cursor is the last attachment reached; `waiting` says an earlier batch of this pass left a file still processing.
-  def perform(cursor = nil, waiting = false)
+  def perform(cursor = nil, pass_waiting = false)
     batch = self.class.legacy_originals.where(id: (cursor.to_i + 1)..).order(:id).limit(BATCH_SIZE).to_a
-    waiting = batch.map { |attachment| rehome(attachment) }.any? || waiting
-    if batch.size == BATCH_SIZE then self.class.perform_later(batch.last.id, waiting)
-    elsif waiting then self.class.set(wait: PASS_WAIT).perform_later
+    pass_waiting = batch.map { |attachment| rehome_original(attachment) }.any? || pass_waiting
+    if batch.size == BATCH_SIZE then self.class.perform_later(batch.last.id, pass_waiting)
+    elsif pass_waiting then self.class.set(wait: PASS_WAIT).perform_later
     end
   end
 
   private
 
-  # Purged only once the stored original replacing it is ready, so a file processing refuses never loses it. Answers whether it waits.
-  def rehome(attachment)
-    stored_file = attachment.record.transaction { held_original(attachment) || rehome_onto(attachment) }
+  # Returns true while the pass must wait.
+  def rehome_original(attachment)
+    stored_file = attachment.record.transaction { held_original(attachment) || create_stored_original(attachment) }
     case stored_file.state
-    when "ready" then attachment.purge
-    when "failed" then raise NotRehomed, "its stored file #{stored_file.id} failed: #{stored_file.failure}"
-    else return true
+    when "ready"
+      attachment.purge
+      false
+    when "failed"
+      Rails.error.report(NotRehomed.new("its stored file #{stored_file.id} failed: #{stored_file.failure}"), context: { attachment_id: attachment.id })
+      false
+    else true
     end
-    false
   rescue StandardError => error
     Rails.error.report(error, context: { attachment_id: attachment.id })
     false
@@ -45,7 +47,7 @@ class StoredFile::RehomeOriginalsJob < ApplicationJob
   end
 
   # An avatar is its user's own picture; nobody recorded which admin uploaded a logo, so its original goes to nobody.
-  def rehome_onto(attachment)
+  def create_stored_original(attachment)
     holder = attachment.record
     blob = attachment.blob
     bytes = StringIO.new(blob.download)
