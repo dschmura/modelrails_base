@@ -200,7 +200,6 @@ RSpec.describe "Account Avatars", type: :request do
 
         user.reload
         expect(user.avatar).to be_attached
-        expect(user.avatar_original).not_to be_attached
         expect(user.avatar_source).to eq("upload")
         expect(StoredFile.find_by!(holder: user).edits["crop"]).to eq("x" => 10, "y" => 20, "w" => 100, "h" => 100)
       end
@@ -224,6 +223,7 @@ RSpec.describe "Account Avatars", type: :request do
       it "purges avatar attachments and switches source to initials" do
         user = signed_in_user
         attach_avatar(user, original: true)
+        create(:stored_file, uploader: user, holder: user)
         user.update!(avatar_source: "upload")
 
         patch settings_avatar_path, params: {
@@ -234,6 +234,7 @@ RSpec.describe "Account Avatars", type: :request do
         user.reload
         expect(user.avatar).not_to be_attached
         expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
         expect(user.avatar_source).to eq("initials")
       end
     end
@@ -354,7 +355,7 @@ RSpec.describe "Account Avatars", type: :request do
         expect(response).to have_http_status(:unprocessable_content)
         user.reload
         expect(user.avatar).not_to be_attached
-        expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
       end
 
       context "with an existing avatar" do
@@ -528,7 +529,7 @@ RSpec.describe "Account Avatars", type: :request do
 
         user.reload
         expect(user.avatar).not_to be_attached
-        expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
       end
     end
 
@@ -536,6 +537,7 @@ RSpec.describe "Account Avatars", type: :request do
       it "purges both avatar and avatar_original" do
         user = signed_in_user
         attach_avatar(user, original: true)
+        create(:stored_file, uploader: user, holder: user)
         user.update_columns(avatar_source: "upload")
 
         delete settings_avatar_path
@@ -543,6 +545,7 @@ RSpec.describe "Account Avatars", type: :request do
         user.reload
         expect(user.avatar).not_to be_attached
         expect(user.avatar_original).not_to be_attached
+        expect(StoredFile.where(holder: user)).to be_empty
       end
     end
 

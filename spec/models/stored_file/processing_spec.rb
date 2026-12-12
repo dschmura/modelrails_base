@@ -8,7 +8,7 @@ RSpec.describe StoredFile do
   end
 
   describe "#limit_for" do
-    it "is the kind's ceiling for a file nobody holds yet" do
+    it "is the kind's ceiling for a file in no workspace" do
       stored_file = create(:stored_file)
 
       expect(stored_file.limit_for(:size)).to eq(20.megabytes)
@@ -555,7 +555,7 @@ RSpec.describe StoredFile do
     it "refuses a waiting PDF row, whatever type its upload declares, without downloading its upload" do
       stored_file = create(:stored_file, kind: "pdf", state: "waiting")
       stored_file.upload.attach(io: StringIO.new("opaque bytes"), filename: "upload", content_type: "application/octet-stream")
-      allow_any_instance_of(ActiveStorage::Blob).to receive(:download).and_raise("downloaded")
+      allow(stored_file.upload.blob).to receive(:download).and_raise("downloaded")
 
       expect(stored_file.preview_upload).to be_nil
     end
@@ -563,7 +563,7 @@ RSpec.describe StoredFile do
     it "refuses an image row whose upload is declared a PDF without downloading it" do
       stored_file = create(:stored_file, state: "waiting")
       stored_file.upload.attach(io: StringIO.new("%PDF-1.4"), filename: "upload", content_type: "application/pdf")
-      allow_any_instance_of(ActiveStorage::Blob).to receive(:download).and_raise("downloaded")
+      allow(stored_file.upload.blob).to receive(:download).and_raise("downloaded")
 
       expect(stored_file.preview_upload).to be_nil
     end

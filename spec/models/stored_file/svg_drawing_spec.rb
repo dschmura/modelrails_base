@@ -31,6 +31,15 @@ RSpec.describe StoredFile::SvgDrawing do
 
   def pixels_of(cleaned) = Vips::Image.new_from_buffer(cleaned.bytes, "")
 
+  # Its own child by pid: other specs in a worker leave children (exiftool, qpdf) of their own.
+  def spawned_pids
+    pids = []
+    allow(Open3).to receive(:spawn).and_wrap_original { |original, *arguments| original.call(*arguments).tap { pids << it } }
+    pids
+  end
+
+  def wait_until_spawned(pids) = Timeout.timeout(5) { sleep 0.05 until pids.any? }
+
   describe ".draw" do
     it "draws a plain SVG to a PNG of its declared size" do
       cleaned = drawn(plain_svg)
@@ -52,8 +61,9 @@ RSpec.describe StoredFile::SvgDrawing do
     end
 
     it "keeps this process's SVG loader blocked while a drawing runs" do
+      pids = spawned_pids
       drawing = Thread.new { refused_reason(turbulent_svg, deadline: 2) }
-      sleep 0.5
+      wait_until_spawned(pids)
 
       expect { Vips::Image.new_from_buffer(plain_svg, "") }.to raise_error(Vips::Error)
     ensure
@@ -189,13 +199,6 @@ RSpec.describe StoredFile::SvgDrawing do
       [ refused_reason(source, deadline:), Process.clock_gettime(Process::CLOCK_MONOTONIC) - started ]
     end
 
-    # Its own child by pid: other specs in a worker leave children (exiftool, qpdf) of their own.
-    def spawned_pids
-      pids = []
-      allow(Open3).to receive(:spawn).and_wrap_original { |original, *arguments| original.call(*arguments).tap { pids << it } }
-      pids
-    end
-
     def many_rects_svg
       rects = %(<rect width="4096" height="4096" opacity=".5"/>) * (described_class::ELEMENT_CAP - 2)
       svg(rects, attributes: %(width="4096" height="4096"))
@@ -228,7 +231,7 @@ RSpec.describe StoredFile::SvgDrawing do
     it "kills the drawing process when the waiting thread is killed first, as at shutdown" do
       pids = spawned_pids
       drawing = Thread.new { refused_reason(turbulent_svg, deadline: 60) }
-      sleep 0.5
+      wait_until_spawned(pids)
 
       drawing.kill.join(5)
 
@@ -265,8 +268,9 @@ RSpec.describe StoredFile::SvgDrawing do
     end
 
     it "writes nothing to stderr when the waiting thread is killed first" do
+      pids = spawned_pids
       drawing = Thread.new { refused_reason(turbulent_svg, deadline: 60) }
-      sleep 0.5
+      wait_until_spawned(pids)
 
       expect { drawing.kill.join(5) }.not_to output.to_stderr_from_any_process
     end

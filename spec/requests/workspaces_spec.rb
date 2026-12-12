@@ -262,7 +262,6 @@ RSpec.describe "Workspaces", type: :request do
         }
 
         stored_file = StoredFile.find_by!(holder: workspace)
-        expect(workspace.reload.logo_original).not_to be_attached
         expect(stored_file.uploader).to eq(admin)
         expect(stored_file.edits).to eq("crop" => { "x" => 10, "y" => 20, "w" => 100, "h" => 100 })
       end
@@ -289,10 +288,12 @@ RSpec.describe "Workspaces", type: :request do
       context "with a logo attached" do
         it "purges logo and original when the source switches away from upload" do
           workspace = signed_in_owned_workspace(:with_logo)
+          create(:stored_file, uploader: workspace.owner, workspace:, holder: workspace)
           patch workspace_path(workspace), params: { avatar_source: "initials" }
           workspace.reload
           expect(workspace.logo).not_to be_attached
           expect(workspace.logo_original).not_to be_attached
+          expect(StoredFile.where(holder: workspace)).to be_empty
           expect(workspace.logo_source).to eq("initials")
         end
       end
@@ -344,7 +345,7 @@ RSpec.describe "Workspaces", type: :request do
           expect(response).to have_http_status(:unprocessable_content)
           workspace.reload
           expect(workspace.logo).not_to be_attached
-          expect(workspace.logo_original).not_to be_attached
+          expect(StoredFile.where(holder: workspace)).to be_empty
           expect(workspace.primary_color).not_to eq(999)
         end
 
@@ -465,6 +466,8 @@ RSpec.describe "Workspaces", type: :request do
         get stored_file_original_path(StoredFile.find_by!(holder: workspace).signed_id(purpose: :stored_file))
 
         expect(response).to have_http_status(:ok)
+        expect(response.headers["Content-Disposition"]).to start_with("attachment")
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.file(file_fixture("avatar.png")).hexdigest)
       end
 
       it "still gives an uploader who left the workspace their original, but no longer its cleaned copy" do
@@ -482,6 +485,8 @@ RSpec.describe "Workspaces", type: :request do
 
         expect(cleaned).to eq(404)
         expect(response).to have_http_status(:ok)
+        expect(response.headers["Content-Disposition"]).to start_with("attachment")
+        expect(Digest::SHA256.hexdigest(response.body)).to eq(Digest::SHA256.file(file_fixture("avatar.png")).hexdigest)
       end
 
       it "closes the logo's cleaned copy to its own uploader while the workspace is suspended" do

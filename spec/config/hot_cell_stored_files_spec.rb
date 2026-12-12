@@ -71,12 +71,17 @@ RSpec.describe "Stored files through a Hot Cell" do
     expect([ cleaned.content_type, cleaned.width, cleaned.height ]).to eq([ "image/jpeg", 16, 16 ])
   end
 
-  it "draws an SVG to a PNG in the cell, with the SVG loader opened only for the drawing" do
+  it "draws an SVG to a PNG in the cell, leaving the app's own SVG loader blocked" do
     svg = %(<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32"><rect width="64" height="32" fill="blue"/></svg>)
     allow(StoredFiles::HotCell::Svg::Draw).to receive(:enabled?).and_return(true)
+    performed = []
+    subscriber = ActiveSupport::Notifications.subscribe("perform.hot_cell") { |*, payload| performed << payload[:operation] }
 
     cleaned = StoredFile::SvgDrawing.draw(StringIO.new(svg))
 
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+    expect(performed).to eq([ "stored_files.svg.check" ])
     expect(cleaned).to have_attributes(content_type: "image/png", width: 64, height: 32)
+    expect { Vips::Image.new_from_buffer(svg, "") }.to raise_error(Vips::Error)
   end
 end
