@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.15-3
+
+### Fixed
+
+- `bin/sync` picks up where it stopped after a failed push or a PR that didn't open, instead of starting the merge over and dropping the conflicts you resolved.
+
 ## v2026.12.15-2
 
 ### Added
