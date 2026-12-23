@@ -51,10 +51,7 @@ RSpec.describe "Switch component accessibility and visual transition", type: :sy
 
       # One label wraps the whole switch, and no color-contrast exclude: the track and thumb count too.
       scope = [ "label" ]
-      expect(axe_clean_in_both_themes?(include: scope)).to(
-        be(true),
-        axe_violations_in_both_themes(include: scope).join("\n")
-      )
+      expect_aaa_in_both_themes(include: scope)
     end
 
     it "on scenario has role=switch and passes AAA in both themes" do
@@ -62,10 +59,7 @@ RSpec.describe "Switch component accessibility and visual transition", type: :sy
       expect(page).to have_css('input[role="switch"]')
 
       scope = [ "label" ]
-      expect(axe_clean_in_both_themes?(include: scope)).to(
-        be(true),
-        axe_violations_in_both_themes(include: scope).join("\n")
-      )
+      expect_aaa_in_both_themes(include: scope)
     end
   end
 
