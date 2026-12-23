@@ -17,11 +17,12 @@ module UI
 
     LAYOUTS = {
       stacked: "space-y-1",
-      inline: "flex flex-wrap items-baseline gap-x-2"
+      inline: "flex flex-wrap items-baseline gap-x-2",
+      aligned: "grid grid-cols-1 items-baseline gap-x-3 sm:grid-cols-[8rem_minmax(0,1fr)]"
     }.freeze
 
     # columns: 1, 2 or 3 on wide screens; always one on a phone
-    # layout:  :stacked puts the value under its label, :inline beside it
+    # layout:  :stacked (value under its label), :inline (beside it) or :aligned (beside it, lined up)
     def initialize(columns: 1, layout: :stacked, **html_attrs)
       @columns = columns
       @layout = layout.respond_to?(:to_sym) ? layout.to_sym : layout
