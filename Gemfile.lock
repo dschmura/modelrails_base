@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/dschmura/modelrails_ui.git
-  revision: 97aa9d028add2ffc978cc1e5393a125344442471
-  ref: 97aa9d028add2ffc978cc1e5393a125344442471
+  revision: 6d4ce15bad91f8da01f731d669ba098f1c0d5899
+  ref: 6d4ce15bad91f8da01f731d669ba098f1c0d5899
   specs:
     modelrails_ui (0.27.0)
       railties (>= 8.0)

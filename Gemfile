@@ -162,7 +162,7 @@ group :development do
   # moment the branch moves). Dev-only, so no production/runtime impact.
   # Setup: run `rails g modelrails_ui:agent_rules` to scaffold your local agent rules
   # (.modelrails_ui/ + a CLAUDE.md import — kept local, like CLAUDE.md itself).
-  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", ref: "97aa9d028add2ffc978cc1e5393a125344442471"
+  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", ref: "6d4ce15bad91f8da01f731d669ba098f1c0d5899"
 
   # Living documentation / component explorer for the vendored UI::* components
   # (scaffolded by `rails g modelrails_ui:lookbook`). Mounted at /lookbook in
