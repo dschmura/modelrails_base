@@ -66,6 +66,13 @@ en:
     input_otp:
       label: "One-time passcode"
       digit: "Digit %{index} of %{total}"
+    link:
+      new_tab: "(opens in a new tab)"
+    metadata_list:
+      # Read out in place of the dash an empty value shows.
+      none: "None"
+    meter:
+      readout: "%{value} of %{max}"
     navigation_menu:
       nav_label: "Main"
     qr_code:
@@ -85,6 +92,13 @@ en:
       open: "Open actions"
     spinner:
       loading: "Loading…"
+    stat:
+      up: "Up %{delta}"
+      down: "Down %{delta}"
+      flat: "Flat, %{delta}"
+      # Read out after the delta, in place of its color and icon.
+      good: "good"
+      bad: "bad"
     stepper:
       progress: "Progress"
       completed: "Completed"
