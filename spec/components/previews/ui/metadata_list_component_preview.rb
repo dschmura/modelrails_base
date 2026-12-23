@@ -32,7 +32,7 @@ module UI
     def inline
     end
 
-    # Every value starts at the same place, and a phone puts it under its label.
+    # Every value starts at the same place, or under its label when the list is narrow.
     def aligned
     end
 

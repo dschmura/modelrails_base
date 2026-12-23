@@ -30,12 +30,12 @@ RSpec.describe "Metadata list component", type: :system do
     expect(value_positions).to eq([ { "left" => 140, "below" => false } ] * 3)
   end
 
-  it "aligned puts each value under its label on a phone" do
-    with_viewport(390) do
-      visit "/rails/view_components/ui/metadata_list_component/aligned"
+  it "aligned puts each value under its label in a narrow list, however wide the screen" do
+    visit "/rails/view_components/ui/metadata_list_component/aligned"
+    expect(page).to have_css("dt", count: 3)
 
-      expect(page).to have_css("dt", count: 3)
-      expect(value_positions).to eq([ { "left" => 0, "below" => true } ] * 3)
-    end
+    page.execute_script("document.querySelector('dl').style.width = '18rem'")
+
+    expect(value_positions).to eq([ { "left" => 0, "below" => true } ] * 3)
   end
 end

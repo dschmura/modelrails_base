@@ -62,14 +62,14 @@ RSpec.describe "Operations activity ledger", type: :system do
            from: I18n.l(from, format: :ledger_short), to: I18n.l(to, format: :ledger_day))
   end
 
-  # Each value's place against its label and against the list, in pixels.
+  # Each value's width, and its place against its label and against the list, in pixels.
   def detail_positions
     page.evaluate_script(<<~JS)
       Array.from(document.querySelectorAll("details[open] dd"), (value) => {
         const list = value.closest("dl").getBoundingClientRect();
         const label = value.previousElementSibling.getBoundingClientRect();
         const box = value.getBoundingClientRect();
-        return { left: Math.round(box.left - list.left), below: box.top >= label.bottom };
+        return { left: Math.round(box.left - list.left), below: box.top >= label.bottom, roomy: box.width >= 160 };
       })
     JS
   end
@@ -102,22 +102,22 @@ RSpec.describe "Operations activity ledger", type: :system do
     rename_row.find("summary").click
 
     expect(page).to have_css("details[open] dd", count: 4)
-    expect(detail_positions).to eq([ { "left" => 140, "below" => false } ] * 4)
+    expect(detail_positions).to eq([ { "left" => 140, "below" => false, "roomy" => true } ] * 4)
   end
 
-  it "puts each value under its label on a phone, without splitting a word" do
-    ledger_scene
-    sign_in_operator
+  { "a phone" => 390, "a phone held sideways" => 667 }.each do |screen, width|
+    it "puts each value under its label on #{screen}, with room for its words" do
+      ledger_scene
+      sign_in_operator
 
-    with_viewport(390) do
-      visit operations_activity_logs_path
-      rename_row.find("summary").click
+      with_viewport(width) do
+        visit operations_activity_logs_path
+        rename_row.find("summary").click
 
-      expect(page).to have_css("details[open] dd", count: 4)
-      expect(detail_positions).to eq([ { "left" => 0, "below" => true } ] * 4)
-      tier = find("details[open] dd", exact_text: I18n.t("operations.activity_logs.index.details.tier_workspace"))
-      expect(tier.rect["height"]).to eq(tier.style("line-height")["line-height"].to_f)
-      page.scroll_to(0, 0)
+        expect(page).to have_css("details[open] dd", count: 4)
+        expect(detail_positions).to eq([ { "left" => 0, "below" => true, "roomy" => true } ] * 4)
+        page.scroll_to(0, 0)
+      end
     end
   end
 
