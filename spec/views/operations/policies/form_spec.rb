@@ -9,6 +9,11 @@ RSpec.describe "The form for editing a policy", type: :view do
     PolicyEdit.start(PolicyDocument.find("code_of_conduct")).tap { |edit| edit.assign_attributes(attributes) }
   end
 
+  # What the form sends for a section left on the standard wording.
+  def as_shown(sections)
+    sections.to_h { |section| [ section.key, { choice: "standard", digest: edit_with.sections.find { _1.key == section.key }.digest } ] }
+  end
+
   def show(edit = edit_with)
     Capybara.string(render("operations/policies/versions/form", edit: edit, url: "/publish-here"))
   end
@@ -78,6 +83,15 @@ RSpec.describe "The form for editing a policy", type: :view do
       filled_in = PolicyDocument.find("code_of_conduct").standard_version.sections.pluck("html")
       expect(standard).to eq(filled_in.map { |html| Capybara.string(html).text.squish })
       expect(standard.join).not_to match(/[{}]/)
+    end
+
+    it "sends which standard wording it showed, and keeps that out of a draft" do
+      edit = edit_with
+
+      digests = show(edit).all("[name$='[digest]']", visible: :all)
+
+      expect(digests.map(&:value)).to eq(edit.sections.map(&:digest))
+      expect(digests).to all(match_css("input[type=hidden][data-form-draft-ignore]", visible: :all))
     end
 
     it "says what the app fills in, and what each becomes now" do
@@ -202,8 +216,7 @@ RSpec.describe "The form for editing a policy", type: :view do
   describe "mistakes" do
     it "links each to its field, which says the same" do
       create(:policy_version)
-      sections = described_sections.to_h { |section| [ section.key, { choice: "standard" } ] }
-      edit = edit_with(sections_attributes: sections.merge(first_section.key => { choice: "own", own_text: "" }))
+      edit = edit_with(sections_attributes: as_shown(described_sections).merge(first_section.key => { choice: "own", own_text: "" }))
       edit.validate(:publish)
 
       page = show(edit)
@@ -239,7 +252,7 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
 
     it "says under a section's heading that it is new, where the link moves focus" do
-      edit = edit_with(agreement: "nobody", sections_attributes: described_sections.drop(1).to_h { |section| [ section.key, { choice: "standard" } ] })
+      edit = edit_with(agreement: "nobody", sections_attributes: as_shown(described_sections.drop(1)))
       edit.validate(:publish)
 
       page = show(edit)

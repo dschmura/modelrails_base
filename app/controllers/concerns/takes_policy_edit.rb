@@ -24,7 +24,7 @@ module TakesPolicyEdit
   end
 
   def sent_fields
-    sections = @document.sections.to_h { |section| [ section.key, %i[choice own_text included] ] }
+    sections = @document.sections.to_h { |section| [ section.key, %i[choice own_text included digest] ] }
     params.expect(policy_edit: [ :based_on, :note, :agreement, sections_attributes: sections ])
   end
 end

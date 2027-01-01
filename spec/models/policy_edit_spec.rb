@@ -100,6 +100,25 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "the digest of a section's standard wording" do
+    def digest_of(key) = section_in(described_class.start(club_document), key).digest
+
+    it "changes with what people would read, and only then" do
+      in_the_club do
+        first = digest_of("welcome")
+        expect(digest_of("welcome")).to eq(first)
+
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Good to see you, %{app_name}." })
+        reworded = digest_of("welcome")
+        I18n.backend.store_translations(I18n.default_locale, application: { name: "Another Club" })
+        renamed = digest_of("welcome")
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { welcome: "Hello" })
+
+        expect([ first, reworded, renamed, digest_of("welcome") ].uniq.size).to eq(4)
+      end
+    end
+  end
+
   describe "#app_changes" do
     def published(*keys)
       standard = club_document.standard_version.sections.select { |section| section["key"].in?(keys) }

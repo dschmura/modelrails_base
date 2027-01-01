@@ -38,6 +38,9 @@ class PolicyEdit
 
     def too_long? = source.length > LONGEST_TEXT
 
+    # Tells whether the standard wording still reads as it did when a form showed it.
+    def digest = Digest::SHA256.hexdigest([ heading, PolicyText.new(described.source).to_html ].to_json)
+
     def source = own? ? own_text.to_s : described.source
   end
 
