@@ -309,6 +309,38 @@ RSpec.describe "Workspace Members", type: :request do
     end
   end
 
+  describe "GET /workspaces/:workspace_slug/members/:id" do
+    it "answers the role frame with the role as it stands" do
+      workspace = signed_in_owner.workspace
+      target = add_member(workspace)
+      frame = ActionView::RecordIdentifier.dom_id(target, :role)
+
+      get workspace_member_path(workspace, target), headers: { "Turbo-Frame" => frame }
+
+      expect(Capybara.string(response.body)).to have_css("turbo-frame##{frame}", text: target.role.name)
+    end
+
+    it "goes to the members list outside the role frame" do
+      workspace = signed_in_owner.workspace
+      target = add_member(workspace)
+
+      get workspace_member_path(workspace, target)
+
+      expect(response).to redirect_to(workspace_members_path(workspace))
+    end
+
+    it "shows a role to a member who can't change it, as the list does" do
+      workspace = create(:membership, :owner).workspace
+      target = add_member(workspace)
+      sign_in_as(add_member(workspace))
+      frame = ActionView::RecordIdentifier.dom_id(target, :role)
+
+      get workspace_member_path(workspace, target), headers: { "Turbo-Frame" => frame }
+
+      expect(Capybara.string(response.body)).to have_css("turbo-frame##{frame}", text: target.role.name)
+    end
+  end
+
   describe "GET /workspaces/:workspace_slug/members/:id/edit" do
     it "renders the role change form" do
       workspace = signed_in_owner.workspace
@@ -316,6 +348,9 @@ RSpec.describe "Workspace Members", type: :request do
 
       get edit_workspace_member_path(workspace, target)
       expect(response).to have_http_status(:ok)
+      expect(Capybara.string(response.body)).to have_link(
+        I18n.t("workspaces.members.edit.cancel"), href: workspace_member_path(workspace, target)
+      )
     end
   end
 

@@ -143,6 +143,7 @@ en:
         title: "Change role"
         role_label: "Role"
         submit: "Save"
+        cancel: "Cancel"
       update:
         success: "Role updated."
         cannot_demote_last_owner: "You can't demote the last owner. Transfer ownership or promote another owner first."

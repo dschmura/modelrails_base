@@ -27,6 +27,7 @@
         </div>
 
         <%= form.submit t("workspaces.members.edit.submit") %>
+        <%= link_to t("workspaces.members.edit.cancel"), workspace_member_path(@workspace, @membership), class: "btn-secondary" %>
       <% end %>
     <% end %>
   </div>
