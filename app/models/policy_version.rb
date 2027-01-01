@@ -16,6 +16,9 @@ class PolicyVersion < ApplicationRecord
 
   def self.current(policy_key) = of(policy_key).newest_first.first
 
+  # For a list, which shows no words: they can be long.
+  def self.current_without_words(policy_key) = select(column_names - %w[sections]).current(policy_key)
+
   def self.agreement_in_force(policy_key)
     number, since = of(policy_key).newest_first.pick(:number, :agreement_since)
     [ number, since ] if since
