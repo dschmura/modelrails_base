@@ -2,6 +2,8 @@ en:
   policy_documents:
     code_of_conduct:
       about: "About this code"
+    agreement:
+      changed: "These words changed while you were reading, so please read them again. Nothing was recorded."
     policy_edit:
       no_sections: "Keep at least one section."
       empty: "%{heading} is empty. Write something, or switch the section off."

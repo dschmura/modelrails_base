@@ -1,6 +1,18 @@
 <% content_for(:title) { t(".title") } %>
 
 <section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <% if flash[:words_changed] %>
+    <%# The layout without navigation shows no toasts, so the message is here and takes focus. %>
+    <div role="group" tabindex="-1" autofocus aria-labelledby="words-changed" class="mb-8 rounded-lg focus-ring">
+      <%= render UI::AlertComponent.new(tone: :warning, role: :note) do |alert| %>
+        <% alert.with_alert_description do %>
+          <p id="words-changed"><%= t("policy_documents.agreement.changed") %></p>
+          <%= tag.p @version.note, lang: @version.locale if @version.note.present? %>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+
   <%= render "policies/versions/version", version: @version %>
 
   <% if @version.persisted? %>
