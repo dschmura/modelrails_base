@@ -8,9 +8,10 @@
 
 <% if newest_first.any? %>
   <ol role="list" class="mt-4 divide-y divide-border">
-    <% newest_first.zip(newest_first.drop(1)).each do |version, earlier| %>
+    <% newest_first.zip(newest_first.drop(1)).each do |version, listed| %>
       <% published_on = version.published_at.to_date %>
-      <% changed = version.changed_headings(since: earlier || version.previous) %>
+      <% earlier = listed&.number == version.number - 1 ? listed : version.previous %>
+      <% changed = earlier ? version.changed_headings(since: earlier) : [] %>
       <li class="py-5 text-text-body">
         <div class="flex flex-wrap items-center gap-x-4">
           <%= link_to t("policy_documents.history.number", number: version.number), path.call(version),

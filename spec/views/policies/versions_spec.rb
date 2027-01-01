@@ -88,6 +88,18 @@ RSpec.describe "How a policy version and its history look", type: :view do
       expect(page).to have_css("h2", exact_text: "Us <em>& you</em>")
     end
 
+    it "never names the publisher" do
+      publisher = create(:user, first_name: "Ana", last_name: "Ruiz")
+      version = create(:policy_version, publisher: publisher)
+
+      show(version)
+
+      expect(version.publisher_name).to eq("Ana Ruiz")
+      expect(page).to have_css("h1")
+      expect(rendered).not_to match(/Ana|Ruiz/)
+      expect(rendered).not_to include(publisher.email_address)
+    end
+
     it "says nothing about its state unless told" do
       show(create(:policy_version))
 
@@ -149,9 +161,9 @@ RSpec.describe "How a policy version and its history look", type: :view do
     end
 
     it "leaves no empty line when a version has no note" do
-      show([ publish(1, note: nil) ])
+      show([ publish(1), publish(2, note: nil) ])
 
-      expect(page).to have_css("li p")
+      expect(row(2)).to have_css("p")
       expect(page.all("li p").map(&:text).map(&:squish)).to all(be_present)
     end
 
@@ -162,7 +174,12 @@ RSpec.describe "How a policy version and its history look", type: :view do
       show([ second, first ])
 
       expect(row(2)).to have_css("p", exact_text: words("history.changed_html", names: "Photos"), normalize_ws: true)
-      expect(row(1)).to have_css("p", exact_text: words("history.changed_html", names: "About and Photos"), normalize_ws: true)
+    end
+
+    it "doesn't say what a first version changed, since nothing came before it" do
+      show([ publish(1, note: "First") ])
+
+      expect(row(1).all("p").map(&:text)).to eq([ "First" ])
     end
 
     it "says nothing about sections when none changed" do
@@ -171,7 +188,7 @@ RSpec.describe "How a policy version and its history look", type: :view do
 
       show([ second, first ])
 
-      expect(row(1)).to have_css("p", count: 1)
+      expect(row(2)).to have_css("time")
       expect(row(2)).to have_no_css("p")
     end
 
@@ -184,13 +201,24 @@ RSpec.describe "How a policy version and its history look", type: :view do
       expect(row(2)).to have_css("p", exact_text: words("history.changed_html", names: "Photos"), normalize_ws: true)
     end
 
+    it "compares a version with the one before it, though the list skips that one" do
+      first = publish(1, section("about"), section("photos"))
+      publish(2, section("about", html: "<p>New</p>"), section("photos"))
+      third = publish(3, section("about", html: "<p>New</p>"), section("photos", html: "<p>New</p>"))
+
+      show([ third, first ])
+
+      expect(row(3)).to have_css("p", exact_text: words("history.changed_html", names: "Photos"), normalize_ws: true)
+    end
+
     it "marks stored words with their language" do
-      version = publish(1, note: "First")
+      publish(1)
+      version = publish(2, note: "Second")
       allow(version).to receive(:locale).and_return(:fr)
 
       show([ version ])
 
-      expect(page).to have_css("li p[lang=fr]", exact_text: "First")
+      expect(page).to have_css("li p[lang=fr]", exact_text: "Second")
       expect(page).to have_css("li p [lang=fr]", exact_text: "About")
     end
 
