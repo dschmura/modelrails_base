@@ -484,9 +484,8 @@ If you list your own sections, the template's specs expect some of them:
   page: `expected.heading`, `intro`, `reporting.body`, `reporting.reach_html` and
   `consequences.scope`, all under `code_of_conduct`. You can reword them. If your
   list leaves one out, change the examples that look for it.
-- The specs for the editor write in a section named `about`, and some expect it
-  to come first, or expect another named `expected`. Keep those two names in
-  your list, or change the specs.
+- The specs for the editor take the first two sections of your list, whatever
+  their names. With only one section, change the examples that use the second.
 
 ### Fork seams — method overrides
 
