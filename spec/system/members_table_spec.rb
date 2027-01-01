@@ -150,11 +150,25 @@ RSpec.describe "Members table", type: :system do
   end
 
   describe "demoting the last owner via inline edit (SEC-1)" do
+    it "shows the only owner's role as text, with nothing to change it" do
+      owner = signed_in_owner
+
+      visit workspace_members_path(owner.workspace)
+
+      within "##{ActionView::RecordIdentifier.dom_id(owner)}" do
+        expect(page).to have_text(owner.role.name)
+        expect(page).to have_no_link(I18n.t("workspaces.members.index.edit_role_aria", name: owner.user.full_name))
+      end
+    end
+
+    # The other owner steps down and the page has not heard yet, so update_columns skips the broadcast.
     it "announces the refusal in a toast and leaves the role unchanged" do
       owner = signed_in_owner
       seed_assignable_roles
+      other_owner = add_member(owner.workspace, role: :owner)
 
       visit workspace_members_path(owner.workspace)
+      other_owner.update_columns(role_id: Role.system_default!("admin").id)
       within "##{ActionView::RecordIdentifier.dom_id(owner)}" do
         click_link I18n.t("workspaces.members.index.edit_role_aria", name: owner.user.full_name)
         select "Admin", from: I18n.t("workspaces.members.edit.role_label")

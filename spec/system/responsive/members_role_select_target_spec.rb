@@ -13,13 +13,14 @@ RSpec.describe "Inline role select target size", type: :system do
   it "keeps the select at or above the 44px floor on both axes" do
     owner_membership = create(:membership, :owner, user: create(:user), workspace: create(:workspace))
     %w[admin member viewer].each { |slug| Role.system_default!(slug) }
+    member = create(:membership, user: create(:user), workspace: owner_membership.workspace)
     sign_in_via_cookie(owner_membership.user)
 
     with_viewport(ResponsiveViewport::PHONE) do
       visit workspace_members_path(owner_membership.workspace)
 
-      within "##{ActionView::RecordIdentifier.dom_id(owner_membership)}" do
-        click_link I18n.t("workspaces.members.index.edit_role_aria", name: owner_membership.user.full_name)
+      within "##{ActionView::RecordIdentifier.dom_id(member)}" do
+        click_link I18n.t("workspaces.members.index.edit_role_aria", name: member.user.full_name)
         expect(page).to have_css("#membership_role_id")
       end
 
