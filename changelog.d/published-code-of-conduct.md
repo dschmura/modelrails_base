@@ -7,3 +7,7 @@
 
 - Public pages for a policy's published versions, at `/policies/code-of-conduct/versions`. They return 404 while the code of conduct is off and until a version is published, and there is no screen for publishing yet.
 - Once a version of the code of conduct is published, that version decides who is asked to agree again. Until then `revised_on` decides, by the day, as before.
+
+### Fixed
+
+- With a `revised_on` in the future, someone who agreed was sent back to the code of conduct page each time, until that day. Now they can carry on, and are asked again when the day comes.

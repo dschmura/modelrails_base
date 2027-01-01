@@ -103,6 +103,10 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
     def member_who_just_agreed = create(:user, code_of_conduct_accepted_at: Time.current)
 
+    def date_the_standard_words(date)
+      allow(User).to receive(:code_of_conduct_revised_on).and_return(date)
+    end
+
     def reads_of_versions
       reads = []
       record = ->(event) { reads << event.payload[:sql] if event.payload[:sql].include?("policy_versions") && !event.payload[:cached] }
@@ -159,6 +163,34 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       open_settings
 
       expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "lets someone carry on once they agree to words dated ahead, and asks again when that day comes" do
+      date_the_standard_words(Date.tomorrow)
+      sign_in(create(:user))
+      open_settings
+      expect(response).to redirect_to(code_of_conduct_path)
+
+      patch code_of_conduct_path
+      open_settings
+      expect(response).to have_http_status(:ok)
+
+      travel 1.day
+      open_settings
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "asks nobody who has agreed, before or after that day, when a first version over words dated ahead asks nobody" do
+      date_the_standard_words(Date.tomorrow)
+      sign_in(create(:user, code_of_conduct_accepted_at: 1.year.ago))
+      publish_asking("nobody")
+
+      open_settings
+      expect(response).to have_http_status(:ok)
+
+      travel 2.days
+      open_settings
+      expect(response).to have_http_status(:ok)
     end
 
     it "reads the versions once for a page, and not their words" do

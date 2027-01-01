@@ -150,13 +150,15 @@ class User < ApplicationRecord
   end
 
   # While nothing is published, the date in config/locales/en/code_of_conduct.en.yml decides, by the day.
+  # A date still ahead asks nobody who has agreed until it comes.
   def accepted_code_of_conduct?
     return false unless code_of_conduct_accepted_at
 
     _number, since = PolicyVersion.agreement_in_force("code_of_conduct")
     return code_of_conduct_accepted_at >= since if since
 
-    code_of_conduct_accepted_at.to_date >= self.class.code_of_conduct_revised_on
+    revised_on = self.class.code_of_conduct_revised_on
+    revised_on.future? || code_of_conduct_accepted_at.to_date >= revised_on
   end
 
   def accept_code_of_conduct!
