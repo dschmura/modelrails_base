@@ -15,7 +15,7 @@ class DatabaseBackup
     if env["BACKUP_PATH"].present?
       Folder.new(env["BACKUP_PATH"], apart_from: Rails.root.join("storage"), **retention_from(env["BACKUP_RETENTION_DAYS"]))
     elsif env["OBJECT_STORAGE_BUCKET"].present?
-      Bucket.new
+      Bucket.new(**retention_from(env["BACKUP_RETENTION_DAYS"]).slice(:retention))
     end
   end
 

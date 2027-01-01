@@ -119,6 +119,11 @@ A server you run yourself, such as Garage, usually also needs
   `backups/` after 30 days, or whatever window you want. The bucket deletes old
   backups, not the app, which is what lets the key go without delete
   permission.
+- **The number people read:** set `BACKUP_RETENTION_DAYS` under `env.clear` to
+  the rule's number. With a bucket it deletes nothing; it is only the number the
+  privacy policy can state. Without it the policy can only say that backups are
+  kept for a limited time and then deleted. Without the rule, neither sentence
+  is true.
 
 Each backup is `backups/<deployment>/<time>.tar.gz`, and
 `backups/<deployment>/latest` names the newest. The deployment is

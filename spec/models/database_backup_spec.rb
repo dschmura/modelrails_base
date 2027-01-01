@@ -269,6 +269,15 @@ RSpec.describe DatabaseBackup do
       end
     end
 
+    it "knows how long a bucket's rule keeps backups only when told a number, and never guesses 30" do
+      told, *untold = [ "60", nil, "", "abc", "0" ].map do |value|
+        described_class.destination({ "OBJECT_STORAGE_BUCKET" => "app-backups", "BACKUP_RETENTION_DAYS" => value }.compact)
+      end
+
+      expect(told.retention).to eq(60.days)
+      expect(untold.map(&:retention)).to all(be_nil)
+    end
+
     it "ignores the retention when a bucket is the destination, which prunes by its own rule" do
       destination = described_class.destination({ "OBJECT_STORAGE_BUCKET" => "app-backups", "BACKUP_RETENTION_DAYS" => "abc" })
 
