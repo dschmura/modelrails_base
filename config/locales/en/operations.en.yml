@@ -244,7 +244,7 @@ en:
       start_from: "Start from this version"
       index:
         title: "Policies"
-        description: "What people using this app are asked to follow, and the version that is current."
+        description: "What this app tells the people who use it, and the version of each that is current."
       policy:
         # _html: %{date} carries a <time> element.
         current_html: "Version %{number}, %{date}, by %{name}"

@@ -171,8 +171,9 @@ Reach for `bin/kamal console` only when you mean to change something.
   `ACCESS_REQUESTS` is on. Pending requests first; admit lets the address sign
   up, decline closes the request. Operators get a daily count by email; see
   [Access requests](users-and-workspaces#access-requests).
-- **Policies** (`/operations/policies`) — the code of conduct: which version is
-  current, when it was published and by whom, with its editor and its history.
+- **Policies** (`/operations/policies`) — the code of conduct and the privacy
+  policy: which version is current, when it was published and by whom, with its
+  editor and its history.
   See [Editing a policy](#editing-a-policy).
 - **Operators** (`/operations/operatorships`) — who can do all this, and who
   granted them. Granting takes an email that must already belong to a user;
@@ -242,8 +243,15 @@ the switch.
 
 Open **Policies** and choose **Edit**. For each section, keep the standard
 wording, write your own, or switch the section off. **Preview** opens the result
-in a new tab and publishes nothing. Before you publish, choose whether everyone
-is asked to agree again. From the second version on, also say what changed.
+in a new tab and publishes nothing. From the second version on, say what changed
+before you publish.
+
+- **The code of conduct** also asks whether everyone has to agree again.
+- **The privacy policy** also asks how long deleted things are kept, under
+  "Deleted things". If you write your own words there, the page says the time on a
+  line beside them. Its last two sections are promises, and people see them only
+  once you publish. The one on closing an account is there only while
+  `OPERATOR_CONTACT` is set.
 
 The standard wording is a starting point, not legal advice.
 
@@ -254,12 +262,14 @@ next publish, even if its words were your own; they stay in the history.
 
 What publishing does:
 
-- **The new version becomes the current one.** People read it at
-  `/code-of-conduct`. You can edit and publish while `CODE_OF_CONDUCT` is off,
-  and only operators can open the versions until you turn it on.
+- **The new version becomes the current one.** People read the privacy policy at
+  `/privacy` and the code of conduct at `/code-of-conduct`. You can publish the
+  code of conduct while `CODE_OF_CONDUCT` is off, and only operators can open its
+  versions until you turn it on.
 - **A version is never edited.** To fix a mistake, publish another version.
   Earlier ones stay in the history. While `CODE_OF_CONDUCT` is on, anyone can
-  read them at `/policies/code-of-conduct/versions`, each with its note and any
+  read them at `/policies/code-of-conduct/versions`, and those of the privacy
+  policy at `/policies/privacy/versions` at any time, each with its note and any
   contact address it showed. Those pages don't say who published; the
   operators' history does.
 - **The sections stay as they read that day.** A later change to the locale files,
@@ -271,7 +281,8 @@ What publishing does:
 The words the template adds for policies, such as "Last updated", are in
 `config/locales/en/policy_documents.en.yml` under `policy_documents.*`. The
 labels on the operators' own pages are under `operations.policies.*`. The
-standard wording is still in `config/locales/en/code_of_conduct.en.yml`.
+standard wording is in `config/locales/en/code_of_conduct.en.yml` and
+`config/locales/en/privacy_policy.en.yml`.
 
 ### After a bad publish
 
@@ -329,7 +340,7 @@ Backups made before then still hold it, whichever you did.
 
 The purge reads the versions that hold a time to keep [every time people were
 promised](architecture#deletion), so removing one can delete someone's work
-early. No screen publishes such a version yet.
+early. Every version of the privacy policy published in the app is one.
 
 If one was removed anyway, the next version that holds a time still says what
 held just before it, so that promise is kept. These are lost: the time of the
