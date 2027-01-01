@@ -434,4 +434,193 @@ RSpec.describe PolicyEdit do
       end
     end
   end
+
+  describe "#publish" do
+    def publishable_edit(agreement: "everyone", **attributes)
+      described_class.start(PolicyDocument.find("code_of_conduct")).tap do |edit|
+        edit.assign_attributes(agreement: agreement, **attributes)
+      end
+    end
+
+    def published_since(version)
+      message("published_since", name: version.publisher_name || message("someone"), number: version.number,
+        date: I18n.l(version.published_at.to_date, format: :long))
+    end
+
+    def someone_publishes_after_the_checks
+      allow(PolicyVersion).to receive(:from_sections).and_wrap_original do |original, *args, **options|
+        create(:policy_version, number: 1) if PolicyVersion.none?
+        original.call(*args, **options)
+      end
+    end
+
+    def statements
+      seen = []
+      record = ->(*, payload) { seen << payload.slice(:sql, :cached) unless payload[:name] == "SCHEMA" }
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") { yield }
+      seen
+    end
+
+    it "saves the first version, with who published it and when" do
+      freeze_time
+      operator = create(:user, first_name: "Ana", last_name: "Ruiz")
+
+      version = publishable_edit.publish(by: operator)
+
+      expect(version).to be_persisted.and have_attributes(
+        policy: "code_of_conduct", number: 1, published_at: Time.current, agreement_since: Time.current,
+        publisher: operator, publisher_name: "Ana Ruiz"
+      )
+      expect(version.sections).to eq(PolicyDocument.find("code_of_conduct").standard_version.sections)
+    end
+
+    it "asks everyone again from the moment a new version is published" do
+      create(:policy_version, number: 1, published_at: 2.days.ago, agreement_since: 2.days.ago)
+      edit = publishable_edit(agreement: "everyone", note: "New rules")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version).to have_attributes(number: 2, note: "New rules", agreement_since: version.published_at)
+      expect(version.published_at).to be_within(1.minute).of(Time.current)
+    end
+
+    it "asks nobody again when the operator says so" do
+      asked = create(:policy_version, number: 1, published_at: 2.days.ago, agreement_since: 2.days.ago)
+      edit = publishable_edit(agreement: "nobody", note: "Fixed a typo")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version.agreement_since).to eq(asked.agreement_since)
+    end
+
+    it "keeps the date of the standard wording when a first version asks nobody" do
+      edit = publishable_edit(agreement: "nobody")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version.agreement_since).to eq(User.code_of_conduct_revised_on.in_time_zone)
+    end
+
+    it "counts from publishing when a first version asks nobody and the standard wording has no date" do
+      allow(User).to receive(:code_of_conduct_revised_on).and_return(nil)
+      edit = publishable_edit(agreement: "nobody")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version.agreement_since).to eq(version.published_at)
+    end
+
+    it "numbers a version after the one in the database, not after the number the form sent" do
+      edit = publishable_edit(based_on: 3, note: "Shorter")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version.number).to eq(1)
+    end
+
+    it "saves nothing while something is missing" do
+      edit = publishable_edit(agreement: nil)
+
+      result = edit.publish(by: create(:user))
+
+      expect(result).to be_nil
+      expect(edit.errors.full_messages).to eq([ message("no_agreement") ])
+      expect(PolicyVersion.count).to eq(0)
+    end
+
+    it "saves nothing over a version published since the edit began" do
+      edit = publishable_edit
+      newer = create(:policy_version, number: 1)
+
+      result = edit.publish(by: create(:user))
+
+      expect(result).to be_nil
+      expect(edit.errors.full_messages).to eq([ published_since(newer) ])
+      expect(PolicyVersion.all).to eq([ newer ])
+    end
+
+    it "saves nothing over a version published while this one was being checked" do
+      someone_publishes_after_the_checks
+      edit = publishable_edit
+
+      result = edit.publish(by: create(:user))
+
+      expect(result).to be_nil
+      expect(edit.errors.full_messages).to eq([ published_since(PolicyVersion.sole) ])
+      expect(ActivityLog.where(action: "policy.published")).to be_empty
+    end
+
+    it "counts a number that is already taken as published since" do
+      edit = publishable_edit
+      newer = create(:policy_version, number: 1)
+      unseen = ->(_policy) { }
+      allow(PolicyVersion).to receive(:current).and_invoke(unseen, unseen, PolicyVersion.method(:current))
+
+      result = edit.publish(by: create(:user))
+
+      expect(result).to be_nil
+      expect(edit.errors.full_messages).to eq([ published_since(newer) ])
+      expect(PolicyVersion.all).to eq([ newer ])
+    end
+
+    it "reads the current version from the database first thing in the transaction, past the copy a request keeps" do
+      operator = create(:user)
+      create(:policy_version, number: 1)
+
+      seen = PolicyVersion.cache do
+        edit = publishable_edit(note: "Shorter")
+        statements { edit.publish(by: operator) }
+      end
+
+      opened = seen.index { |statement| statement[:sql].start_with?("SAVEPOINT") }
+      expect(seen[opened + 1][:sql]).to match(/\ASELECT .*policy_versions/)
+      expect(seen[opened + 1][:cached]).to be_falsey
+    end
+
+    it "takes the time only after the read that may have waited" do
+      freeze_time
+      operator = create(:user)
+      edit = publishable_edit
+      allow(PolicyVersion).to receive(:current).and_wrap_original do |original, *args|
+        original.call(*args).tap { travel 1.minute }
+      end
+
+      version = edit.publish(by: operator)
+
+      expect(version.published_at).to eq(Time.current)
+    end
+
+    it "logs who published which version, for operators only" do
+      operator = create(:user, first_name: "Ana", last_name: "Ruiz")
+      workspace = create(:workspace)
+      create(:policy_version, number: 1)
+
+      version = publishable_edit(note: "Shorter").publish(by: operator)
+
+      row = ActivityLog.find_by!(action: "policy.published")
+      expect(row).to have_attributes(
+        actor: operator, actor_name: "Ana Ruiz", trackable: version, visibility: "admin", workspace_id: nil,
+        metadata: { "changes" => { I18n.t("policy_documents.code_of_conduct.title") => [ 1, 2 ] } }
+      )
+      expect(ActivityLog.for_operations_feed).to include(row)
+      expect(ActivityLog.for_workspace_feed(workspace, projects: Project.all)).not_to include(row)
+    end
+
+    it "logs the first version as coming after number 0, the standard wording" do
+      publishable_edit.publish(by: create(:user))
+
+      changes = ActivityLog.find_by!(action: "policy.published").metadata["changes"]
+      expect(changes.values).to eq([ [ 0, 1 ] ])
+    end
+
+    it "saves nothing when the log can't be written" do
+      operator = create(:user)
+      edit = publishable_edit
+      allow(ActivityLog).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
+
+      expect { edit.publish(by: operator) }.to raise_error(ActiveRecord::RecordInvalid)
+
+      expect(PolicyVersion.count).to eq(0)
+    end
+  end
 end

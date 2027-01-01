@@ -72,8 +72,7 @@ class PolicyEdit
   def stale? = newer_version.present?
 
   def newer_version
-    current = PolicyVersion.uncached { PolicyVersion.current(document.key) }
-    current if current && current.number != based_on.to_i
+    newer_than_this(read_current)
   end
 
   # Only for a valid edit: text that can't be read raises here.
@@ -81,7 +80,57 @@ class PolicyEdit
     PolicyVersion.from_sections(sections, policy: document.key, number: based_on.to_i + 1, note: note)
   end
 
+  # The saved version, or nil with the reason in errors.
+  def publish(by:)
+    return unless valid?(:publish)
+
+    version = to_version
+    begin
+      PolicyVersion.transaction { save_and_log(version, by: by) }
+    rescue ActiveRecord::RecordNotUnique
+      refuse_as_stale(newer_version || raise)
+    end
+  end
+
   private
+
+  def read_current = PolicyVersion.uncached { PolicyVersion.current(document.key) }
+
+  def newer_than_this(current)
+    current if current && current.number != based_on.to_i
+  end
+
+  # The uncached read takes the write lock, opening the transaction doesn't. A time from before that wait is too early.
+  def save_and_log(version, by:)
+    current = read_current
+    newer = newer_than_this(current)
+    return refuse_as_stale(newer) if newer
+
+    now = Time.current
+    version.update!(
+      number: current&.number.to_i + 1, publisher: by, published_at: now, agreement_since: agreement_since(current, now)
+    )
+    log(version, after: current, by: by)
+    version
+  end
+
+  def agreement_since(current, now)
+    return now if agreement == "everyone"
+
+    current&.agreement_since || document.standard_agreement_since || now
+  end
+
+  def log(version, after:, by:)
+    ActivityLog.create!(
+      action: "policy.published", actor: by, trackable: version, visibility: "admin", workspace_id: nil,
+      metadata: { changes: { document.title => [ after&.number.to_i, version.number ] } }
+    )
+  end
+
+  def refuse_as_stale(newer)
+    add_published_since(newer)
+    nil
+  end
 
   def some_section_is_shown
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_sections")) if sections.none?(&:shown?)
@@ -129,8 +178,11 @@ class PolicyEdit
   end
 
   def nobody_published_since
-    newer = newer_version or return
+    newer = newer_version
+    add_published_since(newer) if newer
+  end
 
+  def add_published_since(newer)
     errors.add(:base, I18n.t(
       "policy_documents.policy_edit.published_since",
       name: newer.publisher_name.presence || I18n.t("policy_documents.policy_edit.someone"),
