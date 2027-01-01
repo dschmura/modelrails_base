@@ -2,8 +2,7 @@ class TakeInviteeNamesAndNotesOutOfActivityLogs < ActiveRecord::Migration[8.2]
   # Each batch commits by itself, so other writes get their turn; a run that stopped halfway can be run again.
   disable_ddl_transaction!
 
-  # Relation-level, because ActivityLog rows are read-only: this removes two private values
-  # the app should never have copied, and the log stays closed to the rest of the code.
+  # A model of its own, because ActivityLog's rows are read-only once saved.
   class MigrationActivityLog < ActiveRecord::Base
     self.table_name = "activity_logs"
   end
