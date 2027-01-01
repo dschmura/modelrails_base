@@ -70,39 +70,6 @@ en:
         extensible:
           title: "Forker-friendly"
           description: "Clear seams for extension. Add your resource types, custom roles, and domain logic on a solid foundation."
-    privacy:
-      title: "Privacy Policy"
-      intro: "This privacy policy describes how ModelRails handles your information. We are committed to protecting your privacy and being transparent about our practices."
-      collection:
-        title: "Information we collect"
-        items:
-          - "Account information (name, email address) when you sign up"
-          - "Authentication data (encrypted passwords, OAuth tokens)"
-          - "Usage data (workspace activity, project interactions)"
-          - "Technical data (IP address, browser type, session information)"
-      usage:
-        title: "How we use your information"
-        items:
-          - "To provide and maintain your account"
-          - "To authenticate your identity"
-          - "To send transactional emails (verification, password reset)"
-          - "To track workspace activity for your audit trail"
-      sharing:
-        title: "Data sharing"
-        description: "We do not sell your personal information. We share data only as necessary to provide our services, comply with legal obligations, or protect our rights."
-      security:
-        title: "Data security"
-        description: "We implement industry-standard security measures including encrypted passwords, secure session management, rate-limited authentication, and sensitive data filtering in activity logs."
-      rights:
-        title: "Your rights"
-        items:
-          - "Access your personal data"
-          - "Correct inaccurate information"
-          - "Request deletion of your account"
-          - "Export your data"
-      contact_text: "For privacy-related inquiries, please visit our"
-      contact_link: "contact page"
-      updated: "Last updated"
     contact:
       title: "Contact Us"
       hero:
