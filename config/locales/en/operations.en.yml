@@ -237,6 +237,22 @@ en:
         create:
           success: "Declined."
           already_decided: "That request was already answered."
+    policies:
+      no_name: "someone whose name wasn't recorded"
+      publisher: "Published by %{name}"
+      index:
+        title: "Policies"
+        description: "What people using this app are asked to follow, and the version that is current."
+      policy:
+        # _html: %{date} carries a <time> element.
+        current_html: "Version %{number}, %{date}, by %{name}"
+        standard: "Standard wording, not reviewed yet"
+        hidden: "People don't see this, because CODE_OF_CONDUCT is off"
+        changed: "Something this policy mentions has changed: %{names}"
+        # One for each name in PolicyFacts.
+        mentions:
+          app_name: "the app's name"
+          operator_contact: "the contact for reports"
   # First app-level override of a humanized attribute name — must match
   # workspaces.new.owner_email above, or the error summary names a field the
   # form doesn't. See i18n.md (ignore_unused caveat) for why.

@@ -1,0 +1,30 @@
+<%# locals: (document:, version:) -%>
+<% mentioned = version&.facts.to_h %>
+<% changed = PolicyFacts.current.filter_map { |name, value| name if mentioned.key?(name) && mentioned[name] != value } %>
+<%= ui :list_group_item, class: "flex-col items-start gap-1" do %>
+  <%= tag.h2 document.title, lang: I18n.default_locale, class: "text-base font-semibold text-text-heading" %>
+  <p class="text-text-body">
+    <% if version %>
+      <% published_on = version.published_at.to_date %>
+      <%= t("operations.policies.policy.current_html",
+            number: version.number,
+            date: tag.time(l(published_on, format: :long), datetime: published_on.iso8601),
+            name: version.publisher_name.presence || t("operations.policies.no_name")) %>
+    <% else %>
+      <%= t("operations.policies.policy.standard") %>
+    <% end %>
+  </p>
+  <% unless document.available? %>
+    <p class="flex items-start gap-2 text-text-body">
+      <%= icon(:information_circle, size: :sm, class: "mt-0.5 shrink-0 text-info-icon") %>
+      <%= t("operations.policies.policy.hidden") %>
+    </p>
+  <% end %>
+  <% if changed.any? %>
+    <p class="flex items-start gap-2 text-text-body">
+      <%= icon(:exclamation_triangle, size: :sm, class: "mt-0.5 shrink-0 text-warning-icon") %>
+      <%= t("operations.policies.policy.changed",
+            names: changed.map { |name| t("operations.policies.policy.mentions.#{name}") }.to_sentence) %>
+    </p>
+  <% end %>
+<% end %>
