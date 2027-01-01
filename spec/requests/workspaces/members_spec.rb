@@ -584,6 +584,33 @@ RSpec.describe "Workspace Members", type: :request do
       expect(response).to redirect_to(workspace_members_path(owner.workspace))
       expect(flash[:notice]).to eq(I18n.t("workspaces.members.ownership_transfers.create.transferred"))
     end
+
+    it "refuses an owner transferring to themselves, instead of saying it worked" do
+      owner = signed_in_owner
+
+      post workspace_member_ownership_transfer_path(owner.workspace, owner)
+
+      expect(flash[:notice]).not_to eq(I18n.t("workspaces.members.ownership_transfers.create.transferred"))
+      expect(flash[:alert]).to be_present
+      expect(owner.reload.role).to eq(Role.system_default!("owner"))
+    end
+
+    it "offers the transfer on active members who aren't owners, and nobody else" do
+      owner = signed_in_owner
+      workspace = owner.workspace
+      member = add_member(workspace)
+      deactivated = add_member(workspace)
+      deactivated.update!(discarded_at: Time.current)
+      other_owner = add_member(workspace, role: :owner)
+
+      get workspace_members_path(workspace)
+
+      page = Capybara.string(response.body)
+      offered = [ owner, member, deactivated, other_owner ].select do |membership|
+        page.has_button?(I18n.t("workspaces.members.index.transfer_ownership_aria", name: membership.user.full_name))
+      end
+      expect(offered).to eq([ member ])
+    end
   end
 
   describe "member authorization" do

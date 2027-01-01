@@ -138,6 +138,10 @@ en:
         leave_title: "Leave %{workspace_name}?"
         leave_message: "You lose access to %{workspace_name} right away and are removed from all of its %{projects}."
         leave_action: "Leave"
+      transfer_dialog:
+        title: "Transfer ownership to %{name}?"
+        message: "%{name} becomes an owner of %{workspace_name}, and you become an admin. Only an owner can make you an owner again."
+        action: "Transfer ownership"
       edit:
         title: "Change role"
         role_label: "Role for %{name}"
