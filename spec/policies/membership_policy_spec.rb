@@ -83,6 +83,47 @@ RSpec.describe MembershipPolicy do
     end
   end
 
+  describe "#transfer_ownership?" do
+    it "denies an owner handing ownership to themselves" do
+      owner = create(:membership, :owner, workspace: current_workspace)
+
+      allowed = described_class.new(owner.user, owner).transfer_ownership?
+
+      expect(allowed).to be(false)
+    end
+
+    it "denies handing it to someone who is an owner already" do
+      workspace = current_workspace
+      owner = create(:membership, :owner, workspace: workspace)
+      other_owner = create(:membership, :owner, workspace: workspace)
+
+      allowed = described_class.new(owner.user, other_owner).transfer_ownership?
+
+      expect(allowed).to be(false)
+    end
+
+    it "denies handing it to a deactivated member" do
+      workspace = current_workspace
+      owner = create(:membership, :owner, workspace: workspace)
+      deactivated = create(:membership, workspace: workspace, discarded_at: Time.current)
+
+      allowed = described_class.new(owner.user, deactivated).transfer_ownership?
+
+      expect(allowed).to be(false)
+    end
+
+    it "denies someone with an owner's permissions who has no ownership to hand over" do
+      workspace = current_workspace
+      every_owner_permission = create(:role, workspace: workspace, permissions: Role.system_default!("owner").permissions)
+      user = create(:membership, workspace: workspace, role: every_owner_permission).user
+      member = create(:membership, workspace: workspace)
+
+      allowed = described_class.new(user, member).transfer_ownership?
+
+      expect(allowed).to be(false)
+    end
+  end
+
   describe "#change_role?" do
     it "denies changing the only owner's role" do
       workspace = current_workspace

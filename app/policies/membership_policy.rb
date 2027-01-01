@@ -23,7 +23,7 @@ class MembershipPolicy < ApplicationPolicy
   end
 
   def transfer_ownership?
-    can?("manage_workspace")
+    can?("manage_workspace") && membership.owner? && !record.owner? && !record.discarded?
   end
 
   private
