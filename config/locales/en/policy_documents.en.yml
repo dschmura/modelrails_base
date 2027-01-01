@@ -13,3 +13,12 @@ en:
       no_agreement: "Choose whether people are asked to agree again."
       published_since: "%{name} published version %{number} on %{date}. Publishing now replaces it."
       someone: "Someone"
+    version:
+      last_updated_html: "Last updated %{date}"
+      superseded: "This is an earlier version."
+      preview: "Preview. Nothing is published yet."
+    history:
+      heading_html: "%{title}: published versions"
+      number: "Version %{number}"
+      changed_html: "Sections changed: %{names}"
+      none: "Nothing has been published yet."
