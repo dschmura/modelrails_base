@@ -12,7 +12,7 @@ RSpec.describe "The preview of a policy", type: :view do
 
   it "shows the words as people would read them, and says it is a preview" do
     edit = PolicyEdit.start(PolicyDocument.find("code_of_conduct"))
-    edit.assign_attributes(sections_attributes: { about: { choice: "own", own_text: "<p>Be kind in {app_name}.</p>" } })
+    edit.assign_attributes(sections_attributes: { first_section.key => { choice: "own", own_text: "<p>Be kind in {app_name}.</p>" } })
 
     page = show(edit, version: edit.to_version)
 
@@ -24,7 +24,7 @@ RSpec.describe "The preview of a policy", type: :view do
 
   it "lists the mistakes instead, and says where to fix them" do
     edit = PolicyEdit.start(PolicyDocument.find("code_of_conduct"))
-    edit.assign_attributes(sections_attributes: { about: { choice: "own", own_text: "<p>{city}</p>" } })
+    edit.assign_attributes(sections_attributes: { first_section.key => { choice: "own", own_text: "<p>{city}</p>" } })
     edit.validate
 
     page = show(edit)

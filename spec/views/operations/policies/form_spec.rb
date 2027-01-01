@@ -1,8 +1,6 @@
 require "rails_helper"
 
 RSpec.describe "The form for editing a policy", type: :view do
-  def described_sections = PolicyDocument.find("code_of_conduct").sections
-
   def words(key, **values) = I18n.t("operations.policies.form.#{key}", **values)
 
   def mistake(key, **values) = I18n.t("policy_documents.policy_edit.#{key}", **values)
@@ -45,15 +43,15 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
 
     it "shows what is chosen, written and switched off" do
-      edit = edit_with(sections_attributes: { about: { choice: "own", own_text: "<p>Be kind.</p>", included: "0" } })
+      edit = edit_with(sections_attributes: { first_section.key => { choice: "own", own_text: "<p>Be kind.</p>", included: "0" } })
 
       page = show(edit)
 
-      expect(page).to have_css("#{section_field("about", "choice")}[value=own][checked]")
-      expect(page.find("lexxy-editor#{section_field("about", "own_text")}", visible: :all)[:value]).to eq("<p>Be kind.</p>")
-      expect(page).to have_css("input[role=switch]#{section_field("about", "included")}:not([checked])")
-      expect(page).to have_css("#{section_field("expected", "choice")}[value=standard][checked]")
-      expect(page).to have_css("input[role=switch]#{section_field("expected", "included")}[checked]")
+      expect(page).to have_css("#{section_field(first_section.key, "choice")}[value=own][checked]")
+      expect(page.find("lexxy-editor#{section_field(first_section.key, "own_text")}", visible: :all)[:value]).to eq("<p>Be kind.</p>")
+      expect(page).to have_css("input[role=switch]#{section_field(first_section.key, "included")}:not([checked])")
+      expect(page).to have_css("#{section_field(second_section.key, "choice")}[value=standard][checked]")
+      expect(page).to have_css("input[role=switch]#{section_field(second_section.key, "included")}[checked]")
     end
 
     it "labels each editor with its section, so no two are called the same" do
@@ -76,9 +74,9 @@ RSpec.describe "The form for editing a policy", type: :view do
 
       page = show
 
-      standard = page.all("[data-standard-wording]").map(&:text)
-      expect(standard.size).to eq(described_sections.size)
-      expect(standard.join).to include(I18n.t("application.name"), "help@example.com")
+      standard = page.all("[data-standard-wording]").map { |words| words.text.squish }
+      filled_in = PolicyDocument.find("code_of_conduct").standard_version.sections.pluck("html")
+      expect(standard).to eq(filled_in.map { |html| Capybara.string(html).text.squish })
       expect(standard.join).not_to match(/[{}]/)
     end
 
@@ -176,12 +174,12 @@ RSpec.describe "The form for editing a policy", type: :view do
     it "links each to its field, which says the same" do
       create(:policy_version)
       sections = described_sections.to_h { |section| [ section.key, { choice: "standard" } ] }
-      edit = edit_with(sections_attributes: sections.merge("about" => { choice: "own", own_text: "" }))
+      edit = edit_with(sections_attributes: sections.merge(first_section.key => { choice: "own", own_text: "" }))
       edit.validate(:publish)
 
       page = show(edit)
 
-      messages = [ mistake("empty", heading: described_sections.first.heading), mistake("no_note"), mistake("no_agreement") ]
+      messages = [ mistake("empty", heading: first_section.heading), mistake("no_note"), mistake("no_agreement") ]
       expect(summary(page).all("li a").map(&:text)).to eq(messages)
       summary(page).all("li a").zip(messages).each do |link, message|
         target = page.find(link[:href].delete_suffix("-content"))
@@ -192,7 +190,7 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
 
     it "links to what can take focus: the part of the editor people type in, or the whole question" do
-      edit = edit_with(sections_attributes: { about: { choice: "own", own_text: "" } })
+      edit = edit_with(sections_attributes: { first_section.key => { choice: "own", own_text: "" } })
       edit.validate
 
       editor = show(edit).find(".policy-editor[aria-invalid]")
@@ -201,14 +199,14 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
 
     it "puts everything wrong with a text under its editor" do
-      edit = edit_with(sections_attributes: { about: { choice: "own", own_text: "<p>{city} {street}</p>" } })
+      edit = edit_with(sections_attributes: { first_section.key => { choice: "own", own_text: "<p>{city} {street}</p>" } })
       edit.validate
 
       page = show(edit)
 
-      heading = described_sections.first.heading
+      heading = first_section.heading
       unknown = %w[{city} {street}].map { |marker| mistake("unknown_word", heading: heading, marker: marker) }
-      expect(page.find("#policy_edit_about_own_text-error").text).to eq(unknown.join(" "))
+      expect(page.find("#policy_edit_#{first_section.key}_own_text-error").text).to eq(unknown.join(" "))
     end
 
     it "says under a section's heading that it is new, where the link moves focus" do
@@ -217,7 +215,7 @@ RSpec.describe "The form for editing a policy", type: :view do
 
       page = show(edit)
 
-      message = mistake("not_seen", heading: described_sections.first.heading)
+      message = mistake("not_seen", heading: first_section.heading)
       section = page.find(summary(page).find_link(message)[:href])
       expect(section[:tabindex]).to eq("-1")
       expect(page.find("##{section["aria-describedby"]}").text).to eq(message)

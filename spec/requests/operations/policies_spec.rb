@@ -17,7 +17,7 @@ RSpec.describe "Operations policies", type: :request do
   end
 
   def sections_reading(text)
-    [ { "key" => "about", "heading" => "About", "choice" => "own", "included" => true,
+    [ { "key" => first_section.key, "heading" => "First", "choice" => "own", "included" => true,
         "source" => "<p>#{text}</p>", "html" => "<p>#{text}</p>" } ]
   end
 
@@ -286,9 +286,9 @@ RSpec.describe "Operations policies", type: :request do
   describe "the editor" do
     def open_editor(**from) = open_page(new_operations_policy_version_path("code-of-conduct", **from))
 
-    def about_text(page) = page.find("lexxy-editor[name*='[about]']", visible: :all)[:value]
+    def first_text(page) = page.find("lexxy-editor[name*='[#{first_section.key}]']", visible: :all)[:value]
 
-    def about_choice(page) = page.find("input[type=radio][name*='[about]'][checked]").value
+    def first_choice(page) = page.find("input[type=radio][name*='[#{first_section.key}]'][checked]").value
 
     def based_on(page) = page.find("input[type=text][name='policy_edit[based_on]']", visible: :all).value
 
@@ -299,7 +299,7 @@ RSpec.describe "Operations policies", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(page.all("input[type=radio][checked]").map(&:value).uniq).to eq([ "standard" ])
-      expect(about_text(page)).to eq(PolicyDocument.find("code_of_conduct").sections.first.source)
+      expect(first_text(page)).to eq(first_section.source)
       expect(based_on(page)).to eq("0")
       expect(page).to have_css("form[action='#{operations_policy_versions_path("code-of-conduct")}'][method=post]")
     end
@@ -311,7 +311,7 @@ RSpec.describe "Operations policies", type: :request do
 
       page = open_editor
 
-      expect([ about_choice(page), about_text(page), based_on(page) ]).to eq([ "own", "<p>Second.</p>", "2" ])
+      expect([ first_choice(page), first_text(page), based_on(page) ]).to eq([ "own", "<p>Second.</p>", "2" ])
     end
 
     it "opens with an earlier version's words, still based on the current one" do
@@ -321,7 +321,7 @@ RSpec.describe "Operations policies", type: :request do
 
       page = open_editor(from: 1)
 
-      expect([ about_choice(page), about_text(page), based_on(page) ]).to eq([ "own", "<p>First.</p>", "2" ])
+      expect([ first_choice(page), first_text(page), based_on(page) ]).to eq([ "own", "<p>First.</p>", "2" ])
     end
 
     it "says it is for editing the policy, in the tab and on the page, and links back to the list" do
@@ -385,10 +385,10 @@ RSpec.describe "Operations policies", type: :request do
       sent.to_h { |field| [ field[:name], field.tag_name == "textarea" ? field.value : field[:value] ] }.except("commit")
     end
 
-    # `about:` is our own words for that section.
-    def fill(page, about: nil, **answers)
+    # `own:` is our own words for the first section.
+    def fill(page, own: nil, **answers)
       values = answers.transform_keys { |name| "[#{name}]" }
-      values.update("[about][choice]" => "own", "[about][own_text]" => about) if about
+      values.update("[#{first_section.key}][choice]" => "own", "[#{first_section.key}][own_text]" => own) if own
       name_ending = ->(ending) { page.first("[name$='#{ending}']", visible: :all)[:name] }
       fields_in(page).merge(values.transform_keys(&name_ending))
     end
@@ -405,7 +405,7 @@ RSpec.describe "Operations policies", type: :request do
       operator = sign_in_agreed_operator
       publish(1, published_at: 2.months.ago)
 
-      send_form(fill(open_form, about: "<p>Be kind in {app_name}.</p>", note: "A kinder start", agreement: "nobody"))
+      send_form(fill(open_form, own: "<p>Be kind in {app_name}.</p>", note: "A kinder start", agreement: "nobody"))
 
       expect(response).to redirect_to(operations_policies_path)
       expect(flash[:notice]).to eq(I18n.t("operations.policies.versions.create.success", number: 2))
@@ -423,12 +423,12 @@ RSpec.describe "Operations policies", type: :request do
     it "says what is missing and keeps every other field" do
       sign_in_agreed_operator
       publish(1)
-      fields = fill(open_form, about: "", note: "A kinder start", agreement: "nobody")
+      fields = fill(open_form, own: "", note: "A kinder start", agreement: "nobody")
 
       page = send_form(fields)
 
       expect(response).to have_http_status(:unprocessable_content)
-      heading = PolicyDocument.find("code_of_conduct").sections.first.heading
+      heading = first_section.heading
       expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.empty", heading: heading) ])
       expect(fields_in(page)).to eq(fields)
       expect(PolicyVersion.count).to eq(1)
@@ -447,7 +447,7 @@ RSpec.describe "Operations policies", type: :request do
     it "warns when someone else published meanwhile, keeps every word, and then publishes over it" do
       sign_in_agreed_operator
       publish(1)
-      fields = fill(open_form, about: "<p>Be kind.</p>", note: "A kinder start", agreement: "nobody")
+      fields = fill(open_form, own: "<p>Be kind.</p>", note: "A kinder start", agreement: "nobody")
       newer = publish(2, publisher: create(:user, first_name: "Ben", last_name: "Okoro"), published_at: Time.zone.local(2026, 3, 9, 12))
 
       page = send_form(fields)
@@ -468,15 +468,14 @@ RSpec.describe "Operations policies", type: :request do
 
     it "doesn't publish a section the form never showed, and does once it has" do
       sign_in_agreed_operator
-      fields = fill(open_form, about: "<p>Be kind.</p>", agreement: "nobody")
-      expected = PolicyDocument.find("code_of_conduct").sections.second
+      fields = fill(open_form, own: "<p>Be kind.</p>", agreement: "nobody")
 
-      page = send_form(fields.reject { |name, _| name.include?("[#{expected.key}]") })
+      page = send_form(fields.reject { |name, _| name.include?("[#{second_section.key}]") })
 
       expect(response).to have_http_status(:unprocessable_content)
-      warning = I18n.t("policy_documents.policy_edit.not_seen", heading: expected.heading)
+      warning = I18n.t("policy_documents.policy_edit.not_seen", heading: second_section.heading)
       expect(mistakes_on(page)).to eq([ warning ])
-      expect(page).to have_css(page.find_link(warning)[:href], text: expected.heading)
+      expect(page).to have_css(page.find_link(warning)[:href], text: second_section.heading)
       expect(fields_in(page)).to eq(fields)
       expect(PolicyVersion.count).to eq(0)
 
@@ -491,14 +490,14 @@ RSpec.describe "Operations policies", type: :request do
       page = send_form(fill(open_form, agreement: "nobody").reject { |name, _| name.include?("[sections_attributes]") })
 
       expect(response).to have_http_status(:unprocessable_content)
-      expect(mistakes_on(page).size).to eq(PolicyDocument.find("code_of_conduct").sections.size)
+      expect(mistakes_on(page).size).to eq(described_sections.size)
       expect(PolicyVersion.count).to eq(0)
     end
 
     it "asks the operator to agree too, when they ask everyone" do
       sign_in_agreed_operator
 
-      send_form(fill(open_form, about: "<p>Be kind.</p>", agreement: "everyone"))
+      send_form(fill(open_form, own: "<p>Be kind.</p>", agreement: "everyone"))
       follow_redirect!
 
       expect(response).to redirect_to(code_of_conduct_path)
@@ -510,7 +509,7 @@ RSpec.describe "Operations policies", type: :request do
       sign_in_agreed_operator
       sent = '<p onclick="steal()">Be kind.<script>steal()</script><img src="x" onerror="steal()"> <a href="javascript:steal()">Now</a></p>'
 
-      send_form(fill(open_form, about: sent, agreement: "nobody"))
+      send_form(fill(open_form, own: sent, agreement: "nobody"))
 
       expect(PolicyVersion.sole.sections.first["html"]).to eq("<p>Be kind. Now</p>")
       public_page = open_page(code_of_conduct_path)
@@ -525,17 +524,17 @@ RSpec.describe "Operations policies", type: :request do
       send_form(fill(open_form, agreement: "nobody").merge(made_up))
 
       expect(response).to redirect_to(operations_policies_path)
-      expect(PolicyVersion.sole.sections.pluck("key")).to eq(PolicyDocument.find("code_of_conduct").sections.map(&:key))
+      expect(PolicyVersion.sole.sections.pluck("key")).to eq(described_sections.map(&:key))
     end
 
     it "shows the form again around a text that can't be read" do
       sign_in_agreed_operator
-      fields = fill(open_form, about: "#{"<i>" * 31}Deep", agreement: "nobody")
+      fields = fill(open_form, own: "#{"<i>" * 31}Deep", agreement: "nobody")
 
       page = send_form(fields)
 
       expect(response).to have_http_status(:unprocessable_content)
-      heading = PolicyDocument.find("code_of_conduct").sections.first.heading
+      heading = first_section.heading
       expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.unreadable", heading: heading) ])
       expect(fields_in(page)).to eq(fields)
     end
@@ -547,7 +546,7 @@ RSpec.describe "Operations policies", type: :request do
         fields.merge("policy_edit[based_on]" => ""),
         fields.merge("policy_edit[based_on]" => "first"),
         fields.merge("policy_edit[agreement]" => "somebody"),
-        fields.merge("policy_edit[sections_attributes][about][choice]" => "made up")
+        fields.merge("policy_edit[sections_attributes][#{first_section.key}][choice]" => "made up")
       ]
     end
 
@@ -590,7 +589,7 @@ RSpec.describe "Operations policies", type: :request do
         sign_in_agreed_operator
         publish(1)
         public_words = open_page(code_of_conduct_path).text
-        fields = fill(open_form, about: "<p>Be kind in {app_name}.</p>")
+        fields = fill(open_form, own: "<p>Be kind in {app_name}.</p>")
 
         page = preview(fields)
 
@@ -606,17 +605,17 @@ RSpec.describe "Operations policies", type: :request do
       it "lists a mistake in the text instead" do
         sign_in_agreed_operator
 
-        page = preview(fill(open_form, about: ""))
+        page = preview(fill(open_form, own: ""))
 
         expect(response).to have_http_status(:unprocessable_content)
-        heading = PolicyDocument.find("code_of_conduct").sections.first.heading
+        heading = first_section.heading
         expect(page.all("[role=alert] li").map(&:text)).to eq([ I18n.t("policy_documents.policy_edit.empty", heading: heading) ])
       end
 
       it "cleans the HTML as publishing does" do
         sign_in_agreed_operator
 
-        page = preview(fill(open_form, about: '<p onclick="steal()">Be kind.<script>steal()</script></p>'))
+        page = preview(fill(open_form, own: '<p onclick="steal()">Be kind.<script>steal()</script></p>'))
 
         expect(page).to have_css("p", exact_text: "Be kind.")
         expect(response.body).not_to include("steal")

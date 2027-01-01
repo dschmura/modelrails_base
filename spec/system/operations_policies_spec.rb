@@ -15,14 +15,17 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
 
   def form_words(key) = I18n.t("operations.policies.form.#{key}")
 
-  def choose_own_words(section = "about")
-    within("#policy_edit_#{section}_section") { choose form_words("choices.own") }
+  # The id of something in the first section, such as its editor.
+  def first_id(part) = "policy_edit_#{first_section.key}_#{part}"
+
+  def choose_own_words
+    within("##{first_id("section")}") { choose form_words("choices.own") }
   end
 
-  def typing_area(section = "about") = find("#policy_edit_#{section}_own_text-content")
+  def typing_area = find("##{first_id("own_text-content")}")
 
-  def type_words(text, section = "about")
-    typing_area(section).click
+  def type_words(text)
+    typing_area.click
     page.driver.browser.keyboard.type(text)
   end
 
@@ -87,9 +90,9 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     sign_in_policy_operator
     visit editor_path
 
-    tab_until("the wording") { focused_id == "policy_edit_sections_attributes_about_choice_standard" }
+    tab_until("the wording") { focused_id == "policy_edit_sections_attributes_#{first_section.key}_choice_standard" }
     press(:Down)
-    tab_until("the editor") { focused_id == "policy_edit_about_own_text-content" }
+    tab_until("the editor") { focused_id == first_id("own_text-content") }
     press("Typed by keyboard. ")
     tab_until("Publish") { page.evaluate_script("document.activeElement.value") == form_words("publish") }
     press(:Enter)
@@ -109,10 +112,10 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     publish_it
 
     click_link I18n.t("policy_documents.policy_edit.unknown_word",
-      heading: PolicyDocument.find("code_of_conduct").sections.first.heading, marker: "{city}")
+      heading: first_section.heading, marker: "{city}")
 
-    expect(page).to have_css("#policy_edit_about_own_text-content:focus")
-    label_top = page.evaluate_script("document.querySelector('label[for=policy_edit_about_own_text]').getBoundingClientRect().top")
+    expect(page).to have_css("##{first_id("own_text")}-content:focus")
+    label_top = page.evaluate_script("document.querySelector('label[for=#{first_id("own_text")}]').getBoundingClientRect().top")
     header_bottom = page.evaluate_script("document.querySelector('header').getBoundingClientRect().bottom")
     expect(label_top).to be >= header_bottom
     # The accessibility check after each example counts buttons half under the header as too small.
@@ -122,27 +125,27 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
   it "shows an editor only for our own words, with nothing a policy can't keep" do
     sign_in_policy_operator
     visit editor_path
-    expect(page).to have_css("[data-standard-wording]", count: PolicyDocument.find("code_of_conduct").sections.size)
+    expect(page).to have_css("[data-standard-wording]", count: described_sections.size)
     expect(page).to have_no_css("lexxy-editor")
 
     choose_own_words
 
     expect(page).to have_css("lexxy-editor", count: 1)
-    expect(page).to have_no_css("#policy_edit_about_section [data-standard-wording]")
+    expect(page).to have_no_css("##{first_id("section")} [data-standard-wording]")
     offered = <<~JS
-      Array.from(document.querySelectorAll("#policy_edit_about_own_text lexxy-toolbar [name]"))
+      Array.from(document.querySelectorAll("##{first_id("own_text")} lexxy-toolbar [name]"))
         .filter((button) => button.checkVisibility()).map((button) => button.name)
     JS
     expect(page.evaluate_script(offered)).to match_array(%w[bold italic format link quote unordered-list ordered-list undo redo])
 
     with_viewport(ResponsiveViewport::PHONE) do
-      expect(page).to have_css("#policy_edit_about_own_text .lexxy-editor__toolbar-overflow button[title='More options']")
-      find("#policy_edit_about_own_text button[title='More options']").click
+      expect(page).to have_css("##{first_id("own_text")} .lexxy-editor__toolbar-overflow button[title='More options']")
+      find("##{first_id("own_text")} button[title='More options']").click
       names = page.evaluate_script(offered)
       expect(names).to include("bold", "redo")
       expect(names & %w[underline strikethrough highlight divider image file table code]).to be_empty
       small = page.evaluate_script(<<~JS)
-        Array.from(document.querySelectorAll("#policy_edit_about_own_text lexxy-toolbar button"))
+        Array.from(document.querySelectorAll("##{first_id("own_text")} lexxy-toolbar button"))
           .filter((button) => button.checkVisibility()).map((button) => button.getBoundingClientRect())
           .filter((box) => box.width < 44 || box.height < 44).length
       JS
@@ -195,7 +198,7 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
   it "offers no draft to someone who only looked" do
     operator = sign_in_policy_operator
     visit editor_path
-    expect(page).to have_css("lexxy-editor .lexxy-editor__content", visible: :all, count: PolicyDocument.find("code_of_conduct").sections.size)
+    expect(page).to have_css("lexxy-editor .lexxy-editor__content", visible: :all, count: described_sections.size)
     wait_out_draft_autosave_window
 
     visit operations_policies_path
@@ -237,8 +240,8 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     choose form_words("agreement.nobody")
 
     answer = find_field(form_words("agreement.nobody"))
-    wording = find("#policy_edit_about_section input[type=radio][value=own]")
-    included = find("#policy_edit_about_section [role=switch]")
+    wording = find("##{first_id("section")} input[type=radio][value=own]")
+    included = find("##{first_id("section")} [role=switch]")
     [ answer, wording, included ].each do |field|
       preview = window_opened_by { field.send_keys(:enter) }
       within_window(preview) { expect(page).to have_css("p", text: "Ready to go.") }
