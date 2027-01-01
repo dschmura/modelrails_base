@@ -140,7 +140,7 @@ en:
         leave_action: "Leave"
       edit:
         title: "Change role"
-        role_label: "Role"
+        role_label: "Role for %{name}"
         submit: "Save"
         cancel: "Cancel"
       update:

@@ -171,7 +171,7 @@ RSpec.describe "Members table", type: :system do
 
       within_role_of(alice) do
         click_link edit_role_name
-        select "Admin", from: I18n.t("workspaces.members.edit.role_label")
+        select "Admin", from: I18n.t("workspaces.members.edit.role_label", name: "Alice Anderson")
         click_button I18n.t("workspaces.members.edit.submit")
 
         expect(page).to have_link(edit_role_name, text: "Admin", focused: true)
@@ -184,7 +184,7 @@ RSpec.describe "Members table", type: :system do
 
       within_role_of(alice) do
         click_link edit_role_name
-        select "Admin", from: I18n.t("workspaces.members.edit.role_label")
+        select "Admin", from: I18n.t("workspaces.members.edit.role_label", name: "Alice Anderson")
         click_link I18n.t("workspaces.members.edit.cancel")
 
         expect(page).to have_link(edit_role_name, text: "Member", focused: true)
@@ -215,7 +215,7 @@ RSpec.describe "Members table", type: :system do
       other_owner.update_columns(role_id: Role.system_default!("admin").id)
       within "##{ActionView::RecordIdentifier.dom_id(owner)}" do
         click_link I18n.t("workspaces.members.index.edit_role_aria", name: owner.user.full_name)
-        select "Admin", from: I18n.t("workspaces.members.edit.role_label")
+        select "Admin", from: I18n.t("workspaces.members.edit.role_label", name: owner.user.full_name)
         click_button I18n.t("workspaces.members.edit.submit")
       end
 

@@ -14,16 +14,13 @@
   <div class="mt-8">
     <%= turbo_frame_tag dom_id(@membership, :role) do %>
       <%= form_with model: @membership, url: workspace_member_path(@workspace, @membership),
-            method: :patch, class: "flex items-end gap-3" do |form| %>
+            method: :patch, class: "flex items-center gap-3" do |form| %>
         <div class="flex-1">
-          <%# autofocus: the user just clicked "Edit role" specifically to
-              edit, so focusing the select on frame-load matches intent
-              (not the "unexpected focus jump" the a11y-no-autofocus rule
-              guards against). %>
+          <%# autofocus: whoever opened this asked to change the role. The label is for screen readers; the row names the person. %>
           <%= form.select :role_id,
                 @assignable_roles.map { |r| [r.name, r.id] },
-                { label: t("workspaces.members.edit.role_label"), selected: @membership.role_id },
-                { autofocus: true } %>
+                { label: false, selected: @membership.role_id },
+                { autofocus: true, aria: { label: t("workspaces.members.edit.role_label", name: @membership.user.full_name) } } %>
         </div>
 
         <%= form.submit t("workspaces.members.edit.submit") %>
