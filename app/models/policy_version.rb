@@ -1,4 +1,4 @@
-# One publishing of a policy, kept as it read that day.
+# One publishing of a policy. Its sections are kept as they read that day; the title is always the current one.
 class PolicyVersion < ApplicationRecord
   COMPARED = %w[heading html included].freeze
 

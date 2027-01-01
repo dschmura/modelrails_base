@@ -43,7 +43,7 @@ unless code_of_conduct_required.in?([ true, false ])
 end
 
 if code_of_conduct_required
-  # Runs once the locale files are loaded; every signed-in request compares against this date.
+  # Runs once the locale files are loaded. Until a version is published, this date decides who is asked to agree again.
   Rails.application.config.after_initialize do
     revised_on = begin
       User.code_of_conduct_revised_on

@@ -81,7 +81,7 @@ New users under `:none` are funneled through a mandatory first-run onboarding wi
 - `Current.user.onboarded?` is false — `users.onboarded_at` is nil.
 - `request.format.html?` — background XHR/JSON requests (e.g. the timezone beacon) pass through.
 
-Controllers that must be reachable mid-wizard (the wizard steps themselves, sign-out, `EmailVerificationsController`) call `skip_onboarding_requirement` to opt out.
+Controllers that must be reachable mid-wizard, such as the wizard steps themselves and sign-out, call `skip_onboarding_requirement` to opt out. [Onboarding](onboarding) says which do.
 
 **Step dispatcher.** `OnboardingsController#show` reads `User#onboarding_step` (derived from the user's data, not a persisted column) and redirects to the appropriate step:
 
