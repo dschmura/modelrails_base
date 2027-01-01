@@ -267,6 +267,11 @@ lexxy-editor:has(.lexxy-editor__content:focus) {
   font-size: inherit;
 }
 
+/* A link to a mistake in the text stops with the label and the toolbar in view, below the page's header. */
+.policy-editor .lexxy-editor__content {
+  scroll-margin-top: 11rem;
+}
+
 /* Reading defaults, once: playbook standards/frontend/css.md (Reading type and layout defaults). */
 @layer base {
   h1, h2, h3 {

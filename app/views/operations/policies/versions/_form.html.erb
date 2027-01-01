@@ -3,11 +3,13 @@
 <% mistakes_in = ->(field) { mistakes[field]&.map(&:message)&.join(" ") } %>
 <% newer = edit.errors.filter_map { |error| error.options[:newer] }.last %>
 <% based_on = newer&.number || edit.based_on.to_i %>
+<%# Lexxy gives the part of an editor that people type in the editor's own id and "-content". %>
+<% address_of = ->(field) { "#policy_edit_#{field}#{"-content" if field.end_with?("_own_text")}" if field } %>
 <% items = edit.errors.map do |error|
      read_newer = ui(:link, t("operations.policies.form.read_newer", number: newer.number), external: true,
        href: operations_policy_version_path(edit.document, newer)) if error.options[:newer]
      { message: safe_join([ error.message, read_newer ].compact, " "),
-       href: ("#policy_edit_#{error.options[:field]}" if error.options[:field]) }
+       href: address_of.(error.options[:field]) }
    end %>
 
 <%# Errors name a section, not an attribute, so the fields are built here and not by the form builder. %>
@@ -38,7 +40,8 @@
   <div>
     <% agreement_error = mistakes_in.("agreement") %>
     <h2 id="policy_edit_agreement_heading" class="text-xl font-semibold text-text-heading"><%= t("operations.policies.form.agreement.heading") %></h2>
-    <%= ui :radio_group, name: "policy_edit[agreement]", id: "policy_edit_agreement", class: "mt-1 scroll-mt-28 [&_input]:mt-3.5 [&_input]:shrink-0",
+    <%= ui :radio_group, name: "policy_edit[agreement]", id: "policy_edit_agreement", tabindex: "-1",
+          class: "mt-1 scroll-mt-28 rounded-sm focus-ring [&_input]:mt-3.5 [&_input]:shrink-0",
           labelledby: "policy_edit_agreement_heading", invalid: agreement_error.present?,
           describedby: ("policy_edit_agreement-error" if agreement_error),
           items: [

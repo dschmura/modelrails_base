@@ -22,7 +22,7 @@
             label: t("operations.policies.form.own_label", heading: section.heading),
             hint: filled_in.join(" "), error: text_error do |field| %>
         <%= rich_text_area_tag "#{name}[own_text]", section.own_text, **field.html_input_attrs,
-              lang: I18n.default_locale, class: "policy-editor lexxy-content block w-full scroll-mt-28",
+              lang: I18n.default_locale, class: "policy-editor lexxy-content block w-full",
               attachments: "false", tables: "false", "code-blocks": "false", "inline-code": "false", headings: '["h3"]' %>
       <% end %>
 

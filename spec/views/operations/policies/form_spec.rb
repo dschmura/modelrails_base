@@ -184,11 +184,20 @@ RSpec.describe "The form for editing a policy", type: :view do
       messages = [ mistake("empty", heading: described_sections.first.heading), mistake("no_note"), mistake("no_agreement") ]
       expect(summary(page).all("li a").map(&:text)).to eq(messages)
       summary(page).all("li a").zip(messages).each do |link, message|
-        target = page.find(link[:href])
+        target = page.find(link[:href].delete_suffix("-content"))
         described_by = target["aria-describedby"].split.map { |id| page.find("##{id}").text }
         expect(target["aria-invalid"]).to eq("true")
         expect(described_by).to include(message)
       end
+    end
+
+    it "links to what can take focus: the part of the editor people type in, or the whole question" do
+      edit = edit_with(sections_attributes: { about: { choice: "own", own_text: "" } })
+      edit.validate
+
+      editor = show(edit).find(".policy-editor[aria-invalid]")
+      expect(Capybara.string(rendered)).to have_link(href: "##{editor[:id]}-content")
+      expect(Capybara.string(rendered)).to have_css("#policy_edit_agreement[tabindex='-1']")
     end
 
     it "puts everything wrong with a text under its editor" do
