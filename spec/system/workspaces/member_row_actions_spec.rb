@@ -98,11 +98,29 @@ RSpec.describe "Member row actions escape the members frame", type: :system do
     )
   end
 
-  it "shows the transferred notice after Transfer ownership" do
+  it "says what Transfer ownership changes, and Cancel leaves the owner in place" do
     owner_membership, member_membership = add_owner_and_member
     sign_in_and_visit_members(owner_membership)
 
     click_row_action(member_membership, I18n.t("workspaces.members.index.transfer_ownership"))
+
+    expect(page).to have_css("dialog[open]", text: I18n.t("workspaces.members.transfer_dialog.message",
+                                                           name: member_membership.user.full_name,
+                                                           workspace_name: member_membership.workspace.name))
+    expect_aaa_in_both_themes(axe_options)
+
+    within("dialog[open]") { click_button I18n.t("modals.cancel") }
+
+    expect(page).to have_no_css("dialog[open]")
+    expect(owner_membership.reload).to be_owner
+  end
+
+  it "shows the transferred notice after Transfer ownership is confirmed" do
+    owner_membership, member_membership = add_owner_and_member
+    sign_in_and_visit_members(owner_membership)
+
+    click_row_action(member_membership, I18n.t("workspaces.members.index.transfer_ownership"))
+    within("dialog[open]") { click_button I18n.t("workspaces.members.transfer_dialog.action") }
 
     expect(page).to have_text(
       I18n.t("workspaces.members.ownership_transfers.create.transferred")
