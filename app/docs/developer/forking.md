@@ -403,7 +403,7 @@ on every sync.
 | `app/views/shared/_site_mark.html.erb` | The brand mark — a file that is one `<svg>` ([Extending](extending#customizing-the-site-logo)) |
 | `public/icon.svg`, `public/icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`, `public/favicon.ico` | The favicon and PWA icon set — same artwork, same filenames and sizes ([Extending](extending#favicon-and-pwa-icons)) |
 | `config/vocabulary.local.yml` | Your product's nouns — any subset; `config/vocabulary.yml` fills the rest ([i18n](i18n#vocabulary)) |
-| `config/policies.local.yml` | Your own list of sections for a policy, each naming locale keys, in the same shape as `config/policies.yml`. Only `sections` is read from it, and it replaces the template's list for that policy; you can't add a policy of your own yet |
+| `config/policies.local.yml` | Your own list of sections for a policy, each naming locale keys, in the same shape as `config/policies.yml`. Only `sections` is read from it, and it replaces the template's list for that policy; you can't add a policy of your own yet ([below](#your-own-policy-sections)) |
 | `app/helpers/operations/fork_nav_helper.rb` | Your own operations pages for the operations nav, as `[label, path]` pairs |
 | `config/initializers/project_tools.rb` | Register your own project tools (`ProjectTools::Registry.register`) — see [Extending: Project Tools](/docs/developer/extending#project-tools-registry) |
 | `config/stored_files.yml` | Your app's ceilings for uploaded files (size, pixels); a workspace's admins can only lower them, in File limits under workspace settings |
@@ -442,6 +442,51 @@ boot-time file only the fork edits and never a place for user input.
 
 Unlike `pages.en.yml`, this file holds nothing upstream will ever change, so
 `merge=ours` here carries none of the silently-missed-fix risk described above.
+
+### Your own policy sections
+
+The code of conduct page is drawn from the list of sections in
+`config/policies.yml`, which names the locale keys of each section's words. Once
+an operator [publishes a version](operations#editing-a-policy), the page shows
+that version instead. What you do on the sync that brings this depends on what
+your app had changed:
+
+- **Only the words, in your default language's locale files.** Nothing: your
+  words still show. The date line is the exception. Its key is now
+  `policy_documents.version.last_updated_html`.
+- **The page.** Start again from the template's
+  `app/views/code_of_conducts/show.html.erb`. An old copy never shows a published
+  version, and nobody can agree from it once one is published. List the sections
+  you want in `config/policies.local.yml`.
+- **Another place that shows the words, or records which ones someone agreed
+  to.** Read the version there too. Its `shown_sections` hold each heading and
+  its HTML, and its `number` is what to record: 0 is the standard wording.
+
+  ```ruby
+  PolicyVersion.current("code_of_conduct") ||
+    PolicyDocument.find("code_of_conduct").standard_version
+  ```
+
+- **The default language.** Translate the new keys, most of them under
+  `policy_documents.*` and `operations.policies.*`. Policies are read in the
+  default language, and a section whose words are missing there raises an error.
+- **A `/policies` page of your own.** Nothing: `config/routes/app.rb` is drawn
+  before the template's `/policies` routes, so yours comes first.
+
+To let a policy's text mention something else about your app, as it can with
+`{app_name}`, add the name to `PolicyFacts` in `app/models/policy_facts.rb`. Add
+words for it under `operations.policies.policy.mentions` too. The Policies page
+uses them to say what has changed since a version was published.
+
+If you list your own sections, the template's specs expect some of them:
+
+- `spec/requests/code_of_conduct_spec.rb` looks for five pieces of text on the
+  page: `expected.heading`, `intro`, `reporting.body`, `reporting.reach_html` and
+  `consequences.scope`, all under `code_of_conduct`. You can reword them. If your
+  list leaves one out, change the examples that look for it.
+- The specs for the editor write in a section named `about`, and some expect it
+  to come first, or expect another named `expected`. Keep those two names in
+  your list, or change the specs.
 
 ### Fork seams — method overrides
 
