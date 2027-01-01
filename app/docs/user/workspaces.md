@@ -104,7 +104,7 @@ Restores a previously deactivated membership. The user regains workspace access 
 
 **Permission:** `manage_workspace` (Owner only)
 
-Transfers ownership atomically:
+On the members page, **Transfer ownership** shows beside each active member who isn't an owner. It asks you to confirm first, and says what changes for both of you. Then it transfers ownership atomically:
 
 1. Target member becomes Owner.
 2. Current owner is downgraded to Admin.
