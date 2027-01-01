@@ -81,20 +81,13 @@ RSpec.describe "The code of conduct", type: :request do
       expect(page).to have_no_text(I18n.t("code_of_conduct.reporting.reach_html", contact: "").strip.delete_suffix("."))
     end
 
-    it "is linked from the footer, so anyone can read it again" do
+    it "is one click from the footer's policies, so anyone can read it again" do
       require_code_of_conduct
 
-      get new_session_path
+      get code_of_conduct_path
+      get Capybara.string(response.body).find("footer").find_link(I18n.t("footer.policies"))[:href]
 
-      footer = Capybara.string(response.body).find("footer")
-      expect(footer).to have_link(I18n.t("code_of_conducts.show.title"), href: code_of_conduct_path)
-    end
-
-    it "is not linked from the footer while the setting is off" do
-      get new_session_path
-
-      footer = Capybara.string(response.body).find("footer")
-      expect(footer).to have_no_link(I18n.t("code_of_conducts.show.title"))
+      expect(Capybara.string(response.body).find("main")).to have_link(I18n.t("code_of_conducts.show.title"), href: code_of_conduct_path)
     end
 
     it "does not let a visitor agree" do

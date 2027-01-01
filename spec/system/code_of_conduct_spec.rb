@@ -26,7 +26,7 @@ RSpec.describe "Agreeing to the code of conduct", type: :system do
       visit code_of_conduct_path
 
       expect(page).to have_link(contact, href: contact)
-      expect(page).to have_css("footer a", text: I18n.t("code_of_conducts.show.title"))
+      expect(page).to have_css("footer a", text: I18n.t("footer.policies"))
       widths = page.evaluate_script("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
       expect(widths.first).to be <= widths.last
       expect_aaa_in_both_themes
