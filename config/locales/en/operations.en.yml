@@ -285,6 +285,10 @@ en:
             one: "After %{count} day"
             other: "After %{count} days"
           never: "Never"
+          warning:
+            title: "Think twice before choosing this"
+            text: "People who delete something expect it to be gone. Everything you keep takes up storage and could be exposed in a break-in, and some privacy laws don't allow keeping personal information without a good reason. Choose this only if you have a very strong reason, such as a legal duty to keep records."
+            confirm: "I have a very strong reason to keep deleted things for as long as this app is running"
           # Deleted while the answer was forever.
           forever:
             one: "%{count} thing already deleted is kept forever, whatever you choose now."

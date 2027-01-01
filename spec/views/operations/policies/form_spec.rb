@@ -174,6 +174,54 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
   end
 
+  describe "the warning about never removing deleted things" do
+    def warning(page) = page.find("[role=status] #policy_edit_forever_warning", visible: :all)
+
+    def box(page) = page.first("input[type=checkbox]#policy_edit_keep_forever", visible: :all, minimum: 0)
+
+    it "comes after the choice and before its box, in a region a screen reader listens to" do
+      add_privacy_policy
+
+      page = show(edit_with(policy: "privacy"))
+
+      expect(warning(page)).to have_text(:all, words("kept.warning.title")).and have_text(:all, words("kept.warning.text"))
+      expect(page.find("label[for=policy_edit_keep_forever]", visible: :all).text(:all)).to eq(words("kept.warning.confirm"))
+      expect(box(page)["aria-describedby"]).to eq(warning(page)[:id])
+      ids = page.all("select, #policy_edit_forever_warning, #policy_edit_keep_forever", visible: :all).pluck(:id)
+      expect(ids).to eq(%w[policy_edit_deleted_after policy_edit_forever_warning policy_edit_keep_forever])
+    end
+
+    it "has never last, and picks it only when it is in force" do
+      add_privacy_policy
+      chosen = [ "", "never", "soon" ].map do |deployed|
+        deploy_keeping(deployed)
+        show(edit_with(policy: "privacy")).find("select")
+      end
+
+      expect(chosen.map(&:value)).to eq([ "30", "forever", "" ])
+      expect(chosen.map { it.all("option").last.value }).to all(eq("forever"))
+    end
+
+    it "has no box once never is in force" do
+      add_privacy_policy
+      deploy_keeping("never")
+
+      page = show(edit_with(policy: "privacy"))
+
+      expect(warning(page)).to have_text(:all, words("kept.warning.title"))
+      expect(box(page)).to be_nil
+    end
+
+    it "keeps the tick through a refusal, and out of a draft" do
+      add_privacy_policy
+
+      unticked, ticked = [ nil, "1" ].map { box(show(edit_with(policy: "privacy", deleted_after: "forever", keep_forever: it))) }
+
+      expect([ unticked, ticked ].map(&:checked?)).to eq([ false, true ])
+      expect(ticked).to match_css("[data-form-draft-ignore]", visible: :all)
+    end
+  end
+
   describe "the questions before publishing" do
     it "has nobody picked to agree again, and keeps what was picked" do
       expect(show).to have_css("input[type=radio]:not([checked])#{field("[agreement]")}", count: 2)

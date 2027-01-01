@@ -55,6 +55,8 @@ class PolicyEdit
   attribute :agreement, :string
   # A number of days, or forever, as the form sends it.
   attribute :deleted_after, :string
+  # Ticked beside forever, and not stored with the version.
+  attribute :keep_forever, :boolean
 
   attr_accessor :document, :sections, :from_earlier
 
@@ -90,6 +92,9 @@ class PolicyEdit
 
     deleted_after.to_i if deleted_after&.match?(/\A[1-9]\d{0,4}\z/)
   end
+
+  # Fixing a typo needs no reason again once forever is in force.
+  def forever_needs_reason? = DeletedRetention.in_force != PolicyVersion::FOREVER
 
   # Forever comes last, so nobody picks it on the way to another.
   def times_offered
