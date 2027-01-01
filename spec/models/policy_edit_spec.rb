@@ -770,6 +770,17 @@ RSpec.describe PolicyEdit do
       expect(version.published_at).to eq(Time.current)
     end
 
+    it "is never dated before a version that is already out, even if the clock went back" do
+      freeze_time
+      ahead = 1.hour.from_now
+      create(:policy_version, policy: "privacy", published_at: ahead)
+      edit = publishable_edit(agreement: "everyone")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version).to have_attributes(published_at: ahead, agreement_since: Time.current)
+    end
+
     it "logs who published which version, for operators only" do
       operator = create(:user, first_name: "Ana", last_name: "Ruiz")
       workspace = create(:workspace)
