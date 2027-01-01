@@ -114,8 +114,8 @@ the words, a "Last updated" date, an "I agree" button and "Sign out
 instead", without the app's navigation. Agreeing records the time on the
 person's account and takes them to their usual home.
 
-The words stay readable at the same address afterwards, and the page footer
-links to it. Visitors who aren't signed in can read it too, so
+The words stay readable at the same address afterwards. The footer's Policies
+link leads to `/policies`, which lists them with every other policy. Visitors who aren't signed in can read it too, so
 someone can see what they would be agreeing to before they sign up.
 
 - **Make the words yours before you turn it on.** An operator edits them in the
@@ -146,9 +146,9 @@ someone can see what they would be agreeing to before they sign up.
   tomorrow.
 - **The app refuses to boot with the setting on and a `revised_on` that is
   missing, blank or not a date.** The message names the key.
-- **Only seven things stay reachable before someone agrees:** the page itself,
-  the privacy page at `/privacy`, the list of a policy's published versions,
-  each of those versions, signing out, confirming an email address, and asking
+- **Only eight things stay reachable before someone agrees:** the page itself,
+  the privacy policy at `/privacy`, the list of policies at `/policies`, the list
+  of a policy's published versions, each of those versions, signing out, confirming an email address, and asking
   for a fresh confirmation email. Any other form submission is redirected to the
   page without being acted on, and any other request that isn't for a page gets
   403. Addresses that don't go through `ApplicationController`, such as `/up` and

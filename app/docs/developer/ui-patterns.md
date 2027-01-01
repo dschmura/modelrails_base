@@ -587,7 +587,7 @@ The footer is a two-row layout with responsive behavior.
 - **Brand:** site logo + name, links to root
 - **Product cluster** (`<nav aria-label="Product">`): About, Docs
 - **Vertical divider** — 14px tall `border-l border-border`, `aria-hidden`, only rendered at `sm:` and above
-- **Legal & privacy cluster** (`<nav aria-label="Legal and privacy">`): Privacy, Contact, Cookie settings
+- **Legal & privacy cluster** (`<nav aria-label="Legal and privacy">`): Privacy, Policies, Contact, Cookie settings
 - **Dev-only trigger** on the far right (desktop) — the accessibility-simulation drop-up, only rendered in `Rails.env.development?`
 
 ### Row 2 — centered copyright
