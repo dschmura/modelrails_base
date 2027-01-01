@@ -96,6 +96,15 @@ RSpec.describe DeletedRetention do
     expect([ after_ninety, described_class.days ]).to eq([ 90, nil ])
   end
 
+  it "tells a number, forever and a time it can't read apart" do
+    deployed = [ "90", "never", "30d" ].map { described_class.in_force({ "DELETED_RETENTION_DAYS" => it }) }
+    publish_retention("forever", before: 30, at: first_of_march)
+    published = described_class.in_force({ "DELETED_RETENTION_DAYS" => "30d" })
+    publish_retention("soon", before: 30, at: second_of_march)
+
+    expect([ *deployed, published, described_class.in_force ]).to eq([ 90, "forever", nil, "forever", nil ])
+  end
+
   it "keeps 90 days what was deleted before a change from 90 to 30, and 30 what came after" do
     publish_retention_changes(90, [ 30, first_of_march ])
 
