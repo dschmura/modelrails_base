@@ -122,6 +122,40 @@ RSpec.describe "How a policy version and its history look", type: :view do
     end
   end
 
+  describe "how long deleted things are kept" do
+    def kept(days) = { "deleted_after" => { "days" => days, "before" => 30 } }
+
+    # Every line between a heading and its words, with the heading.
+    def lines_shown(choice:, settings:)
+      deleted = section("deleted").merge("choice" => choice, "setting" => "deleted_after")
+      version = build(:policy_version, sections: [ section("about"), deleted ], settings: settings)
+      render("policies/versions/version", version: version)
+      page.all("h2 + p").map { |line| [ line.sibling("h2", match: :first, text: "Deleted").text, line.text ] }
+    end
+
+    [ [ 90, "days", 90 ], [ 1, "days", 1 ], [ "forever", "forever" ], [ "soon", "unreadable" ] ].each do |days, state, count|
+      it "has a line of its own beside an operator's own words, when it is #{days}" do
+        said = words("version.kept.#{state}", time: count && words("facts.days", count: count))
+
+        expect(lines_shown(choice: "own", settings: kept(days))).to eq([ [ "Deleted", said ] ])
+      end
+    end
+
+    [ { "deleted_after" => "soon" }, "soon", { "deleted" => 30 } ].each do |settings|
+      it "can't be read, which is no error, when the version holds #{settings.inspect}" do
+        expect(lines_shown(choice: "own", settings: settings)).to eq([ [ "Deleted", words("version.kept.unreadable") ] ])
+      end
+    end
+
+    it "is left to the standard wording, which says it" do
+      expect(lines_shown(choice: "standard", settings: kept(90))).to be_empty
+    end
+
+    it "is not guessed for a version that holds no time" do
+      expect(lines_shown(choice: "own", settings: {})).to be_empty
+    end
+  end
+
   describe "a history" do
     def show(versions, &block)
       render("policies/versions/history", versions: versions, path: ->(version) { "/read/#{version.number}" }, &block)

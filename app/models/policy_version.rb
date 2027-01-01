@@ -60,8 +60,18 @@ class PolicyVersion < ApplicationRecord
 
   def to_param = number.to_s
 
-  # A number of days, forever, or nil when this version holds no time.
-  def time_kept = settings.dig("deleted_after", "days")
+  # A number of days, forever, or nil when this version holds no time or one that can't be read.
+  def time_kept
+    settings["deleted_after"]["days"] if settings.is_a?(Hash) && self.class.deleted_after?(settings["deleted_after"])
+  end
+
+  # How PolicyFacts words the time a section is about. Nil for the standard wording, which says it already.
+  def time_beside(section_key)
+    section = sections.find { |candidate| candidate["key"] == section_key }
+    return if section["setting"] != "deleted_after" || section["choice"] != "own" || settings == {}
+
+    PolicyFacts.state("deleted_after", deleted_after: time_kept)
+  end
 
   # Policies are written in one language, so there is no column for it.
   def locale = I18n.default_locale

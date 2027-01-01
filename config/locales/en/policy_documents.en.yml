@@ -2,7 +2,7 @@ en:
   policy_documents:
     code_of_conduct:
       about: "About this code"
-    # How long something is kept. Each has to read well after both "kept for" and "deleted after".
+    # How long something is kept. Each has to read well after "deleted after", and the days after "kept for" too.
     facts:
       days:
         one: "%{count} day"
@@ -34,6 +34,11 @@ en:
       preview: "This is a preview. Opening it publishes nothing."
       all: "All published versions"
       current: "Read the current version"
+      # Beside an operator's own words about deleted things.
+      kept:
+        days: "Kept for: %{time}"
+        forever: "Kept for: as long as this app is running"
+        unreadable: "Nothing deleted is being removed for good at the moment."
     history:
       heading: "Published versions"
       heading_html: "%{title}: published versions"

@@ -16,6 +16,10 @@
 <%= tag.div lang: version.locale do %>
   <% version.shown_sections.each do |section| %>
     <h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= section["heading"] %></h2>
+    <% if (state = version.time_beside(section["key"])) %>
+      <% time = PolicyFacts.current(deleted_after: version.time_kept)["deleted_after"] %>
+      <%= tag.p t("policy_documents.version.kept.#{state}", locale: version.locale, time: time), class: "mt-4 font-medium text-text-body" %>
+    <% end %>
     <%# Not through PolicyText, which would fill in the published words a second time. %>
     <div class="lexxy-content mt-4"><%= sanitize(section["html"], scrubber: PolicyText::Scrubber.new) %></div>
   <% end %>
