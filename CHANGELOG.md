@@ -4,6 +4,16 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.01-7
+
+### Fixed
+
+- An invitation's name and note are no longer copied into the activity log when they are cleared. Copies already there go when their row does, after 12 months by default.
+
+### Security
+
+- The server log no longer shows the address and sign-in link of each email the app sends.
+
 ## v2027.01.01-6
 
 ### Changed
