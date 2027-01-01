@@ -276,6 +276,10 @@ en:
         read_newer: "Read version %{number}"
         publish: "Publish"
       versions:
+        new:
+          title: "Edit: %{title}"
+          title_html: "Edit: %{title}"
+          from: "This form started from version %{number}. Sections that used the standard wording then start with today's."
         create:
           success: "Version %{number} is published."
   # First app-level override of a humanized attribute name — must match

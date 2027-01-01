@@ -1,9 +1,14 @@
-<% content_for(:title) { title_with_error_count(t("operations.area.page_title", name: @document.title), @edit) } %>
+<% content_for(:title) { title_with_error_count(t("operations.area.page_title", name: t("operations.policies.versions.new.title", title: @document.title)), @edit) } %>
 
 <div class="max-w-3xl">
   <%= link_to t("operations.policies.index.title"), operations_policies_path,
         class: "mb-6 inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
 
-  <%= tag.h1 @document.title, lang: I18n.default_locale, class: "mb-8 text-4xl font-bold text-text-heading" %>
+  <% policy_name = tag.span(@document.title, lang: I18n.default_locale) %>
+  <%= tag.h1 t("operations.policies.versions.new.title_html", title: policy_name), class: "mb-8 text-4xl font-bold text-text-heading" %>
+  <%# Gone after a refused publish: by then the words are what the operator sent. %>
+  <% if @earlier %>
+    <%= ui :alert, tone: :info, role: :note, class: "mb-8", description: t("operations.policies.versions.new.from", number: @earlier.number) %>
+  <% end %>
   <%= render "operations/policies/versions/form", edit: @edit, url: operations_policy_versions_path(@document) %>
 </div>

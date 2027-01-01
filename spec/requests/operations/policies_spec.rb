@@ -286,15 +286,28 @@ RSpec.describe "Operations policies", type: :request do
       expect([ about_choice(page), about_text(page), based_on(page) ]).to eq([ "own", "<p>First.</p>", "2" ])
     end
 
-    it "is named after the policy, in the tab and on the page, and links back to the list" do
+    it "says it is for editing the policy, in the tab and on the page, and links back to the list" do
       sign_in_agreed_operator
 
       page = open_editor
 
-      title = PolicyDocument.find("code_of_conduct").title
+      title = I18n.t("operations.policies.versions.new.title", title: PolicyDocument.find("code_of_conduct").title)
       expect(Capybara.string(response.body)).to have_title(I18n.t("operations.area.page_title", name: title), exact: true)
       expect(page).to have_css("h1", exact_text: title)
       expect(page).to have_link(I18n.t("operations.policies.index.title"), href: operations_policies_path)
+    end
+
+    it "says so when it starts from an earlier version, and not otherwise" do
+      sign_in_agreed_operator
+      publish(1)
+      publish(2)
+
+      earlier = open_editor(from: 1)
+      current = open_editor(from: 2)
+      plain = open_editor
+
+      expect(earlier).to have_css("[role=note]", text: I18n.t("operations.policies.versions.new.from", number: 1))
+      [ current, plain ].each { |page| expect(page).to have_css("[role=note]", count: 1) }
     end
 
     it "is not found for a policy or a version that doesn't exist, or by someone who isn't an operator" do
@@ -378,7 +391,8 @@ RSpec.describe "Operations policies", type: :request do
 
       page = send_form(fields_in(open_form))
 
-      title = I18n.t("operations.area.page_title", name: PolicyDocument.find("code_of_conduct").title)
+      heading = I18n.t("operations.policies.versions.new.title", title: PolicyDocument.find("code_of_conduct").title)
+      title = I18n.t("operations.area.page_title", name: heading)
       expect(page).to have_title(I18n.t("errors.page_title_prefix", count: 1, title: title), exact: true)
     end
 

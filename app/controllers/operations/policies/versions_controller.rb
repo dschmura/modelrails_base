@@ -20,7 +20,9 @@ module Operations
       def new
         authorize [ :operations, PolicyVersion ]
         number = params.permit(:from)[:from].presence
-        @edit = PolicyEdit.start(@document, from: number && published.find_by!(number: number))
+        from = published.find_by!(number: number) if number
+        @edit = PolicyEdit.start(@document, from: from)
+        @earlier = from if from && from.number < @edit.based_on
       end
 
       def create
