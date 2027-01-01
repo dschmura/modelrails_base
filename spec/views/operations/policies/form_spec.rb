@@ -162,6 +162,25 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(page.find("#policy_edit_kept_forever").text.squish).to eq(words("kept.forever", count: 3))
     end
 
+    it "counts one deletion once, and nothing that goes with a project deleted since" do
+      add_privacy_policy
+      publish_retention("forever", before: 30, at: 9.days.ago)
+      workspace = create(:workspace)
+      create_list(:project, 2, workspace: workspace)
+      travel_to(8.days.ago) { workspace.reload.discard! }
+      document = create(:resource).tap { it.update_columns(discarded_at: 8.days.ago) }
+      publish_retention(30, before: "forever", at: 7.days.ago)
+      document.project.update_columns(discarded_at: 6.days.ago)
+
+      expect(show_privacy.find("#policy_edit_kept_forever").text.squish).to eq(words("kept.forever", count: 1))
+    end
+
+    it "says what still takes away something that is kept forever" do
+      said = [ 1, 2 ].map { words("kept.forever", count: it) }
+
+      expect(said).to all(include(*Vocabulary.tokens.values_at(:project, :workspace)))
+    end
+
     it "says when the deploy setting is no longer used, and what it holds" do
       add_privacy_policy
       deploy_keeping("45")

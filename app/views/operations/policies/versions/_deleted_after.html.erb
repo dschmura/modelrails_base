@@ -32,7 +32,7 @@
     </div>
   <% end %>
 
-  <% kept_forever = PurgeDeletedRecordsJob::MODELS.sum { |model| model.kept_forever.count } %>
+  <% kept_forever = PurgeDeletedRecordsJob::MODELS.sum { |model| model.kept_forever_on_their_own.count } %>
   <% if kept_forever.positive? %>
     <p id="policy_edit_kept_forever" class="text-sm text-text-body"><%= t("operations.policies.form.kept.forever", count: kept_forever) %></p>
   <% end %>
