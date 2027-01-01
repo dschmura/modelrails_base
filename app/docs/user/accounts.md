@@ -75,7 +75,7 @@ If the emailed code is your only way to confirm, it's sent as soon as you try to
 The identity picker modal lets you choose between:
 
 - **Upload** — crop a photo with the built-in cropper (PNG, JPEG, GIF, WebP; max 5 MB)
-- **Gravatar** — automatically fetched from your email hash (shown only if a Gravatar exists)
+- **Gravatar** — your picture from gravatar.com. Nothing about you is sent there until you save this choice; then the app, and the browser of anyone who sees your picture, uses a code made from your email address. If you have no picture there, your initials are shown
 - **Initials** — generated from your first and last name with a customizable hue color
 
 ### How Upload Works
