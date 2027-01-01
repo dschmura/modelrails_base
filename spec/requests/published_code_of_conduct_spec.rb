@@ -28,7 +28,10 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
   def reads_of_versions
     reads = []
-    record = ->(event) { reads << event.payload[:sql] if event.payload[:sql].include?("policy_versions") && !event.payload[:cached] }
+    record = lambda do |event|
+      sql, name, cached = event.payload.values_at(:sql, :name, :cached)
+      reads << sql if sql.include?("policy_versions") && name != "SCHEMA" && !cached
+    end
     ActiveSupport::Notifications.subscribed(record, "sql.active_record") { yield }
     reads
   end
