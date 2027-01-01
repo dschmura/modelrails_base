@@ -146,4 +146,80 @@ RSpec.describe "Operations policies", type: :request do
       expect(response).to have_http_status(:not_found)
     end
   end
+
+  describe "the history" do
+    def open_history = open_page(operations_policy_versions_path("code-of-conduct"))
+
+    it "lists versions newest first, each linked, with who published it" do
+      sign_in_agreed_operator
+      first = publish(1, publisher: create(:user, first_name: "Ana", last_name: "Ruiz"))
+      second = publish(2, publisher: nil)
+
+      page = open_history
+
+      expect(response).to have_http_status(:ok)
+      rows = page.all("ol > li")
+      expect(rows.map { |row| row.find("a")[:href] })
+        .to eq([ second, first ].map { |version| operations_policy_version_path(version.document, version) })
+      names = [ I18n.t("operations.policies.no_name"), "Ana Ruiz" ]
+      rows.zip(names).each do |row, name|
+        expect(row).to have_css("p", exact_text: I18n.t("operations.policies.publisher", name: name))
+      end
+    end
+
+    it "is named after the policy, in the tab and on the page, and links back to the list" do
+      sign_in_agreed_operator
+
+      page = open_history
+
+      title = PolicyDocument.find("code_of_conduct").title
+      name = "#{title} · #{I18n.t("policy_documents.history.heading")}"
+      expect(Capybara.string(response.body)).to have_title(I18n.t("operations.area.page_title", name: name), exact: true)
+      expect(page).to have_css("h1", exact_text: title)
+      expect(page).to have_link(I18n.t("operations.policies.index.title"), href: operations_policies_path)
+    end
+
+    it "says so when nothing is published, whatever another policy has" do
+      sign_in_agreed_operator
+      publish(1, policy: "another")
+
+      page = open_history
+
+      expect(response).to have_http_status(:ok)
+      expect(page).to have_css("p", exact_text: I18n.t("policy_documents.history.none"))
+      expect(page).to have_no_css("ol")
+    end
+
+    it "opens while the setting is off" do
+      sign_in_agreed_operator
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(false)
+      publish(1)
+
+      page = open_history
+
+      expect(page).to have_css("ol > li", count: 1)
+    end
+
+    it "reads the versions no more often for a longer history" do
+      sign_in_agreed_operator
+      (1..2).each { |number| publish(number) }
+      short = count_queries_touching("policy_versions") { open_history }
+      (3..6).each { |number| publish(number) }
+
+      long = count_queries_touching("policy_versions") { open_history }
+
+      expect(short).to be_positive
+      expect(long).to eq(short)
+    end
+
+    it "is not found for a policy that doesn't exist, or by someone who isn't an operator" do
+      sign_in_agreed_operator
+      get operations_policy_versions_path("unknown")
+      expect(response).to have_http_status(:not_found)
+
+      sign_in(create(:user, code_of_conduct_accepted_at: Time.current))
+      get operations_policy_versions_path("code-of-conduct")
+      expect(response).to have_http_status(:not_found)
+    end
+  end
 end
