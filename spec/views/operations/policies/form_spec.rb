@@ -144,6 +144,36 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
   end
 
+  describe "what it says about the time already in force" do
+    include RetentionPromises
+
+    def show_privacy = show(edit_with(policy: "privacy"))
+
+    it "counts every kind of thing that is kept forever, and is quiet when nothing is" do
+      add_privacy_policy
+      expect(show_privacy).to have_no_css("#policy_edit_kept_forever")
+      publish_retention("forever", before: 30, at: 3.days.ago)
+      publish_retention(30, before: "forever", at: 1.day.ago)
+      %i[resource project workspace].each { |kind| create(kind).update_columns(discarded_at: 2.days.ago) }
+      create(:project).update_columns(discarded_at: 1.hour.ago)
+
+      page = show_privacy
+
+      expect(page.find("#policy_edit_kept_forever").text.squish).to eq(words("kept.forever", count: 3))
+    end
+
+    it "says when the deploy setting is no longer used, and what it holds" do
+      add_privacy_policy
+      deploy_keeping("45")
+      expect(show_privacy).to have_no_text("DELETED_RETENTION_DAYS")
+      publish_retention(60, before: 45, at: 1.day.ago)
+
+      page = show_privacy
+
+      expect(page).to have_css("[role=note]", text: words("kept.unused", time: "45"))
+    end
+  end
+
   describe "the questions before publishing" do
     it "has nobody picked to agree again, and keeps what was picked" do
       expect(show).to have_css("input[type=radio]:not([checked])#{field("[agreement]")}", count: 2)

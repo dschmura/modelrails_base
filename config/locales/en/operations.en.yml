@@ -285,6 +285,11 @@ en:
             one: "After %{count} day"
             other: "After %{count} days"
           never: "Never"
+          # Deleted while the answer was forever.
+          forever:
+            one: "%{count} thing already deleted is kept forever, whatever you choose now."
+            other: "%{count} things already deleted are kept forever, whatever you choose now."
+          unused: "DELETED_RETENTION_DAYS is set to %{time} where this app is deployed. It is no longer used, because a published time replaces it."
           hint: "A longer time also counts for what is already deleted. A shorter time counts only for what is deleted after you publish. What is inside a deleted %{project} or %{workspace} goes when that does. The standard wording follows your choice, and the preview shows it."
         agreement:
           heading: "Do people have to agree again?"

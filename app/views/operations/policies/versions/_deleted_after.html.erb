@@ -8,3 +8,10 @@
       hint: t("operations.policies.form.kept.hint"), error: mistakes.join(" ").presence, required: true do |field| %>
   <%= ui :select, name: "policy_edit[deleted_after]", options: times, selected: edit.time, class: "scroll-mt-28 sm:w-auto", **field.input_attrs %>
 <% end %>
+<% kept_forever = PurgeDeletedRecordsJob::MODELS.sum { |model| model.kept_forever.count } %>
+<% if kept_forever.positive? %>
+  <p id="policy_edit_kept_forever" class="text-sm text-text-body"><%= t("operations.policies.form.kept.forever", count: kept_forever) %></p>
+<% end %>
+<% if (unused = DeletedRetention.unused_setting) %>
+  <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.kept.unused", time: unused) %>
+<% end %>
