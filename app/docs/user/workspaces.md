@@ -90,7 +90,7 @@ The members index lists pending invitations first, then members, and supports:
 
 ### Changing a Member's Role
 
-Pick from the roles you're able to assign. You can only grant a role whose permissions you already hold — so an Admin sees Admin, Member, and Viewer, but not Owner. Only an Owner can make another member an Owner. Admins can view an Owner's row but can't edit it. The last Owner can't be demoted here — transfer ownership or promote a second Owner first.
+On the members page, a role you can change has a pencil beside it. Choose the role, pick another, then **Save**, or **Cancel** to leave it alone. Pick from the roles you're able to assign. You can only grant a role whose permissions you already hold — so an Admin sees Admin, Member, and Viewer, but not Owner. Only an Owner can make another member an Owner. Admins can view an Owner's row but can't edit it. The last Owner's role shows as plain text, because it can't be changed — transfer ownership or promote a second Owner first.
 
 ### Deactivating a Member
 
@@ -104,7 +104,7 @@ Restores a previously deactivated membership. The user regains workspace access 
 
 **Permission:** `manage_workspace` (Owner only)
 
-Transfers ownership atomically:
+On the members page, **Transfer ownership** shows beside each active member who isn't an owner. It asks you to confirm first, and says what changes for both of you. Then it transfers ownership atomically:
 
 1. Target member becomes Owner.
 2. Current owner is downgraded to Admin.

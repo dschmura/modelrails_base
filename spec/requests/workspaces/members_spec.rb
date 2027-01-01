@@ -309,6 +309,38 @@ RSpec.describe "Workspace Members", type: :request do
     end
   end
 
+  describe "GET /workspaces/:workspace_slug/members/:id" do
+    it "answers the role frame with the role as it stands" do
+      workspace = signed_in_owner.workspace
+      target = add_member(workspace)
+      frame = ActionView::RecordIdentifier.dom_id(target, :role)
+
+      get workspace_member_path(workspace, target), headers: { "Turbo-Frame" => frame }
+
+      expect(Capybara.string(response.body)).to have_css("turbo-frame##{frame}", text: target.role.name)
+    end
+
+    it "goes to the members list outside the role frame" do
+      workspace = signed_in_owner.workspace
+      target = add_member(workspace)
+
+      get workspace_member_path(workspace, target)
+
+      expect(response).to redirect_to(workspace_members_path(workspace))
+    end
+
+    it "shows a role to a member who can't change it, as the list does" do
+      workspace = create(:membership, :owner).workspace
+      target = add_member(workspace)
+      sign_in_as(add_member(workspace))
+      frame = ActionView::RecordIdentifier.dom_id(target, :role)
+
+      get workspace_member_path(workspace, target), headers: { "Turbo-Frame" => frame }
+
+      expect(Capybara.string(response.body)).to have_css("turbo-frame##{frame}", text: target.role.name)
+    end
+  end
+
   describe "GET /workspaces/:workspace_slug/members/:id/edit" do
     it "renders the role change form" do
       workspace = signed_in_owner.workspace
@@ -316,6 +348,9 @@ RSpec.describe "Workspace Members", type: :request do
 
       get edit_workspace_member_path(workspace, target)
       expect(response).to have_http_status(:ok)
+      expect(Capybara.string(response.body)).to have_link(
+        I18n.t("workspaces.members.edit.cancel"), href: workspace_member_path(workspace, target)
+      )
     end
   end
 
@@ -548,6 +583,33 @@ RSpec.describe "Workspace Members", type: :request do
       expect(owner.reload.role).to eq(Role.system_default!("admin"))
       expect(response).to redirect_to(workspace_members_path(owner.workspace))
       expect(flash[:notice]).to eq(I18n.t("workspaces.members.ownership_transfers.create.transferred"))
+    end
+
+    it "refuses an owner transferring to themselves, instead of saying it worked" do
+      owner = signed_in_owner
+
+      post workspace_member_ownership_transfer_path(owner.workspace, owner)
+
+      expect(flash[:notice]).not_to eq(I18n.t("workspaces.members.ownership_transfers.create.transferred"))
+      expect(flash[:alert]).to be_present
+      expect(owner.reload.role).to eq(Role.system_default!("owner"))
+    end
+
+    it "offers the transfer on active members who aren't owners, and nobody else" do
+      owner = signed_in_owner
+      workspace = owner.workspace
+      member = add_member(workspace)
+      deactivated = add_member(workspace)
+      deactivated.update!(discarded_at: Time.current)
+      other_owner = add_member(workspace, role: :owner)
+
+      get workspace_members_path(workspace)
+
+      page = Capybara.string(response.body)
+      offered = [ owner, member, deactivated, other_owner ].select do |membership|
+        page.has_button?(I18n.t("workspaces.members.index.transfer_ownership_aria", name: membership.user.full_name))
+      end
+      expect(offered).to eq([ member ])
     end
   end
 

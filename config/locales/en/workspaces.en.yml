@@ -110,7 +110,6 @@ en:
         active: "Active"
         deactivated: "Deactivated"
         actions: "Actions"
-        edit_role: "Edit role"
         edit_role_aria: "Edit role for %{name}"
         deactivate: "Deactivate"
         deactivate_aria: "Deactivate %{name}"
@@ -139,10 +138,15 @@ en:
         leave_title: "Leave %{workspace_name}?"
         leave_message: "You lose access to %{workspace_name} right away and are removed from all of its %{projects}."
         leave_action: "Leave"
+      transfer_dialog:
+        title: "Transfer ownership to %{name}?"
+        message: "%{name} becomes an owner of %{workspace_name}, and you become an admin. Only an owner can make you an owner again."
+        action: "Transfer ownership"
       edit:
         title: "Change role"
-        role_label: "Role"
+        role_label: "Role for %{name}"
         submit: "Save"
+        cancel: "Cancel"
       update:
         success: "Role updated."
         cannot_demote_last_owner: "You can't demote the last owner. Transfer ownership or promote another owner first."
