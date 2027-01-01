@@ -21,9 +21,9 @@ RSpec.describe "A draft nobody comes back to", type: :system do
 
   def drafts = page.evaluate_script("Object.keys(localStorage).filter((key) => key.startsWith('draft')).sort()")
 
-  # The sweep has run once the page has loaded.
+  # Someone signed in is sent on to their own first page. The sweep has run once it has loaded.
   def open_the_app
-    visit page_path(:about)
+    visit new_session_path
     expect(page).to have_css("html[data-controller]")
     page.evaluate_async_script("const done = arguments[0]; document.readyState === 'complete' ? setTimeout(done, 200) : addEventListener('load', () => setTimeout(done, 200))")
   end
