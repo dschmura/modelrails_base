@@ -6,7 +6,7 @@ class PolicyVersion < ApplicationRecord
   belongs_to :publisher, class_name: "User", optional: true
   encrypts :publisher_name
 
-  validate :settings_can_be_read
+  validate :settings_are_known
 
   before_create :snapshot_publisher_name
 
@@ -87,9 +87,9 @@ class PolicyVersion < ApplicationRecord
 
   private
 
-  def settings_can_be_read
-    readable = settings.is_a?(Hash) && (!settings.key?("deleted_after") || self.class.deleted_after?(settings["deleted_after"]))
-    errors.add(:settings, :invalid) unless readable
+  def settings_are_known
+    known = settings.is_a?(Hash) && settings.all? { |name, value| name == "deleted_after" && self.class.deleted_after?(value) }
+    errors.add(:settings, :invalid) unless known
   end
 
   def headings_changed_from(earlier)

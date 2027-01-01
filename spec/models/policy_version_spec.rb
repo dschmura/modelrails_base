@@ -95,6 +95,14 @@ RSpec.describe PolicyVersion do
     expect(version_keeping(nil).tap(&:valid?).errors).to be_of_kind(:settings, :invalid)
   end
 
+  it "refuses a setting it doesn't know, since the deploy setting would then decide unseen" do
+    known = { "deleted_after" => { "days" => 30, "before" => 30 } }
+
+    accepted = [ { "Deleted_after" => known["deleted_after"] }, known.merge("theme" => "dark") ].select { build(:policy_version, settings: it).valid? }
+
+    expect(accepted).to be_empty
+  end
+
   it "refuses settings that aren't a list of names and values" do
     accepted = [ nil, [], "deleted_after", 30 ].select { build(:policy_version, settings: it).valid? }
 
