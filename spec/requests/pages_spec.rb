@@ -195,6 +195,39 @@ RSpec.describe "Pages", type: :request do
     end
   end
 
+  describe "for someone who still has to agree to the code of conduct" do
+    def sign_in_owing_agreement(**attributes)
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
+      sign_in(create(:user, **attributes))
+    end
+
+    it "opens the privacy page" do
+      sign_in_owing_agreement
+
+      get page_path(:privacy)
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(I18n.t("pages.privacy.title"))
+    end
+
+    it "opens the privacy page before onboarding too" do
+      allow(TenancyConfig).to receive(:none?).and_return(true)
+      sign_in_owing_agreement(onboarded_at: nil)
+
+      get page_path(:privacy)
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "sends them from another page to the code of conduct" do
+      sign_in_owing_agreement
+
+      get page_path(:about)
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+  end
+
   describe "GET /contact" do
     it "returns the contact page with methods" do
       get page_path(:contact)

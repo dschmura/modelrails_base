@@ -51,12 +51,16 @@ class ApplicationController < ActionController::Base
 
   def require_code_of_conduct
     return unless Rails.configuration.x.code_of_conduct.required
+    return if privacy_page?
     # Pages open to visitors skip authentication, so the session is loaded here or they'd pass unseen.
     return unless resume_session && !Current.user.accepted_code_of_conduct?
     return head(:forbidden) unless request.format.html?
 
     redirect_to code_of_conduct_path, status: :see_other
   end
+
+  # Here because PagesController belongs to the fork.
+  def privacy_page? = controller_path == "pages" && params[:id] == "privacy"
 
   def signups_open_for?(email)
     signups_open? || SignupPolicy.allows_signup?(email: email)
