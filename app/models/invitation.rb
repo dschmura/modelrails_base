@@ -144,6 +144,9 @@ class Invitation < ApplicationRecord
     resolved_workspace
   end
 
+  # Cleared here because they're private, so the log doesn't keep a copy.
+  def enrich_tracked_changes(changes) = changes.except("invitee_name", "note")
+
   def just_accepted?
     accepted_at_previously_changed? && accepted_at.present?
   end

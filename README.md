@@ -133,7 +133,7 @@ there is none), what was decided against, and what isn't covered.
 
 ### Account management
 - Profile editing (name, email)
-- Avatar upload (Active Storage) with Gravatar fallback
+- Avatar upload (Active Storage), initials, or Gravatar for those who choose it
 - Connected accounts view with last-verified-method protection (can't remove the only verified sign-in method; pending auths can always be cancelled)
 - Theme preferences (light, dark, system) with Stimulus controller and Turbo Stream updates
 

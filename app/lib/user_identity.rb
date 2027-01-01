@@ -6,11 +6,9 @@ class UserIdentity < Identity
   def source = model.avatar_source
   def available_sources = model.available_avatar_sources
 
-  # Nil unless "gravatar" is an actually-available source: has_gravatar is
-  # written asynchronously (CheckGravatarJob), and this surface must never
-  # contradict available_sources during that window.
+  # The browser contacts gravatar.com for any address drawn, a preview included: only a saved choice gets one.
   def gravatar_url(size: 256)
-    return nil unless available_sources.include?("gravatar")
+    return nil unless source == "gravatar" && model.has_gravatar?
     model.gravatar_url(size: size)
   end
 
@@ -19,5 +17,10 @@ class UserIdentity < Identity
   def original_uploader = model
 
   def assign_image(file) = model.avatar = file
-  def write_source(value) = model.avatar_source = value
+
+  def write_source(value)
+    # Marked as changed even when it isn't, so saving Gravatar again asks again until one is found.
+    model.avatar_source_will_change! if value == "gravatar" && !model.has_gravatar?
+    model.avatar_source = value
+  end
 end

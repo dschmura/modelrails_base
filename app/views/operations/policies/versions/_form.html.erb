@@ -14,10 +14,7 @@
 
 <%# Errors name a section, not an attribute, so the fields are built here and not by the form builder. %>
 <%= form_with url: url, id: "policy_edit_#{edit.document.key}", class: "space-y-8",
-      data: {
-        controller: "form-draft",
-        action: "input->form-draft#save change->form-draft#save lexxy:change->form-draft#save turbo:submit-end->form-draft#submitEnd"
-      } do |form| %>
+      data: form_draft do |form| %>
   <%= render "shared/form_draft_notice" %>
   <%= ui :error_summary, items: items, class: "[&_ul]:list-outside [&_ul]:pl-4" %>
   <%# A draft can't put back a field of type hidden, and its words must come back with the version they were written on. %>

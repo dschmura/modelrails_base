@@ -14,8 +14,8 @@ RSpec.describe "Account Avatars", type: :request do
   end
 
   context "authenticated" do
-    def signed_in_user(*traits)
-      create(:user, *traits).tap { |user| sign_in(user) }
+    def signed_in_user(*traits, **attributes)
+      create(:user, *traits, **attributes).tap { |user| sign_in(user) }
     end
 
     def attach_avatar(user, original: false)
@@ -88,14 +88,47 @@ RSpec.describe "Account Avatars", type: :request do
         expect(user.reload.avatar).not_to be_attached
       end
 
-      it "changes avatar source without uploading a file" do
+      it "saves Gravatar as the picture and only then asks gravatar.com about it" do
         user = signed_in_user
-        user.update_columns(has_gravatar: true)
 
-        patch settings_avatar_path, params: { avatar_source: "gravatar" }
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .to have_enqueued_job(CheckGravatarJob).with(user).once
 
         expect(user.reload.avatar_source).to eq("gravatar")
         expect(response).to redirect_to(edit_settings_profile_path)
+      end
+
+      it "asks gravatar.com again when Gravatar is saved again and none was found" do
+        user = signed_in_user(avatar_source: "gravatar", has_gravatar: false)
+
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .to have_enqueued_job(CheckGravatarJob).with(user).once
+      end
+
+      it "does not ask again when Gravatar is saved again and one was found" do
+        signed_in_user(avatar_source: "gravatar", has_gravatar: true)
+
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .not_to have_enqueued_job(CheckGravatarJob)
+      end
+
+      it "asks gravatar.com nothing when another picture is saved, or only a color" do
+        signed_in_user(avatar_source: "gravatar", has_gravatar: false)
+
+        expect {
+          patch settings_avatar_path, params: { primary_color: "180" }
+          patch settings_avatar_path, params: { avatar_source: "initials" }
+          patch settings_avatar_path, params: { avatar: fixture_file_upload("avatar.png", "image/png") }
+        }.not_to have_enqueued_job(CheckGravatarJob)
+      end
+
+      it "asks gravatar.com nothing once Gravatar was saved too many times" do
+        signed_in_user(avatar_source: "gravatar", has_gravatar: false)
+        allow(Rails.cache).to receive(:increment).and_return(21)
+
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .not_to have_enqueued_job(CheckGravatarJob)
+        expect(flash[:alert]).to eq(I18n.t("settings.avatars.update.rate_limited"))
       end
 
       it "rejects invalid avatar source" do
@@ -125,17 +158,6 @@ RSpec.describe "Account Avatars", type: :request do
         expect(response).to redirect_to(edit_settings_profile_path)
         expect(flash[:alert]).to be_nil
         expect(user.reload.avatar_source).to eq("upload")
-      end
-
-      it "rejects gravatar source when user has no Gravatar" do
-        user = signed_in_user
-        user.update_columns(has_gravatar: false)
-
-        patch settings_avatar_path, params: { avatar_source: "gravatar" }
-
-        expect(response).to redirect_to(edit_settings_profile_path)
-        expect(flash[:alert]).to be_present
-        expect(user.reload.avatar_source).to eq("initials")
       end
 
       it "redirects when no params provided" do
@@ -496,6 +518,27 @@ RSpec.describe "Account Avatars", type: :request do
 
         expect(response).to have_http_status(:ok)
         expect(response.body).to include("identity-picker-hub")
+      end
+
+      it "offers Gravatar, says what happens if there is none, and asks gravatar.com nothing" do
+        signed_in_user
+
+        expect { get settings_avatar_path, headers: { "Turbo-Frame" => "identity-picker-hub" } }
+          .not_to have_enqueued_job(CheckGravatarJob)
+
+        card = Capybara.string(response.body).find(:link, text: I18n.t("identity_picker.sources.gravatar.title"))
+        expect(card).to have_text("It shows on the next page you open. If you have no picture there, your initials are shown.")
+        expect(a_request(:any, /gravatar/)).not_to have_been_made
+      end
+
+      it "draws nothing from gravatar.com when Gravatar is selected but not saved" do
+        signed_in_user(:with_gravatar)
+
+        get settings_avatar_path(source: "gravatar"), headers: { "Turbo-Frame" => "identity-picker-hub" }
+
+        hub = Capybara.string(response.body)
+        expect(hub).to have_css("a[role='radio'][aria-checked='true']", text: I18n.t("identity_picker.sources.gravatar.title"))
+        expect(hub).to have_no_css("img[src*='gravatar.com']")
       end
 
       it "falls back to current source for invalid source param" do
