@@ -217,7 +217,6 @@ RSpec.describe "Invitation suppression schema", type: :model do
       expect(result).to include(sent: 2, skipped: 0)
       # Asserted before any mailer job runs: the delivery guard also stamps, once performed.
       expect(Invitation.find_by(email: "blocked@example.com")).to be_suppressed
-      # only: — the queued CheckGravatarJob does network I/O the suite disallows.
       perform_enqueued_jobs(only: ActionMailer::MailDeliveryJob)
       expect(ActionMailer::Base.deliveries.map(&:to).flatten).to eq([ "open@example.com" ])
     end
@@ -268,8 +267,7 @@ RSpec.describe "Invitation suppression schema", type: :model do
       outcomes = %w[blocked@bigco.com open@bigco.com].map do |email|
         Invitation.invite_client!(project: project, email: email,
                                   invited_by: inviter)
-        # The mailer guard stamps the blocked row, freeing the live slot. only:,
-        # because CheckGravatarJob does network I/O the suite disallows.
+        # The mailer guard stamps the blocked row, freeing the live slot.
         perform_enqueued_jobs(only: ActionMailer::MailDeliveryJob)
 
         raised = nil
@@ -294,8 +292,7 @@ RSpec.describe "Invitation suppression schema", type: :model do
       outcomes = %w[stale@bigco.com fresh@bigco.com].map do |email|
         first = Invitation.invite_client!(project: project, email: email,
                                           invited_by: inviter)
-        # Stamps the blocked row. only:, because CheckGravatarJob does network
-        # I/O the suite disallows.
+        # Stamps the blocked row.
         perform_enqueued_jobs(only: ActionMailer::MailDeliveryJob)
         first.update_column(:expires_at, 1.day.ago) # callback-free: fixture aging
 

@@ -53,7 +53,7 @@ workers:
 | `stored_files` | Processing an uploaded image or PDF, in a worker of its own with one thread | `StoredFile::ProcessJob` |
 | `stored_files_media` | Processing an uploaded recording of sound, in a worker of its own with one thread | `StoredFile::ProcessJob` for a stored file of kind `audio` |
 | `stored_files_video` | Processing an uploaded video, in a worker of its own with one thread | `StoredFile::ProcessJob` for a stored file of kind `video`, and `StoredFile::PosterJob` (a "Use another frame" pick, which waits behind an encode that can run about 30 minutes) |
-| `low` | Best-effort cleanup and retention sweeps — nobody is waiting on it, and it must never delay work someone *is* waiting on | `clear_solid_queue_finished_jobs`, `NotificationCleanupJob`, `ExpiredSessionsSweepJob`, `WebauthnChallengesSweepJob`, `UnattachedBlobsSweepJob`, `StoredFilesSweepJob`, `StoredFile::RehomeJob` (moves older files in documents, and in a fork's own rich text models, onto stored files; see [Stored Files](/docs/developer/files-upgrading#the-re-homing-job)), `AccessRequestSweepJob`, `ActivityLogRetentionSweepJob` |
+| `low` | Best-effort cleanup and retention sweeps — nobody is waiting on it, and it must never delay work someone *is* waiting on | `clear_solid_queue_finished_jobs`, `NotificationCleanupJob`, `ExpiredSessionsSweepJob`, `WebauthnChallengesSweepJob`, `MagicLinkTokensSweepJob`, `UnattachedBlobsSweepJob`, `StoredFilesSweepJob`, `StoredFile::RehomeJob` (moves older files in documents, and in a fork's own rich text models, onto stored files; see [Stored Files](/docs/developer/files-upgrading#the-re-homing-job)), `AccessRequestSweepJob`, `ActivityLogRetentionSweepJob` |
 
 ### Why stored files have workers of their own
 
@@ -91,7 +91,7 @@ rescue_from(ActiveJob::DeserializationError) { |error| raise error }
 
 ## Recurring jobs
 
-Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Queue's scheduler. The template ships sixteen:
+Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Queue's scheduler. The template ships seventeen:
 
 | Job | Cadence | Queue | What it does |
 |---|---|---|---|
@@ -106,6 +106,7 @@ Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Qu
 | `notification_cleanup` | Daily at 3am UTC | `low` | Batched deletion of old notifications (chunks of 100 with SQLite lock release between transactions) |
 | `expired_sessions_sweep` | Daily at 4am | `low` | Batched delete of sessions past the idle/absolute timeouts (expiry is already enforced at read time) |
 | `webauthn_challenges_sweep` | Daily at 4:30am | `low` | Deletes WebAuthn challenge rows past a 1-day grace, consumed or not |
+| `magic_link_tokens_sweep` | Daily at 4:45am | `low` | Deletes sign-in link rows, each of which holds an address, 30 days after the link expired, used or not. Until then, a signed-in person who opens a link they already used is told they're signed in; after that they're told the link is invalid, and stay signed in |
 | `stored_files_rehoming` | Daily at 1am | `low` | Moves files that documents, and a fork's own rich text models, embedded before stored files onto stored files, and retries the ones that failed; see [Stored Files](/docs/developer/files-upgrading#the-re-homing-job) |
 | `purge_deleted_records` | Daily at 6am | `low` | Destroys documents, projects and workspaces deleted more than 30 days ago (`DELETED_RETENTION_DAYS`), with their files; see [Deletion](/docs/developer/architecture#deletion) |
 | `unattached_blobs_sweep` | Daily at 5am | `low` | Purges blobs that were never attached, such as those a crashed run left, after a 2-day grace |
@@ -114,7 +115,7 @@ Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Qu
 
 ### Why the sweeps are on the `low` queue
 
-Eight of the fourteen entries are pure housekeeping — nothing downstream is waiting on them — so they belong on `low`, where they cannot delay work someone *is* waiting on. Four stay on `default`: three because they put a notification in front of a user: the two `workspace_*` sweeps dispatch user-facing notifiers, and `notification_dispatch_reconcile` re-delivers one that already failed to arrive. `database_backup` is the fourth. The remaining two, `digest_mailer` and `access_request_digest`, send mail and sit on `mailers`.
+Eleven of the seventeen entries are pure housekeeping — nothing downstream is waiting on them — so they belong on `low`, where they cannot delay work someone *is* waiting on. Four stay on `default`: three because they put a notification in front of a user: the two `workspace_*` sweeps dispatch user-facing notifiers, and `notification_dispatch_reconcile` re-delivers one that already failed to arrive. `database_backup` is the fourth. The remaining two, `digest_mailer` and `access_request_digest`, send mail and sit on `mailers`.
 
 A recurring entry with **no** `queue:` key is not "the default queue" — Solid Queue resolves it to `SolidQueue::RecurringJob`, whose queue is `solid_queue_recurring`. Nothing in `config/queue.yml` polls that, so such a job enqueues and is never claimed, silently. Always name a queue.
 
