@@ -38,7 +38,7 @@
           <% end %>
         </ul>
         <%= ui :link, t("operations.policies.form.read_newer", number: based_on), external: true,
-              href: operations_policy_version_path(edit.document, based_on) %>
+              href: operations_policy_version_path(edit.document, based_on), class: "inline-flex min-h-input items-center" %>
       <% end %>
     <% end %>
   <% end %>

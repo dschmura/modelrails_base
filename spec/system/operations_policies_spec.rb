@@ -287,12 +287,15 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     expect_good_on_desktop_and_phone(operations_policies_path) { expect(page).to have_css("h1", text: I18n.t("operations.policies.index.title")) }
     expect_good_on_desktop_and_phone(operations_policy_versions_path("code-of-conduct")) { expect(page).to have_text("Shorter") }
     expect_good_on_desktop_and_phone(policy_version_path("code-of-conduct", version)) { expect(page).to have_css("h1") }
-    expect_good_on_desktop_and_phone(editor_path) { expect(page).to have_button(form_words("publish")) }
+    expect_good_on_desktop_and_phone(operations_policy_version_path("code-of-conduct", version)) { expect(page).to have_css("h1") }
+    expect_good_on_desktop_and_phone(editor_path) { expect(page).to have_css("[role=note]", text: form_words("differs.title")) }
     expect_good_on_desktop_and_phone do
       choose_own_words
       type_words("{city} ")
+      publish_quietly(3)
       publish_it
       expect(page).to have_mistake("{city}")
+      expect(page).to have_css("[data-slot='error-summary'] a[href='#{operations_policy_version_path("code-of-conduct", 3)}']")
     end
   end
 end

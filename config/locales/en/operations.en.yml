@@ -263,7 +263,7 @@ en:
         # What the app would change even if the operator typed nothing.
         differs:
           title: "Read this before you publish"
-          since: "The app has changed since version %{number} was published:"
+          since: "The app has changed since version %{number} was published, so publishing can also change these sections:"
           reworded: "“%{heading}” no longer reads as it did."
           added: "“%{heading}” is a new section."
           removed: "“%{heading}” is not one of the app's sections any more, so publishing leaves it out. Its words stay in the history."
