@@ -345,8 +345,8 @@ RSpec.describe "Operations policies", type: :request do
       fields_in(page).merge(values.transform_keys(&name_ending))
     end
 
-    def send_form(fields)
-      post operations_policy_versions_path("code-of-conduct"), params: fields
+    def send_form(fields, to: operations_policy_versions_path("code-of-conduct"))
+      post to, params: fields
       Capybara.string(response.body)
     end
 
@@ -480,10 +480,19 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.sole.sections.pluck("key")).to eq(PolicyDocument.find("code_of_conduct").sections.map(&:key))
     end
 
-    it "refuses a request the form can't send" do
+    it "shows the form again around a text that can't be read" do
       sign_in_agreed_operator
-      fields = fill(open_form, agreement: "nobody")
+      fields = fill(open_form, about: "#{"<i>" * 31}Deep", agreement: "nobody")
 
+      page = send_form(fields)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      heading = PolicyDocument.find("code_of_conduct").sections.first.heading
+      expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.unreadable", heading: heading) ])
+      expect(fields_in(page)).to eq(fields)
+    end
+
+    def requests_the_form_cannot_send(fields)
       [
         {},
         fields.except("policy_edit[based_on]"),
@@ -491,7 +500,13 @@ RSpec.describe "Operations policies", type: :request do
         fields.merge("policy_edit[based_on]" => "first"),
         fields.merge("policy_edit[agreement]" => "somebody"),
         fields.merge("policy_edit[sections_attributes][about][choice]" => "made up")
-      ].each do |sent|
+      ]
+    end
+
+    it "refuses a request the form can't send" do
+      sign_in_agreed_operator
+
+      requests_the_form_cannot_send(fill(open_form, agreement: "nobody")).each do |sent|
         send_form(sent)
         expect(response).to have_http_status(:bad_request), "got #{response.status} for #{sent.inspect}"
       end
@@ -518,6 +533,78 @@ RSpec.describe "Operations policies", type: :request do
 
       expect(response).to have_http_status(:not_found)
       expect(PolicyVersion.count).to eq(0)
+    end
+
+    describe "the preview" do
+      def preview(fields) = send_form(fields, to: operations_policy_preview_path("code-of-conduct"))
+
+      it "shows the new words filled in, before the note and the agreement are decided, and changes nothing" do
+        sign_in_agreed_operator
+        publish(1)
+        public_words = open_page(code_of_conduct_path).text
+        fields = fill(open_form, about: "<p>Be kind in {app_name}.</p>")
+
+        page = preview(fields)
+
+        expect(response).to have_http_status(:ok)
+        expect(page).to have_css("[role=note]", text: I18n.t("policy_documents.version.preview"))
+        expect(page).to have_css("p", exact_text: "Be kind in #{I18n.t("application.name")}.")
+        expect(page).to have_no_css("nav[aria-label='#{I18n.t("operations.area.nav_label")}']")
+        expect(PolicyVersion.count).to eq(1)
+        expect(ActivityLog.where(action: "policy.published")).to be_empty
+        expect(open_page(code_of_conduct_path).text).to eq(public_words)
+      end
+
+      it "lists a mistake in the text instead" do
+        sign_in_agreed_operator
+
+        page = preview(fill(open_form, about: ""))
+
+        expect(response).to have_http_status(:unprocessable_content)
+        heading = PolicyDocument.find("code_of_conduct").sections.first.heading
+        expect(page.all("[role=alert] li").map(&:text)).to eq([ I18n.t("policy_documents.policy_edit.empty", heading: heading) ])
+      end
+
+      it "cleans the HTML as publishing does" do
+        sign_in_agreed_operator
+
+        page = preview(fill(open_form, about: '<p onclick="steal()">Be kind.<script>steal()</script></p>'))
+
+        expect(page).to have_css("p", exact_text: "Be kind.")
+        expect(response.body).not_to include("steal")
+      end
+
+      it "refuses a request the form can't send" do
+        sign_in_agreed_operator
+
+        requests_the_form_cannot_send(fill(open_form)).each do |sent|
+          preview(sent)
+          expect(response).to have_http_status(:bad_request), "got #{response.status} for #{sent.inspect}"
+        end
+      end
+
+      it "sends an operator to confirm who they are once that has run out, then back to the editor" do
+        operator = sign_in_agreed_operator
+        fields = fill(open_form)
+        operator.sessions.update_all(reauthenticated_at: nil)
+        editor = new_operations_policy_version_path("code-of-conduct")
+
+        post operations_policy_preview_path("code-of-conduct"), params: fields, headers: { "Referer" => "http://www.example.com#{editor}" }
+
+        expect(response).to redirect_to(new_settings_reauthentication_path)
+        expect(session[:return_to_after_reauthentication]).to eq(editor)
+      end
+
+      it "is not found for a policy that doesn't exist, or by someone who isn't an operator" do
+        sign_in_agreed_operator
+        fields = fill(open_form)
+        send_form(fields, to: operations_policy_preview_path("unknown"))
+        expect(response).to have_http_status(:not_found)
+
+        sign_in(create(:user, code_of_conduct_accepted_at: Time.current))
+        preview(fields)
+        expect(response).to have_http_status(:not_found)
+      end
     end
   end
 end

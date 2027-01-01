@@ -240,6 +240,7 @@ Rails.application.routes.draw do
     resources :policies, param: :key, only: :index do
       resources :versions, only: %i[index show new create], module: :policies,
         param: :number, constraints: { number: /[1-9]\d*/ }, format: false
+      resource :preview, only: :create, module: :policies, format: false
     end
   end
 
