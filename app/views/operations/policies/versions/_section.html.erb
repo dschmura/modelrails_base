@@ -1,4 +1,4 @@
-<%# locals: (section:, error: nil) -%>
+<%# locals: (section:, error: nil, text_error: nil) -%>
 <% id = "policy_edit_#{section.key}" %>
 <% name = "policy_edit[sections_attributes][#{section.key}]" %>
 <% filled_in = PolicyFacts.current.map do |fact, value|
@@ -6,7 +6,7 @@
      t("operations.policies.form.#{key}", marker: "{#{fact}}", phrase: value)
    end %>
 <div class="rounded-lg border border-border p-4 sm:p-6">
-  <%= ui :fieldset, id: "#{id}_section", class: "group/section",
+  <%= ui :fieldset, id: "#{id}_section", class: "group/section scroll-mt-28 rounded-sm focus-ring", tabindex: "-1", error: error,
         legend: tag.h2(section.heading, lang: I18n.default_locale, class: "text-xl") do %>
     <div class="space-y-4">
       <%= ui :radio_group, name: "#{name}[choice]", label: t("operations.policies.form.wording"),
@@ -20,7 +20,7 @@
 
       <%= ui :form_field, id: "#{id}_own_text", class: "hidden group-has-[[value=own]:checked]/section:block",
             label: t("operations.policies.form.own_label", heading: section.heading),
-            hint: filled_in.join(" "), error: error do |field| %>
+            hint: filled_in.join(" "), error: text_error do |field| %>
         <%= rich_text_area_tag "#{name}[own_text]", section.own_text, **field.html_input_attrs,
               lang: I18n.default_locale, class: "policy-editor lexxy-content block w-full scroll-mt-28",
               attachments: "false", tables: "false", "code-blocks": "false", "inline-code": "false", headings: '["h3"]' %>

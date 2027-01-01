@@ -24,7 +24,8 @@
   <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.advice") %>
 
   <% edit.sections.each do |section| %>
-    <%= render "operations/policies/versions/section", section: section, error: mistakes_in.("#{section.key}_own_text") %>
+    <%= render "operations/policies/versions/section", section: section,
+          error: mistakes_in.("#{section.key}_section"), text_error: mistakes_in.("#{section.key}_own_text") %>
   <% end %>
 
   <% unless based_on.zero? %>

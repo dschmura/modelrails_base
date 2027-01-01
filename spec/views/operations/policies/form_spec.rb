@@ -202,6 +202,19 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(page.find("#policy_edit_about_own_text-error").text).to eq(unknown.join(" "))
     end
 
+    it "says under a section's heading that it is new, where the link moves focus" do
+      edit = edit_with(agreement: "nobody", sections_attributes: described_sections.drop(1).to_h { |section| [ section.key, { choice: "standard" } ] })
+      edit.validate(:publish)
+
+      page = show(edit)
+
+      message = mistake("not_seen", heading: described_sections.first.heading)
+      section = page.find(summary(page).find_link(message)[:href])
+      expect(section[:tabindex]).to eq("-1")
+      expect(page.find("##{section["aria-describedby"]}").text).to eq(message)
+      expect(page).to have_css("fieldset[aria-describedby]", count: 1)
+    end
+
     it "lists one about the whole policy without a link" do
       edit = edit_with(sections_attributes: described_sections.to_h { |section| [ section.key, { included: "0" } ] })
       edit.validate
