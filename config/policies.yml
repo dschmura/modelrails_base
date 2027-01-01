@@ -1,0 +1,28 @@
+# Each policy's sections, naming the words by their locale keys. `numbered:` works like `list:`.
+code_of_conduct:
+  agreement: true
+  sections:
+    about:
+      heading: policy_documents.code_of_conduct.about
+      paragraphs: [code_of_conducts.show.lede, code_of_conduct.intro]
+    expected:
+      heading: code_of_conduct.expected.heading
+      list:
+        - code_of_conduct.expected.respect
+        - code_of_conduct.expected.welcome
+        - code_of_conduct.expected.feedback
+        - code_of_conduct.expected.privacy
+    unacceptable:
+      heading: code_of_conduct.unacceptable.heading
+      list:
+        - code_of_conduct.unacceptable.harassment
+        - code_of_conduct.unacceptable.demeaning
+        - code_of_conduct.unacceptable.unwanted
+        - code_of_conduct.unacceptable.exposure
+        - code_of_conduct.unacceptable.misuse
+    reporting:
+      heading: code_of_conduct.reporting.heading
+      paragraphs: [code_of_conduct.reporting.body, code_of_conduct.reporting.reach_html]
+    consequences:
+      heading: code_of_conduct.consequences.heading
+      paragraphs: [code_of_conduct.consequences.body, code_of_conduct.consequences.scope]

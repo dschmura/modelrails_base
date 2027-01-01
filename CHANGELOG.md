@@ -4,6 +4,13 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.01-5
+
+### Changed
+
+- On the Members page, the role itself is what you choose to change it, marked with a pencil, and the form has a Cancel button. The "Edit role" link is gone.
+- The only owner's role shows as plain text. It used to offer a change that was always refused.
+
 ## v2027.01.01-4
 
 ### Fixed

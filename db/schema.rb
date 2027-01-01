@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.2].define(version: 2026_12_30_190000) do
+ActiveRecord::Schema[8.2].define(version: 2027_01_01_120000) do
   create_table "access_requests", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "note"
@@ -238,6 +238,22 @@ ActiveRecord::Schema[8.2].define(version: 2026_12_30_190000) do
     t.index ["granted_by_id"], name: "index_operatorships_on_granted_by_id"
     t.index ["user_id"], name: "index_operatorships_on_user_id"
     t.index ["user_id"], name: "index_operatorships_on_user_id_where_kept", unique: true, where: "discarded_at IS NULL"
+  end
+
+  create_table "policy_versions", force: :cascade do |t|
+    t.string "policy", null: false
+    t.integer "number", null: false
+    t.datetime "published_at", null: false
+    t.datetime "agreement_since"
+    t.integer "publisher_id"
+    t.text "publisher_name"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.json "sections", null: false
+    t.json "facts", default: {}, null: false
+    t.text "note"
+    t.index ["policy", "number"], name: "index_policy_versions_on_policy_and_number", unique: true
+    t.index ["publisher_id"], name: "index_policy_versions_on_publisher_id"
   end
 
   create_table "project_memberships", force: :cascade do |t|
@@ -490,6 +506,7 @@ ActiveRecord::Schema[8.2].define(version: 2026_12_30_190000) do
   add_foreign_key "noticed_notifications", "noticed_events", column: "event_id", on_delete: :cascade
   add_foreign_key "operatorships", "users"
   add_foreign_key "operatorships", "users", column: "granted_by_id"
+  add_foreign_key "policy_versions", "users", column: "publisher_id", on_delete: :nullify
   add_foreign_key "project_memberships", "projects"
   add_foreign_key "project_memberships", "users"
   add_foreign_key "projects", "users", column: "created_by_id"

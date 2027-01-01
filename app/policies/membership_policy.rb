@@ -7,6 +7,11 @@ class MembershipPolicy < ApplicationPolicy
     can?("manage_members") && may_grant?(record.role)
   end
 
+  # update? without the one change that is always refused: the only owner has no other role to take.
+  def change_role?
+    update? && !sole_owner?
+  end
+
   def destroy?
     return false if record.workspace.discarded?
 

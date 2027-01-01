@@ -23,6 +23,17 @@ module Workspaces
       @pagy, @rows = pagy(:offset, combined, page: page)
     end
 
+    # Cancelling a role change puts the role back in its frame. The list already shows it, so index? decides.
+    def show
+      @membership = @workspace.memberships.find(params[:id])
+      authorize @membership, :index?
+      if request.headers["Turbo-Frame"].present?
+        render partial: "role_cell", locals: { membership: @membership }
+      else
+        redirect_to workspace_members_path(@workspace)
+      end
+    end
+
     def edit
       @membership = @workspace.memberships.find(params[:id])
       authorize @membership

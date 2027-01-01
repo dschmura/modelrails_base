@@ -1,22 +1,10 @@
 # frozen_string_literal: true
 
-# The single reviewed list of files permitted to write ActivityLog rows
-# directly, outside Trackable and record_security_event!.
-# spec/code_smells/security_events_route_through_writer_spec.rb proves no
-# OTHER file writes directly; dynamic_i18n_keys_have_values_spec.rb derives
-# the literal actions these four files may write FROM this same list, rather
-# than regex-scanning app/ for the `ActivityLog.create!` shape. A new bypass
-# writer must be added here first, so it cannot ship invisible to either
-# guard.
-#
-# A module constant, not a `describe`-block local: a bare constant assigned
-# inside a top-level `describe` block lands on Object, not the block's own
-# namespace, and collides across spec files CI shards into one worker (the
-# ALLOWED collision that broke CI).
+# Every file that may write ActivityLog rows without record_security_event!. Two code_smells specs read this list.
+# A module, because a constant inside a `describe` lands on Object and collides with other spec files.
 module SecurityEventWriters
-  # path => why this call site legitimately writes ActivityLog directly. All
-  # four are BEST-EFFORT, workspace-domain writers — a security-tier write
-  # does not belong here; it goes through record_security_event! instead.
+  # path => why it writes directly: best-effort, unless the reason says otherwise.
+  # A security-tier write never belongs here; it goes through record_security_event!.
   ALLOWED = {
     "app/models/concerns/trackable.rb" =>
       "the best-effort, workspace-domain write shape itself — the concern this " \
@@ -30,6 +18,9 @@ module SecurityEventWriters
     "app/models/invitation/suppression.rb" =>
       "record_suppressed_delivery — best-effort, admin-visibility, fired from " \
       "mailer callbacks where Trackable's hooks must not run (a block oracle " \
-      "otherwise)"
+      "otherwise)",
+    "app/models/policy_edit.rb" =>
+      "publish — instance-level, operators only, and not best-effort: the row and " \
+      "the version it names are saved together or not at all"
   }.freeze
 end
