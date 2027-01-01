@@ -40,8 +40,7 @@ module DeletedRetention
     return [ Promise.new(days: deployed_days(env), ended_at: nil) ] if versions.empty?
     return [ Promise.new(days: nil, ended_at: nil) ] unless versions.all?(&:readable?)
 
-    days = [ versions.first.days_before, *versions.map(&:days) ]
-    days.zip(versions.map(&:published_at)).map { |kept, ended_at| Promise.new(days: kept, ended_at:) }
+    [ nil, *versions, nil ].each_cons(2).flat_map { |version, newer| made_between(version, newer) }
   end
 
   # The SQL condition for a deletion time that no promise protects any more.
@@ -63,6 +62,14 @@ module DeletedRetention
       "so nothing deleted is removed. It holds #{unreadable.settings.inspect}."
   end
 
+  # The newer version's own word for the time before it covers a version that was removed in between.
+  def made_between(version, newer)
+    days = []
+    days << version.days if version
+    days << newer.days_before if newer
+    days.uniq.map { |kept| Promise.new(days: kept, ended_at: newer&.published_at) }
+  end
+
   # Uncached, so a job's transaction sees what was published since its last look.
   def stored
     columns = Stored.members
@@ -82,5 +89,5 @@ module DeletedRetention
 
     "#{SETTING} is #{env[SETTING].inspect}, so nothing deleted is removed. Use a whole number of days, 1 or more, or never."
   end
-  private_class_method :stored, :deployed_days, :deployed_problem
+  private_class_method :made_between, :stored, :deployed_days, :deployed_problem
 end

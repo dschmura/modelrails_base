@@ -20,6 +20,8 @@ RSpec.describe DeletedRetention do
       .tap { |days| expect(due?(project, at: deleted_at + days.days)).to be(false) }
   end
 
+  def remove(number) = PolicyVersion.where(number:).delete_all
+
   def first_of_march = Time.utc(2027, 3, 1, 12)
 
   # The smallest step the database stores.
@@ -67,7 +69,7 @@ RSpec.describe DeletedRetention do
   end
 
   it "takes the order of publishing from the time, then from which came first" do
-    publish_retention(60, before: 30, at: second_of_march)
+    publish_retention(60, before: 45, at: second_of_march)
     publish_retention(90, before: 60, at: second_of_march)
     publish_retention(45, before: 14, at: first_of_march)
 
@@ -126,6 +128,76 @@ RSpec.describe DeletedRetention do
     kept = [ -1, 5, 15, 25 ].map { days_kept(first_of_march + it.days) }
 
     expect(kept).to eq([ 90, 90, 60, 60 ])
+  end
+
+  it "adds a version's time before it only where the version ahead of it says something else" do
+    publish_retention(30, before: 90, at: first_of_march)
+    publish_retention(60, before: 14, at: second_of_march)
+    publish_retention(45, before: 60, at: second_of_march + 1.day)
+
+    expect(described_class.promises.map(&:to_h)).to eq([
+      { days: 90, ended_at: first_of_march }, { days: 30, ended_at: second_of_march }, { days: 14, ended_at: second_of_march },
+      { days: 60, ended_at: second_of_march + 1.day }, { days: 45, ended_at: nil }
+    ])
+  end
+
+  it "remembers a removed version's time from the one after it" do
+    publish_retention_changes(30, [ 30, first_of_march ], [ 90, first_of_march + 10.days ], [ 30, first_of_march + 20.days ])
+    remove(2)
+
+    expect([ 15, 25 ].map { days_kept(first_of_march + it.days) }).to eq([ 90, 30 ])
+  end
+
+  it "remembers the time of a removed first version, but not the time before it" do
+    publish_retention_changes("forever", [ 60, first_of_march ], [ 30, first_of_march + 10.days ])
+    remove(1)
+
+    expect([ -1, 5, 15 ].map { days_kept(first_of_march + it.days) }).to eq([ 60, 60, 30 ])
+  end
+
+  it "remembers only the later of two versions removed in a row" do
+    publish_retention_changes(30, [ 30, first_of_march ], [ 90, first_of_march + 10.days ], [ 60, first_of_march + 20.days ], [ 30, first_of_march + 30.days ])
+    remove([ 2, 3 ])
+
+    expect([ 15, 25, 35 ].map { days_kept(first_of_march + it.days) }).to eq([ 60, 60, 30 ])
+  end
+
+  it "forgets the time of a removed last version" do
+    publish_retention_changes(30, [ 30, first_of_march ], [ 90, first_of_march + 10.days ])
+    remove(2)
+
+    expect(days_kept(first_of_march + 15.days)).to eq(30)
+  end
+
+  # The reference knows every time that ever held, and when it ended; it never reads what is stored.
+  it "agrees with a plain count over random histories, and never lets go early when versions with neighbors are removed" do
+    random = Random.new(RSpec.configuration.seed)
+    project = create(:project)
+    early, late = [], []
+
+    60.times do |round|
+      PolicyVersion.delete_all
+      times = Array.new(random.rand(2..7)) { [ 7, 30, 60, 90, "forever" ].sample(random:) }
+      moments = Array.new(times.size - 1) { random.rand(0..40) }.sort.map { first_of_march + it.days }
+      publish_retention_changes(times.first, *times.drop(1).zip(moments))
+      removed = round.odd? ? (2..times.size - 2).step(2).to_a : []
+      remove(removed)
+
+      (moments + Array.new(4) { first_of_march + random.rand(-5..45).days + one_tick }).each do |deleted_at|
+        held = times.zip(moments).filter_map { |days, ended_at| days if ended_at.nil? || deleted_at <= ended_at }
+        kept = held.include?("forever") ? nil : held.max
+        project.update_columns(discarded_at: deleted_at)
+        [ 7, 30, 60, 90, 20_000 ].each do |days|
+          found = due?(project, at: deleted_at + days.days + 1.second)
+          expected = kept.present? && days >= kept
+          early << [ times, moments, removed, deleted_at, days ] if found && !expected
+          late << [ times, moments, deleted_at, days ] if expected && !found && removed.empty?
+        end
+      end
+    end
+
+    expect(early).to be_empty
+    expect(late).to be_empty
   end
 
   it "gives a thing deleted at the very moment of a change the longer time" do

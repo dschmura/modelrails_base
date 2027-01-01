@@ -168,6 +168,15 @@ RSpec.describe PurgeDeletedRecordsJob do
     expect(left_after(91, *ninety)).to be_empty
   end
 
+  it "keeps a promise whose version a developer has removed" do
+    publish_retention_changes(30, [ 30, change ], [ 90, change + 10.days ], [ 30, change + 20.days ])
+    project = deleted_at(change + 15.days)
+    PolicyVersion.where(number: 2).delete_all
+
+    expect(left_after(90, project)).to eq([ project ])
+    expect(left_after(91, project)).to be_empty
+  end
+
   it "counts every one of several changes within a second, and the longer time at the moment of each" do
     tick = Rational(1, 1_000_000)
     publish_retention_changes(30, [ 90, change ], [ 60, change + tick ], [ 30, change + (2 * tick) ])
