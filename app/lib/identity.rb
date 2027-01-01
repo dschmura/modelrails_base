@@ -38,9 +38,7 @@ class Identity
     when "upload"
       variant_url.call(image.variant(resize_to_fill: [ size, size ])) if image?
     when "gravatar"
-      # Consistency-gated (see UserIdentity#gravatar_url): nil when gravatar
-      # left available_sources, so a stale source renders initials instead of
-      # a permanently broken ?d=404 image.
+      # Nil until a Gravatar is found (see UserIdentity#gravatar_url), so initials show instead of a broken image.
       gravatar_url(size: size)
     end
   end

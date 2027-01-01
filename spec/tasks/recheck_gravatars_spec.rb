@@ -4,9 +4,9 @@ require "rake"
 RSpec.describe "users:recheck_gravatars" do
   before(:all) { RakeTasks.load_once }
 
-  it "checks again each user marked as having no Gravatar, and leaves users who have one alone" do
-    first, second = create_list(:user, 2)
-    create(:user, :with_gravatar)
+  it "checks again each user who chose Gravatar and is marked as having none" do
+    first, second = create_list(:user, 2, avatar_source: "gravatar")
+    create(:user, :with_gravatar, avatar_source: "gravatar")
 
     expect { RakeTasks.invoke("users:recheck_gravatars") }
       .to have_enqueued_job(CheckGravatarJob).exactly(2).times
@@ -15,8 +15,8 @@ RSpec.describe "users:recheck_gravatars" do
       .and output("Queued a Gravatar check for 2 users.\n").to_stdout
   end
 
-  it "queues nothing when every user has a Gravatar" do
-    create(:user, :with_gravatar)
+  it "leaves out users whose picture is not Gravatar" do
+    create(:user)
 
     expect { RakeTasks.invoke("users:recheck_gravatars") }
       .to have_enqueued_job(CheckGravatarJob).exactly(0).times

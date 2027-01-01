@@ -12,6 +12,9 @@ class CheckGravatarJob < ApplicationJob
   end
 
   def perform(user)
+    # A queued or retried check can outlive the choice that raised it.
+    return unless user.avatar_source == "gravatar"
+
     has_gravatar = gravatar_exists?(user.email_address)
     user.update_columns(has_gravatar: has_gravatar, updated_at: Time.current)
   end

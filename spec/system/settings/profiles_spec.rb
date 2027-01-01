@@ -291,10 +291,10 @@ RSpec.describe "Account profile — identity picker", type: :system do
 
       open_identity_picker
 
-      # For a default user (no Gravatar) the hub offers Photo then Initials,
-      # so one Tab from the first source card lands on Initials.
+      cards = all("#identity-picker-hub [role='radio']").map(&:text)
+      tabs_to_initials = cards.index { |card| card.include?(I18n.t("identity_picker.sources.initials.title")) }
       focus_first_source_card
-      cdp_press("Tab")
+      tabs_to_initials.times { cdp_press("Tab") }
       cdp_press("Enter")
 
       # Wait for the turbo frame to reload with Initials selected.
