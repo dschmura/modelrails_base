@@ -36,4 +36,32 @@ RSpec.describe "Inline role select target size", type: :system do
         "role select rendered #{box['w']}x#{box['h']} — WCAG 2.5.5 (AAA) floor is 44x44"
     end
   end
+
+  it "shows the whole role, Save and Cancel" do
+    owner_membership = create(:membership, :owner, user: create(:user), workspace: create(:workspace))
+    %w[admin member viewer].each { |slug| Role.system_default!(slug) }
+    member = create(:membership, user: create(:user), workspace: owner_membership.workspace)
+    sign_in_via_cookie(owner_membership.user)
+
+    with_viewport(ResponsiveViewport::PHONE) do
+      visit workspace_members_path(owner_membership.workspace)
+      click_link I18n.t("workspaces.members.index.edit_role_aria", name: member.user.full_name)
+      expect(page).to have_css("#membership_role_id")
+
+      # Every width is read before any is changed: widening one control makes room for the others.
+      cut_off = page.evaluate_script(<<~JS)
+        (() => {
+          const form = document.getElementById("membership_role_id").form
+          const controls = Array.from(form.querySelectorAll("select, [type=submit], a"))
+          const shown = controls.map((control) => control.getBoundingClientRect().width)
+          controls.forEach((control) => { control.style.minWidth = "max-content" })
+          return controls
+            .filter((control, index) => control.getBoundingClientRect().width - shown[index] > 1)
+            .map((control) => control.value || control.textContent)
+        })()
+      JS
+
+      expect(cut_off).to be_empty
+    end
+  end
 end

@@ -14,8 +14,8 @@
   <div class="mt-8">
     <%= turbo_frame_tag dom_id(@membership, :role) do %>
       <%= form_with model: @membership, url: workspace_member_path(@workspace, @membership),
-            method: :patch, class: "flex items-center gap-3" do |form| %>
-        <div class="flex-1">
+            method: :patch, class: "flex w-max items-center gap-3" do |form| %>
+        <div class="shrink-0">
           <%# autofocus: whoever opened this asked to change the role. The label is for screen readers; the row names the person. %>
           <%= form.select :role_id,
                 @assignable_roles.map { |r| [r.name, r.id] },
