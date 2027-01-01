@@ -80,6 +80,20 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "switches a section on only when both the older version and the current one have it on" do
+      in_the_club do
+        kept = [ [ true, true ], [ true, false ], [ false, true ], [ false, false ] ].map do |was, is|
+          PolicyVersion.delete_all
+          older, _current = [ was, is ].each_with_index.map do |included, index|
+            create(:policy_version, number: index + 1, sections: [ entry("welcome", source: "<p>Hi.</p>", included: included) ])
+          end
+          described_class.start(club_document, from: older).sections.first.shown?
+        end
+
+        expect(kept).to eq([ true, false, false, false ])
+      end
+    end
+
     it "takes an older version's choices but stays based on the current one" do
       in_the_club do
         older = create(:policy_version, number: 1, sections: [ entry("welcome", source: "<p>First.</p>") ])

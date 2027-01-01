@@ -20,14 +20,13 @@ class PolicyEdit
     attr_accessor :described, :edit, :left_out, :reworded
     delegate :key, :heading, :setting, to: :described
 
-    # A section the version doesn't have takes the current one's switch, so no promise comes back unseen.
+    # What the current version switched off stays off, so an older one doesn't bring its promise back unseen.
     def self.start(described, earlier, current)
-      unless earlier
-        return new(described: described, own_text: described.source, included: current.nil? || current["included"])
-      end
+      included = [ earlier, current ].compact.all? { |section| section["included"] }
+      return new(described: described, own_text: described.source, included: included) unless earlier
 
       own_text = earlier["choice"] == "own" ? earlier["source"] : described.source
-      new(described: described, choice: earlier["choice"], own_text: own_text, included: earlier["included"])
+      new(described: described, choice: earlier["choice"], own_text: own_text, included: included)
     end
 
     def choice=(value)
