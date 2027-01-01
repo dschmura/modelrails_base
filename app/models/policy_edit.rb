@@ -47,6 +47,18 @@ class PolicyEdit
     def source = own? ? own_text.to_s : standard_source
 
     def standard_source = described.source(**edit.chosen)
+
+    # Our own words start as the standard ones, which the time chosen afterwards can contradict.
+    def about_another_time?
+      standard = [ DeletedRetention::DEFAULT_DAYS, PolicyVersion::FOREVER, nil ].map { |time| described.source(deleted_after: time) }
+      others = (standard - [ standard_source ]).map { |source| letters(source) }
+      others.include?(letters(own_text)) && letters(own_text) != letters(standard_source)
+    end
+
+    private
+
+    # An editor writes the same words with other tags and spaces.
+    def letters(source) = Nokogiri::HTML5.fragment(PolicyText.new(source, facts: {}).to_html).text.gsub(/[[:space:]]+/, "")
   end
 
   attribute :based_on, :integer
@@ -60,7 +72,7 @@ class PolicyEdit
   attr_accessor :document, :sections, :from_earlier
 
   validate :some_section_is_shown, :time_is_chosen, :own_texts_can_be_used
-  validate :every_section_was_sent, :standard_wording_was_shown, :forever_has_a_reason, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
+  validate :every_section_was_sent, :standard_wording_was_shown, :own_texts_match_the_time, :forever_has_a_reason, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
@@ -234,6 +246,18 @@ class PolicyEdit
 
   def add_to_section(section, message)
     errors.add(:base, message, field: "#{section.key}_own_text")
+  end
+
+  def own_texts_match_the_time
+    return unless sets_time? && time
+
+    sections.select { |section| section.own? && section.shown? && !section.too_long? }.each do |section|
+      next unless section.about_another_time?
+
+      add_to_section(section, I18n.t("policy_documents.policy_edit.another_time", heading: section.heading))
+    rescue ArgumentError # Said already by own_texts_can_be_used.
+      next
+    end
   end
 
   # The app may have gained a section while the form was open.

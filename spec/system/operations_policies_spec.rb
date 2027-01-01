@@ -327,6 +327,28 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
       expect(DeletedRetention.in_force).to eq(90)
     end
 
+    it "refuses our own words that are still about another time, keeps them, and takes them once changed" do
+      open_privacy_editor
+      within("#policy_edit_deleted_section") { choose form_words("choices.own") }
+      area = find("#policy_edit_deleted_own_text-content")
+      area.click
+      press("x")
+      press(:Backspace)
+      choose_never
+      box.click
+      publish_it
+
+      heading = I18n.t("privacy_policy.deleted.heading")
+      expect(page).to have_mistake(I18n.t("policy_documents.policy_edit.another_time", heading: heading))
+      area = find("#policy_edit_deleted_own_text-content")
+      expect(area).to have_text("{deleted_after}")
+      area.click
+      press("Our lawyers ask for this. ")
+      publish_it
+      expect(page).to have_current_path(operations_policies_path)
+      expect(PolicyVersion.sole.sections.first["html"]).to include("Our lawyers ask for this.")
+    end
+
     it "comes back with a recovered draft, but the tick beside never doesn't" do
       open_privacy_editor
       choose_never

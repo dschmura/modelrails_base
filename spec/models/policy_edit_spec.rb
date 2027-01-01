@@ -906,6 +906,50 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    describe "our own words that are still the standard ones" do
+      def own_words_mistakes(time, text, context = :publish, included: "1")
+        edit = privacy_edit(deleted_after: time, keep_forever: "1")
+        edit.sections_attributes = {
+          "about" => { choice: "standard", digest: edit.sections.first.digest }, "deleted" => { choice: "own", own_text: text, included: included }
+        }
+        mistakes_in(edit, context)
+      end
+
+      def another_time = [ [ :base, message("another_time", heading: "Deleted things"), "deleted_own_text" ] ]
+
+      it "are refused when they are about another kind of time than the chosen one" do
+        with_privacy_words do
+          days, forever, unreadable = [ 30, "forever", nil ].map { privacy_document.sections.last.source(deleted_after: it) }
+
+          expect([ [ "forever", days ], [ "30", forever ], [ "30", unreadable ], [ "forever", unreadable ] ].map { own_words_mistakes(*it) })
+            .to all(eq(another_time))
+          expect([ [ "60", days ], [ "forever", forever ] ].map { own_words_mistakes(*it) }).to all(be_empty)
+        end
+      end
+
+      it "are found however the editor writes their HTML, and not once they are changed" do
+        with_privacy_words do
+          expect(own_words_mistakes("30", "<p><strong>Kept</strong>&nbsp;while the\n app runs.</p><p><br></p>")).to eq(another_time)
+          expect(own_words_mistakes("30", "<p>Kept while the app runs, or 30 days.</p>")).to be_empty
+        end
+      end
+
+      it "can wait while the section is off, and in a preview" do
+        with_privacy_words do
+          words = "<p>Kept while the app runs.</p>"
+
+          expect(own_words_mistakes("30", words, included: "0")).to be_empty
+          expect(own_words_mistakes("30", words, nil)).to be_empty
+        end
+      end
+
+      it "are only called too deep to read when they are" do
+        with_privacy_words do
+          expect(own_words_mistakes("30", "<div>" * 500)).to eq([ [ :base, message("unreadable", heading: "Deleted things"), "deleted_own_text" ] ])
+        end
+      end
+    end
+
     it "takes forever only with a confirmed reason when it isn't in force, and never stores the tick" do
       with_privacy_words do
         refused = [ "", "90", "soon" ].map do |deployed|

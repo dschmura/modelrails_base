@@ -22,6 +22,7 @@ en:
       too_long: "%{heading} is too long. Make it shorter."
       no_note: "Say what changed. Everyone can read this."
       no_time: "Choose how long deleted things are kept."
+      another_time: "%{heading} still describes another time. Change it to match your choice, or use the standard wording."
       no_reason: "Tick the box to confirm your reason for never removing deleted things, or choose a time."
       no_agreement: "Choose whether people are asked to agree again."
       published_since: "%{name} published version %{number} on %{date}. Publishing now replaces it."
