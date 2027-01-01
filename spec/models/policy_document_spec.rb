@@ -7,11 +7,16 @@ RSpec.describe PolicyDocument do
 
   def template_section(key) = template_document.sections.find { |candidate| candidate.key == key }
 
+  def yaml_file(yaml) = Tempfile.new([ "policies", ".yml" ]).tap { |file| file.write(yaml) }.tap(&:close)
+
   def document_from(yaml, key: "code_of_conduct")
-    file = Tempfile.new([ "policies", ".yml" ])
-    file.write(yaml)
-    file.close
+    file = yaml_file(yaml)
     described_class.find(key, paths: [ file.path ])
+  end
+
+  def document_with_own(yaml)
+    own = yaml_file(yaml)
+    described_class.find("code_of_conduct", paths: [ *template_paths, own.path ])
   end
 
   def with_words(locale, words)
@@ -60,6 +65,43 @@ RSpec.describe PolicyDocument do
 
     it "refuses a policy the app doesn't have" do
       expect { described_class.find("nope", paths: template_paths) }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+
+  describe "an app's own sections" do
+    it "are read after the template's" do
+      files = described_class::PATHS.map { |path| path.relative_path_from(Rails.root).to_s }
+
+      expect(files).to eq(%w[config/policies.yml config/policies.local.yml])
+    end
+
+    it "replace the template's whole list and nothing else" do
+      document = document_with_own(<<~YAML)
+        code_of_conduct:
+          agreement: false
+          sections:
+            kitchen: { heading: code_of_conduct.expected.heading }
+      YAML
+
+      expect(document.sections.map(&:key)).to eq(%w[kitchen])
+      expect(document.asks_for_agreement?).to be(true)
+    end
+
+    it "change nothing when the file holds only a comment" do
+      document = document_with_own("# nothing of our own\n")
+
+      expect(document.sections.map(&:key)).to eq(template_document.sections.map(&:key))
+      expect(document.asks_for_agreement?).to be(true)
+    end
+
+    it "can't add a policy the template doesn't have" do
+      expect { document_with_own("house_rules: { sections: {} }") }
+        .to raise_error(ArgumentError, /house_rules.*can't add its own policy yet/)
+    end
+
+    it "must list sections for a policy it names" do
+      expect { document_with_own("code_of_conduct:") }.to raise_error(KeyError, /sections/)
+      expect { document_with_own("code_of_conduct: { agreement: false }") }.to raise_error(KeyError, /sections/)
     end
   end
 

@@ -1,6 +1,7 @@
 # A policy as the code describes it: its sections and the words each is made of.
 class PolicyDocument
-  PATHS = [ Rails.root.join("config/policies.yml") ].freeze
+  # The template's file, then the fork's.
+  PATHS = %w[config/policies.yml config/policies.local.yml].map { |path| Rails.root.join(path) }.freeze
   LIST_TAGS = { "list" => "ul", "numbered" => "ol" }.freeze
 
   Section = Data.define(:key, :parts) do
@@ -30,7 +31,8 @@ class PolicyDocument
   end
 
   def self.all(paths: PATHS)
-    described = paths.map { |path| YAML.safe_load_file(path) || {} }.reduce({}, :merge)
+    template, *own = paths.map { |path| YAML.safe_load_file(path) || {} }
+    described = own.reduce(template) { |merged, lists| with_own_sections(merged, lists) }
     described.map { |key, description| new(key, description) }
   end
 
@@ -39,6 +41,15 @@ class PolicyDocument
     all(paths: paths).find { |document| document.key == wanted } ||
       raise(ActiveRecord::RecordNotFound, "no policy called #{key}")
   end
+
+  def self.with_own_sections(described, lists)
+    lists.reduce(described) do |merged, (key, entry)|
+      raise ArgumentError, "#{key}: an app can't add its own policy yet" unless merged.key?(key)
+
+      merged.merge(key => merged[key].merge("sections" => entry.to_h.fetch("sections")))
+    end
+  end
+  private_class_method :with_own_sections
 
   attr_reader :key, :sections
 
