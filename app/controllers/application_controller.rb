@@ -1,4 +1,5 @@
 class ApplicationController < ActionController::Base
+  include ReportsRefusedForms
   include Authenticatable
   include Reauthenticatable
   # Declared here so it runs ahead of the onboarding gate.
