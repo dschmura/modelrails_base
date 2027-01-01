@@ -27,9 +27,8 @@ class PolicyVersion < ApplicationRecord
       value.values.all? { |time| time == FOREVER || (time.is_a?(Integer) && time.positive?) }
   end
 
-  # Unsaved. Each section answers key, heading, choice, shown? and source.
-  def self.from_sections(sections, **attributes)
-    facts = PolicyFacts.current
+  # Unsaved. Each section answers key, heading, choice, shown?, source and setting.
+  def self.from_sections(sections, facts: PolicyFacts.current, **attributes)
     texts = sections.map { |section| PolicyText.new(section.source, facts: facts) }
     shown = sections.zip(texts).filter_map { |section, text| text if section.shown? }
 
@@ -43,8 +42,8 @@ class PolicyVersion < ApplicationRecord
   def self.entry(section, text)
     {
       "key" => section.key, "heading" => section.heading, "choice" => section.choice, "included" => section.shown?,
-      "source" => section.source, "html" => text.to_html
-    }
+      "source" => section.source, "html" => text.to_html, "setting" => section.setting
+    }.compact
   end
   private_class_method :entry
 
@@ -60,6 +59,9 @@ class PolicyVersion < ApplicationRecord
   def previous = self.class.of(policy).where(number: ...number).newest_first.first
 
   def to_param = number.to_s
+
+  # A number of days, forever, or nil when this version holds no time.
+  def time_kept = settings.dig("deleted_after", "days")
 
   # Policies are written in one language, so there is no column for it.
   def locale = I18n.default_locale
@@ -96,6 +98,7 @@ class PolicyVersion < ApplicationRecord
     was = earlier.sections.index_by { |section| section["key"] }
     sections.filter_map do |section|
       old = was[section["key"]]
+      next section["heading"] if section["setting"] && time_kept != earlier.time_kept
       next unless section["included"] || old&.fetch("included")
 
       section["heading"] if old&.values_at(*COMPARED) != section.values_at(*COMPARED)

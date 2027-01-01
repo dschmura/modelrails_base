@@ -21,6 +21,7 @@ en:
       reworded: "The standard wording of %{heading} changed after you opened this form. Read it, then publish again."
       too_long: "%{heading} is too long. Make it shorter."
       no_note: "Say what changed. Everyone can read this."
+      no_time: "Choose how long deleted things are kept."
       no_agreement: "Choose whether people are asked to agree again."
       published_since: "%{name} published version %{number} on %{date}. Publishing now replaces it."
       someone: "Someone"

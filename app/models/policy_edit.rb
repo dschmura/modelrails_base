@@ -16,8 +16,8 @@ class PolicyEdit
     attribute :own_text, :string
     attribute :included, :boolean, default: true
 
-    attr_accessor :described, :left_out, :reworded
-    delegate :key, :heading, to: :described
+    attr_accessor :described, :edit, :left_out, :reworded
+    delegate :key, :heading, :setting, to: :described
 
     def self.start(described, earlier)
       return new(described: described, own_text: described.source) unless earlier
@@ -41,16 +41,20 @@ class PolicyEdit
     # Tells whether the standard wording still reads as it did when a form showed it.
     def digest = Digest::SHA256.hexdigest([ heading, PolicyText.new(described.source).to_html ].to_json)
 
-    def source = own? ? own_text.to_s : described.source
+    def source = own? ? own_text.to_s : standard_source
+
+    def standard_source = described.source(**edit.chosen)
   end
 
   attribute :based_on, :integer
   attribute :note, :string
   attribute :agreement, :string
+  # A number of days, or forever, as the form sends it.
+  attribute :deleted_after, :string
 
   attr_accessor :document, :sections, :from_earlier
 
-  validate :some_section_is_shown, :own_texts_can_be_used
+  validate :some_section_is_shown, :time_is_chosen, :own_texts_can_be_used
   validate :every_section_was_sent, :standard_wording_was_shown, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
@@ -59,8 +63,9 @@ class PolicyEdit
 
     new(
       document: document, based_on: current&.number.to_i, from_earlier: from.present? && from != current,
+      deleted_after: DeletedRetention.in_force&.to_s,
       sections: document.sections.map { |section| Section.start(section, earlier[section.key]) }
-    )
+    ).tap { |edit| edit.sections.each { |section| section.edit = edit } }
   end
 
   def sections_attributes=(attributes)
@@ -72,6 +77,20 @@ class PolicyEdit
       )
     end
   end
+
+  def sets_time? = document.sections.any? { |section| section.setting == "deleted_after" }
+
+  # Nil when what was sent is neither whole days nor forever.
+  def time
+    return deleted_after if deleted_after == PolicyVersion::FOREVER
+
+    deleted_after.to_i if deleted_after&.match?(/\A[1-9]\d{0,4}\z/)
+  end
+
+  # What the words are filled in with in place of the time in force.
+  def chosen = sets_time? && time ? { deleted_after: time } : {}
+
+  def facts = PolicyFacts.current(**chosen)
 
   def first? = based_on.to_i.zero?
 
@@ -91,7 +110,7 @@ class PolicyEdit
 
   # Only for a valid edit: text that can't be read raises here.
   def to_version
-    PolicyVersion.from_sections(sections, policy: document.key, number: based_on.to_i + 1, note: note)
+    PolicyVersion.from_sections(sections, facts: facts, policy: document.key, number: based_on.to_i + 1, note: note)
   end
 
   # The saved version, or nil with the reason in errors.
@@ -121,12 +140,16 @@ class PolicyEdit
     return refuse_as_stale(newer) if newer
 
     now = Time.current
+    version.settings = { "deleted_after" => { "days" => time, "before" => time_before } } if sets_time?
     version.update!(
       number: current&.number.to_i + 1, publisher: by, published_at: date_of(version, now), agreement_since: agreement_since(current, now)
     )
     log(version, after: current, by: by)
     version
   end
+
+  # While it can't be read nothing is removed, which is what forever promises.
+  def time_before = DeletedRetention.in_force || PolicyVersion::FOREVER
 
   # DeletedRetention reads its promises in the order of their dates, and a clock can be set back.
   def date_of(version, now)
@@ -136,6 +159,7 @@ class PolicyEdit
   end
 
   def agreement_since(current, now)
+    return unless document.asks_for_agreement?
     return now if agreement == "everyone"
 
     current&.agreement_since || standard_agreement_since(now)
@@ -174,7 +198,7 @@ class PolicyEdit
   end
 
   def check_own_text(section)
-    text = PolicyText.new(section.source)
+    text = PolicyText.new(section.source, facts: facts)
     empty = text.blank?
     unknown = text.unknown_markers
   rescue ArgumentError # PolicyText refuses deep nesting, and its parser refuses hundreds of attributes.
@@ -213,8 +237,14 @@ class PolicyEdit
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_note"), field: "note")
   end
 
+  def time_is_chosen
+    return if !sets_time? || time
+
+    errors.add(:base, I18n.t("policy_documents.policy_edit.no_time"), field: "deleted_after")
+  end
+
   def agreement_is_chosen
-    return if AGREEMENTS.include?(agreement)
+    return if !document.asks_for_agreement? || AGREEMENTS.include?(agreement)
 
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_agreement"), field: "agreement")
   end
