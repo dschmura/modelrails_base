@@ -251,7 +251,7 @@ en:
         description: "Upload or take a custom picture"
       gravatar:
         title: "Gravatar"
-        description: "Your picture from gravatar.com, which is sent a code made from your email address when you save. It can take a moment to appear. If you have no picture there, your initials are shown."
+        description: "Your picture from gravatar.com, which is sent a code made from your email address when you save. It shows on the next page you open. If you have no picture there, your initials are shown."
       initials:
         title: "Initials"
         description: "A simple, colored circle with your initials"

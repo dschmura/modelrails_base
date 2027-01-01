@@ -527,7 +527,7 @@ RSpec.describe "Account Avatars", type: :request do
           .not_to have_enqueued_job(CheckGravatarJob)
 
         card = Capybara.string(response.body).find(:link, text: I18n.t("identity_picker.sources.gravatar.title"))
-        expect(card).to have_text("If you have no picture there, your initials are shown.")
+        expect(card).to have_text("It shows on the next page you open. If you have no picture there, your initials are shown.")
         expect(a_request(:any, /gravatar/)).not_to have_been_made
       end
 
