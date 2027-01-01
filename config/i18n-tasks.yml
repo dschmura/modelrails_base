@@ -81,6 +81,7 @@ data:
     - ['pagination.*', 'config/locales/%{locale}/pagination.%{locale}.yml']
     - ['passkeys.*', 'config/locales/%{locale}/passkeys.%{locale}.yml']
     - ['pending_joins.*', 'config/locales/%{locale}/workspaces.%{locale}.yml']
+    - ['policy_documents.*', 'config/locales/%{locale}/policy_documents.%{locale}.yml']
     - ['project_roles.*', 'config/locales/%{locale}/roles.%{locale}.yml']
     - ['project_tools.*', 'config/locales/%{locale}/project_tools.%{locale}.yml']
     - ['reauthentication_mailer.*', 'config/locales/%{locale}/mailers.%{locale}.yml']
@@ -213,6 +214,8 @@ ignore_unused:
   - settings.sidebar.items.invitations
   - workspaces.invitations.resends.create.recently_sent
   - workspaces.invitations.resends.create.resent
+  # Named by config/policies.yml, and looked up by PolicyDocument at run time.
+  - policy_documents.*
   # Resolved dynamically at runtime, so no static call site exists.
   - notification_mailer.digest.subject.*
   # Rendered via t(error.i18n_key) — each Passkeys::Error subclass derives its
