@@ -701,6 +701,19 @@ RSpec.describe "Operations policies", type: :request do
         expect(PolicyVersion.count).to eq(0)
       end
 
+      it "says the chosen time beside our own words, in the preview and once published" do
+        sign_in_agreed_operator
+        add_privacy_policy
+        own = { "sections_attributes][deleted][choice" => "own", "sections_attributes][deleted][own_text" => "<p>Ask us.</p>" }
+        line = I18n.t("policy_documents.version.kept.days", time: I18n.t("policy_documents.facts.days", count: 90))
+
+        preview = send_form(choose_time("90", **own), to: operations_policy_preview_path("privacy"))
+        send_form(choose_time("90", **own), to: operations_policy_versions_path("privacy"))
+        published = open_page(operations_policy_version_path("privacy", 1))
+
+        expect([ preview, published ]).to all(have_css("h2 + p", exact_text: line))
+      end
+
       [ [ "isn't sent", {} ], [ "is sent as a list", { "policy_edit[deleted_after][]" => "90" } ],
         [ "is sent as a group", { "policy_edit[deleted_after][days]" => "90" } ] ].each do |what, sent|
         it "publishes nothing, and chooses nothing, when the time #{what}" do

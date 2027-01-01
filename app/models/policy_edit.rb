@@ -142,7 +142,7 @@ class PolicyEdit
 
   # Only for a valid edit: text that can't be read raises here.
   def to_version
-    PolicyVersion.from_sections(sections, facts: facts, policy: document.key, number: based_on.to_i + 1, note: note)
+    PolicyVersion.from_sections(sections, facts: facts, policy: document.key, number: based_on.to_i + 1, note: note, settings: settings)
   end
 
   # The saved version, or nil with the reason in errors.
@@ -172,13 +172,15 @@ class PolicyEdit
     return refuse_as_stale(newer) if newer
 
     now = Time.current
-    version.settings = { "deleted_after" => { "days" => time, "before" => time_before } } if sets_time?
+    version.settings = settings
     version.update!(
       number: current&.number.to_i + 1, publisher: by, published_at: date_of(version, now), agreement_since: agreement_since(current, now)
     )
     log(version, after: current, by: by)
     version
   end
+
+  def settings = sets_time? && time ? { "deleted_after" => { "days" => time, "before" => time_before } } : {}
 
   # While it can't be read nothing is removed, which is what forever promises.
   def time_before = DeletedRetention.in_force || PolicyVersion::FOREVER
