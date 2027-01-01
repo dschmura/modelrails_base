@@ -96,6 +96,111 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     page.execute_script("window.scrollTo(0, 0)")
   end
 
+  it "shows an editor only for our own words, with nothing a policy can't keep" do
+    sign_in_policy_operator
+    visit editor_path
+    expect(page).to have_css("[data-standard-wording]", count: PolicyDocument.find("code_of_conduct").sections.size)
+    expect(page).to have_no_css("lexxy-editor")
+
+    choose_own_words
+
+    expect(page).to have_css("lexxy-editor", count: 1)
+    expect(page).to have_no_css("#policy_edit_about_section [data-standard-wording]")
+    offered = <<~JS
+      Array.from(document.querySelectorAll("#policy_edit_about_own_text lexxy-toolbar [name]"))
+        .filter((button) => button.checkVisibility()).map((button) => button.name)
+    JS
+    expect(page.evaluate_script(offered)).to match_array(%w[bold italic format link quote unordered-list ordered-list undo redo])
+
+    with_viewport(ResponsiveViewport::PHONE) do
+      expect(page).to have_css("#policy_edit_about_own_text .lexxy-editor__toolbar-overflow button[title='More options']")
+      find("#policy_edit_about_own_text button[title='More options']").click
+      names = page.evaluate_script(offered)
+      expect(names).to include("bold", "redo")
+      expect(names & %w[underline strikethrough highlight divider image file table code]).to be_empty
+      small = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("#policy_edit_about_own_text lexxy-toolbar button"))
+          .filter((button) => button.checkVisibility()).map((button) => button.getBoundingClientRect())
+          .filter((box) => box.width < 44 || box.height < 44).length
+      JS
+      expect(small).to eq(0)
+    end
+  end
+
+  it "offers the words back after confirming who you are, in an editor that was hidden too" do
+    operator = sign_in_policy_operator
+    visit editor_path
+    choose_own_words
+    type_words("Kept words. ")
+    wait_for_draft("policy_edit_code_of_conduct")
+    operator.sessions.update_all(reauthenticated_at: nil)
+
+    publish_it
+    fill_in I18n.t("settings.reauthentications.new.password_label"), with: "SecureP@ssw0rd123!"
+    click_button I18n.t("settings.reauthentications.new.password_submit")
+
+    expect(page).to have_current_path(editor_path)
+    expect(page).to have_no_css("lexxy-editor")
+    click_button I18n.t("form_draft.recover")
+    expect(typing_area).to have_text("Kept words.")
+    expect(PolicyVersion.count).to eq(0)
+  end
+
+  it "says who published since, when the words come from a draft on an earlier version" do
+    sign_in_policy_operator
+    publish_quietly(1)
+    visit editor_path
+    choose_own_words
+    type_words("Written on version 1. ")
+    wait_for_draft("policy_edit_code_of_conduct")
+    visit operations_policies_path
+    publish_quietly(2, publisher: create(:user, first_name: "Ben", last_name: "Okoro"))
+
+    visit editor_path
+    click_button I18n.t("form_draft.recover")
+    fill_in form_words("note"), with: "New start"
+    choose form_words("agreement.nobody")
+    publish_it
+
+    expect(page).to have_mistake("Ben Okoro")
+    expect(typing_area).to have_text("Written on version 1.")
+    expect(PolicyVersion.count).to eq(2)
+  end
+
+  it "offers no draft to someone who only looked" do
+    operator = sign_in_policy_operator
+    visit editor_path
+    expect(page).to have_css("lexxy-editor .lexxy-editor__content", visible: :all, count: PolicyDocument.find("code_of_conduct").sections.size)
+    wait_out_draft_autosave_window
+
+    visit operations_policies_path
+
+    saved = page.evaluate_script("localStorage.getItem(arguments[0])", draft_storage_key(operator, "policy_edit_code_of_conduct"))
+    expect(saved).to be_nil
+  end
+
+  it "opens a preview beside the form, which keeps its words and its draft" do
+    operator = sign_in_policy_operator
+    visit editor_path
+    choose_own_words
+    type_words("Seen first. ")
+    wait_for_draft("policy_edit_code_of_conduct")
+    saved = -> { page.evaluate_script("localStorage.getItem(arguments[0])", draft_storage_key(operator, "policy_edit_code_of_conduct")) }
+    before = saved.call
+
+    preview = window_opened_by { click_button form_words("preview") }
+
+    within_window(preview) do
+      expect(page).to have_css("[role=note]", text: I18n.t("policy_documents.version.preview"))
+      expect(page).to have_css("p", text: "Seen first.")
+      expect_good_on_desktop_and_phone
+    end
+    preview.close
+    expect(typing_area).to have_text("Seen first.")
+    expect(before).to be_present
+    expect(saved.call).to eq(before)
+  end
+
   it "reads well on every page, in both themes and on a phone" do
     sign_in_policy_operator
     publish_quietly(1)
