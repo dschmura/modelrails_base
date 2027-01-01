@@ -100,6 +100,54 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "#app_changes" do
+    def published(*keys)
+      standard = club_document.standard_version.sections.select { |section| section["key"].in?(keys) }
+      create(:policy_version, number: 1, sections: standard + [ entry("photos", source: "<p>Ask first.</p>") ])
+    end
+
+    it "names what would change if nothing was typed, and nothing the operator typed" do
+      in_the_club do
+        published("welcome")
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Good to see you." })
+        edit = described_class.start(club_document)
+        submit(edit, "help", choice: "own", own_text: "<p>Ask Ana.</p>", included: "0")
+
+        expect(edit.app_changes).to eq(reworded: [ "Welcome" ], added: [ "Help" ], removed: [ "Heading that day" ])
+      end
+    end
+
+    it "names a section of our own when something filled into it has changed" do
+      in_the_club do
+        create(:policy_version, sections: [
+          entry("welcome", source: "<p>Hi from {app_name}.</p>").merge("heading" => "Welcome", "html" => "<p>Hi from Old Club.</p>"),
+          entry("help", source: "<p>Ask Ana.</p>").merge("heading" => "Help")
+        ])
+
+        expect(described_class.start(club_document).app_changes).to eq(reworded: [ "Welcome" ], added: [], removed: [])
+      end
+    end
+
+    it "has nothing when nothing is published, or the current version reads the same" do
+      in_the_club do
+        before = described_class.start(club_document).app_changes
+        create(:policy_version, sections: club_document.standard_version.sections)
+
+        expect([ before, described_class.start(club_document).app_changes ].map { |changes| changes.values.flatten }).to eq([ [], [] ])
+      end
+    end
+
+    it "has nothing when the edit starts from an earlier version, but does from the current one" do
+      in_the_club do
+        earlier = published("welcome")
+        current = create(:policy_version, number: 2, sections: [ entry("photos", source: "<p>Ask first.</p>") ])
+
+        expect(described_class.start(club_document, from: earlier).app_changes).to be_empty
+        expect(described_class.start(club_document, from: current).app_changes[:removed]).to eq([ "Heading that day" ])
+      end
+    end
+  end
+
   describe "#sections_attributes=" do
     it "takes what the form sends and ignores sections it doesn't know" do
       in_the_club do

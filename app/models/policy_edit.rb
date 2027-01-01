@@ -45,7 +45,7 @@ class PolicyEdit
   attribute :note, :string
   attribute :agreement, :string
 
-  attr_accessor :document, :sections
+  attr_accessor :document, :sections, :from_earlier
 
   validate :some_section_is_shown, :own_texts_can_be_used
   validate :every_section_was_sent, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
@@ -55,7 +55,7 @@ class PolicyEdit
     earlier = (from || current)&.sections.to_a.index_by { |section| section["key"] }
 
     new(
-      document: document, based_on: current&.number.to_i,
+      document: document, based_on: current&.number.to_i, from_earlier: from.present? && from != current,
       sections: document.sections.map { |section| Section.start(section, earlier[section.key]) }
     )
   end
@@ -74,6 +74,14 @@ class PolicyEdit
 
   def newer_version
     newer_than_this(read_current)
+  end
+
+  # What publishing would change in the current version if the operator typed nothing.
+  def app_changes
+    current = read_current unless from_earlier
+    return {} unless current
+
+    self.class.start(document).to_version.changes_since(current)
   end
 
   # Only for a valid edit: text that can't be read raises here.

@@ -66,6 +66,16 @@ class PolicyVersion < ApplicationRecord
     headings_changed_from(since) + headings_removed_since(since)
   end
 
+  # Headings, for what readers see: a section switched off counts as not there.
+  def changes_since(earlier)
+    was, now = [ earlier, self ].map { |version| version.shown_sections.index_by { |section| section["key"] } }
+    {
+      reworded: now.filter_map { |key, section| section["heading"] if was.key?(key) && was[key] != section },
+      added: now.except(*was.keys).values.pluck("heading"),
+      removed: was.except(*now.keys).values.pluck("heading")
+    }
+  end
+
   private
 
   def headings_changed_from(earlier)
