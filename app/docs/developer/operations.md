@@ -291,7 +291,7 @@ new version.
 
 Publishing a clean version doesn't remove the old one. Its words, its note and
 the contact address it showed stay readable, and no page has a button to delete
-them. A developer removes the whole version:
+them. A developer removes the whole version, unless it holds a time; see below.
 
 1. Publish a clean version first. Otherwise the version before the bad one
    becomes current again, and who is asked to agree can change with it.
@@ -308,6 +308,25 @@ them. A developer removes the whole version:
 
 The version leaves the history, its address returns 404, and the other versions
 keep their numbers. Backups made before then still hold it.
+
+**A version that holds how long deleted things are kept** must stay, without its
+words. Its `settings` aren't `{}`. No screen publishes such a version yet. The
+purge reads these versions to keep [every time people were promised](architecture#deletion),
+so removing one can delete someone's work early. Publish a clean version first,
+then empty the old one, here version 3:
+
+```ruby
+PolicyVersion.of("code_of_conduct").where(number: 3)
+  .update_all(sections: [], facts: {}, note: "The words of this version were removed.")
+```
+
+Use `update_all`: a version refuses `update`. Its page still opens, with its date
+and no words. The history shows the note, so write one that says nothing private.
+
+If one was removed anyway, the next version that holds a time still says what
+held just before it, so that promise is kept. These are lost: the time of the
+last version, the time before the first one, and, when several in a row were
+removed, all their times but the last.
 
 ## The operator becomes the owner
 
