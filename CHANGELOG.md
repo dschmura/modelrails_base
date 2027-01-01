@@ -4,6 +4,22 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.01-9
+
+### Added
+
+- One setting turns drafts on for a form: `data: form_draft`, in place of the list of actions. Forms that have the list keep working. The [form drafts guide](/docs/developer/form-drafts) now says when a draft is worth having and when it isn't.
+
+### Changed
+
+- `modelrails_ui` is now 0.32.0.
+- The app asks gravatar.com about someone only once they save Gravatar as their picture, and again if they change their email address. It used to send a code made from the address for every new account and every change of address. The picker now offers Gravatar to everyone and says that initials are shown when there is no picture there. Saving Gravatar again looks for a picture again until one is found.
+- Old sign-in links are deleted 30 days after they expire, and the email address stored with each one goes too. They used to be kept for good.
+
+### Fixed
+
+- Updating removes the names and notes of old invitations from the activity log. The rest of each entry stays. If you update straight from a version before v2027.01.01-7, the old server can still write one while the new one starts. To remove it, run this once after the deploy: `bin/kamal app exec "bin/rails db:migrate:redo:primary VERSION=20270101220000"`.
+
 ## v2027.01.01-8
 
 ### Changed
