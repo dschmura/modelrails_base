@@ -137,15 +137,15 @@ RSpec.describe "The form for editing a policy", type: :view do
 
       expect(page).to have_text(words("advice"))
       expect(page).to have_text(words("stays"))
-      expect(page).to have_no_text(I18n.t("operations.policies.policy.hidden"))
+      expect(page).to have_no_text(words("stays_once_on"))
     end
 
-    it "says nobody sees it while the setting is off" do
+    it "says while the setting is off that versions become public, for good, once it is on" do
       allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(false)
 
       page = show
 
-      expect(page).to have_text(I18n.t("operations.policies.policy.hidden"))
+      expect(page).to have_text(words("stays_once_on"))
       expect(page).to have_no_text(words("stays"))
     end
   end

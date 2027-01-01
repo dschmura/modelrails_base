@@ -278,6 +278,7 @@ en:
         note: "What changed? Everyone can read this."
         note_hint: "One short sentence, such as “Added a rule about photos.”"
         stays: "Anyone can read what you publish. Every published version stays public in the history, with its note and any contact address it showed, and you can't change or delete it."
+        stays_once_on: "People don't see this yet, because CODE_OF_CONDUCT is off. Once it is on, anyone can read every version you have published, with its note and any contact address it showed. You can't change or delete a published version."
         read_newer: "Read version %{number}"
         publish: "Publish"
         preview: "Preview"
