@@ -36,7 +36,7 @@ RSpec.describe "Code smell: security events route through record_security_event!
   # so it satisfies the third example below on its own.
   literal_definers = [ "app/models/activity_log.rb" ].freeze
 
-  it "no app or lib code writes ActivityLog rows directly outside the reviewed best-effort writers" do
+  it "no app or lib code writes ActivityLog rows directly outside the reviewed writers" do
     offenders = ruby_sources.flat_map do |file|
       relative = Pathname(file).relative_path_from(Rails.root).to_s
       next [] if allowed_direct_writes.key?(relative)
@@ -50,8 +50,8 @@ RSpec.describe "Code smell: security events route through record_security_event!
       "Security-tier rows go through ActivityLog.record_security_event!, which " \
       "raises on an action outside SECURITY_ACTIONS and owns the row shape. A " \
       "direct write bypasses both. Direct ActivityLog writes found:\n  " \
-      "#{offenders.join("\n  ")}\nA legitimate best-effort writer belongs in " \
-      "allowed_direct_writes in this spec, with its reason."
+      "#{offenders.join("\n  ")}\nA legitimate direct writer belongs in " \
+      "spec/support/security_event_writers.rb, with its reason."
   end
 
   # POSITIVE CONTROL: an action string must match; a predicate containing one must not.

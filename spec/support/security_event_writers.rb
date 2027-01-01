@@ -3,7 +3,7 @@
 # Every file that may write ActivityLog rows without record_security_event!. Two code_smells specs read this list.
 # A module, because a constant inside a `describe` lands on Object and collides with other spec files.
 module SecurityEventWriters
-  # path => why it writes directly: best-effort and about a workspace, unless the reason says otherwise.
+  # path => why it writes directly: best-effort, unless the reason says otherwise.
   # A security-tier write never belongs here; it goes through record_security_event!.
   ALLOWED = {
     "app/models/concerns/trackable.rb" =>
