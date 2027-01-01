@@ -4,6 +4,7 @@ class PolicyEdit
   include ActiveModel::Attributes
 
   AGREEMENTS = %w[nobody everyone].freeze
+  USUAL_DAYS = [ 7, 14, 30, 60, 90, 180, 365 ].freeze
 
   class Section
     include ActiveModel::Model
@@ -88,6 +89,12 @@ class PolicyEdit
     return deleted_after if deleted_after == PolicyVersion::FOREVER
 
     deleted_after.to_i if deleted_after&.match?(/\A[1-9]\d{0,4}\z/)
+  end
+
+  # Forever comes last, so nobody picks it on the way to another.
+  def times_offered
+    days = [ DeletedRetention.in_force, time ].grep(Integer)
+    [ *(USUAL_DAYS | days).sort, PolicyVersion::FOREVER ]
   end
 
   # What the words are filled in with in place of the time in force.

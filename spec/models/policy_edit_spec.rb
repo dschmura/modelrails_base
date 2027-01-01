@@ -879,6 +879,19 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "offers the usual times and forever last, with the one in force and the one chosen where they belong" do
+      with_privacy_words do
+        usual = [ 7, 14, 30, 60, 90, 180, 365 ]
+        deployed_with(30)
+        plain = privacy_edit.times_offered
+        deployed_with(45)
+
+        expect(plain).to eq([ *usual, "forever" ])
+        expect(privacy_edit(deleted_after: "400").times_offered).to eq([ 7, 14, 30, 45, 60, 90, 180, 365, 400, "forever" ])
+        expect(privacy_edit(deleted_after: "soon").times_offered).to eq([ 7, 14, 30, 45, 60, 90, 180, 365, "forever" ])
+      end
+    end
+
     [ [ "the default", "", 30 ], [ "a number", "90", 90 ], [ "never", "never", "forever" ], [ "a value it can't read", "soon", "forever" ] ]
       .each do |what, deployed, before|
       it "stores #{what} from the deploy setting as the time before the first version" do
