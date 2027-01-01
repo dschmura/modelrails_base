@@ -1,0 +1,296 @@
+require "rails_helper"
+
+RSpec.describe "The form for editing a policy", type: :view do
+  def words(key, **values) = I18n.t("operations.policies.form.#{key}", **values)
+
+  def mistake(key, **values) = I18n.t("policy_documents.policy_edit.#{key}", **values)
+
+  def edit_with(**attributes)
+    PolicyEdit.start(PolicyDocument.find("code_of_conduct")).tap { |edit| edit.assign_attributes(attributes) }
+  end
+
+  # What the form sends for a section left on the standard wording.
+  def as_shown(sections)
+    sections.to_h { |section| [ section.key, { choice: "standard", digest: edit_with.sections.find { _1.key == section.key }.digest } ] }
+  end
+
+  def show(edit = edit_with)
+    Capybara.string(render("operations/policies/versions/form", edit: edit, url: "/publish-here"))
+  end
+
+  def field(name) = "[name='policy_edit#{name}']"
+
+  def section_field(key, name) = field("[sections_attributes][#{key}][#{name}]")
+
+  def summary(page) = page.find("[data-slot='error-summary']")
+
+  describe "its sections" do
+    it "has a choice, an editor and a switch for each, under a heading" do
+      page = show
+
+      keys = described_sections.map(&:key)
+      expect(keys.size).to be >= 2
+      expect(page.all("fieldset legend h2").map(&:text)).to eq(described_sections.map(&:heading))
+      keys.each do |key|
+        expect(page).to have_css("input[type=radio]#{section_field(key, "choice")}", count: 2)
+        expect(page).to have_css("lexxy-editor#{section_field(key, "own_text")}", visible: :all, count: 1)
+        expect(page).to have_css("input[role=switch][value='1']#{section_field(key, "included")}", count: 1)
+        expect(page).to have_css("input[type=hidden][value='0']#{section_field(key, "included")}", visible: :all, count: 1)
+      end
+    end
+
+    it "sends to the address it is given, under ids of its own" do
+      page = show
+
+      expect(page).to have_css("form[action='/publish-here'][method=post]")
+      ids = page.all("[id]", visible: :all).pluck(:id)
+      expect(ids).to eq(ids.uniq)
+    end
+
+    it "shows what is chosen, written and switched off" do
+      edit = edit_with(sections_attributes: { first_section.key => { choice: "own", own_text: "<p>Be kind.</p>", included: "0" } })
+
+      page = show(edit)
+
+      expect(page).to have_css("#{section_field(first_section.key, "choice")}[value=own][checked]")
+      expect(page.find("lexxy-editor#{section_field(first_section.key, "own_text")}", visible: :all)[:value]).to eq("<p>Be kind.</p>")
+      expect(page).to have_css("input[role=switch]#{section_field(first_section.key, "included")}:not([checked])")
+      expect(page).to have_css("#{section_field(second_section.key, "choice")}[value=standard][checked]")
+      expect(page).to have_css("input[role=switch]#{section_field(second_section.key, "included")}[checked]")
+    end
+
+    it "labels each editor with its section, so no two are called the same" do
+      page = show
+
+      labels = page.all("lexxy-editor", visible: :all).map { |editor| page.find("label[for='#{editor[:id]}']", visible: :all).text }
+      expect(labels).to eq(described_sections.map { |section| words("own_label", heading: section.heading) })
+      expect(labels).to eq(labels.uniq)
+    end
+
+    it "offers only what a policy can hold in the editor" do
+      editors = show.all("lexxy-editor", visible: :all)
+
+      expect(editors).to all(match_css("[attachments=false][tables=false][code-blocks=false][inline-code=false]"))
+      expect(editors.map { |editor| JSON.parse(editor[:headings]) }.uniq).to eq([ [ "h3" ] ])
+    end
+
+    it "shows the standard wording as people read it" do
+      allow(Operator).to receive(:contact).and_return("help@example.com")
+
+      page = show
+
+      standard = page.all("[data-standard-wording]").map { |words| words.text.squish }
+      filled_in = PolicyDocument.find("code_of_conduct").standard_version.sections.pluck("html")
+      expect(standard).to eq(filled_in.map { |html| Capybara.string(html).text.squish })
+      expect(standard.join).not_to match(/[{}]/)
+    end
+
+    it "sends which standard wording it showed, and keeps that out of a draft" do
+      edit = edit_with
+
+      digests = show(edit).all("[name$='[digest]']", visible: :all)
+
+      expect(digests.map(&:value)).to eq(edit.sections.map(&:digest))
+      expect(digests).to all(match_css("input[type=hidden][data-form-draft-ignore]", visible: :all))
+    end
+
+    it "says what the app fills in, and what each becomes now" do
+      allow(Operator).to receive(:contact).and_return("help@example.com")
+
+      page = show
+
+      hints = page.all("lexxy-editor", visible: :all).map { |editor| page.find("##{editor[:id]}-hint", visible: :all).text }
+      PolicyFacts.current.each do |name, value|
+        expect(hints).to all(include(words("becomes", marker: "{#{name}}", phrase: value)))
+      end
+    end
+
+    it "says what happens to a line about something that is missing" do
+      allow(Operator).to receive(:contact).and_return(nil)
+
+      page = show
+
+      expect(page).to have_css("p[id$='-hint']", visible: :all, text: words("left_out", marker: "{operator_contact}"),
+        count: described_sections.size)
+    end
+  end
+
+  describe "the questions before publishing" do
+    it "has nobody picked to agree again, and keeps what was picked" do
+      expect(show).to have_css("input[type=radio]:not([checked])#{field("[agreement]")}", count: 2)
+
+      page = show(edit_with(agreement: "nobody"))
+
+      expect(page.find("#{field("[agreement]")}[checked]").value).to eq("nobody")
+    end
+
+    it "asks what changed only when there is something to compare with" do
+      expect(show).to have_no_css(field("[note]"))
+      create(:policy_version)
+
+      page = show(edit_with(note: "Shorter"))
+
+      expect(page.find_field(words("note")).value.strip).to eq("Shorter")
+    end
+
+    it "marks what changed as required, to the eye and to a screen reader" do
+      create(:policy_version)
+
+      page = show
+
+      expect(page.find_field(words("note"))).to match_css("[required][aria-required=true]")
+      expect(page).to have_css("label[for=policy_edit_note] [aria-hidden=true]", text: "*")
+    end
+
+    it "says the standard wording isn't legal advice, and that a version stays readable" do
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
+
+      page = show
+
+      expect(page).to have_text(words("advice"))
+      expect(page).to have_text(words("stays"))
+      expect(page).to have_no_text(words("stays_once_on"))
+    end
+
+    it "says while the setting is off that versions become public, for good, once it is on" do
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(false)
+
+      page = show
+
+      expect(page).to have_text(words("stays_once_on"))
+      expect(page).to have_no_text(words("stays"))
+    end
+  end
+
+  describe "what the app changed since the current version" do
+    def publish_sections(sections) = create(:policy_version, number: 4, sections: sections)
+
+    def standard_sections = PolicyDocument.find("code_of_conduct").standard_version.sections
+
+    it "names each section that changed, before the sections, with a link to the version" do
+      _, second, *rest = standard_sections
+      photos = second.merge("key" => "photos", "heading" => "Photos")
+      version = publish_sections([ second.merge("html" => "<p>Old words.</p>"), *rest, photos ])
+
+      note = show.find("[role=note]:has(~ div fieldset)", text: words("differs.title"))
+
+      expect(note).to have_text(words("differs.since", number: 4))
+      expect(note.all("li").map(&:text)).to eq([
+        words("differs.reworded", heading: second_section.heading),
+        words("differs.added", heading: first_section.heading),
+        words("differs.removed", heading: "Photos")
+      ])
+      expect(note).to have_css("a[target=_blank][href='#{operations_policy_version_path(version.document, version)}']",
+        text: words("read_newer", number: 4))
+    end
+
+    it "says nothing when the app changed nothing" do
+      publish_sections(standard_sections)
+
+      expect(show).to have_no_text(words("differs.title"))
+    end
+  end
+
+  describe "a draft kept in the browser" do
+    it "is kept for the policy, and while someone types in an editor" do
+      form = show.find("form")
+
+      expect(form[:id]).to eq("policy_edit_code_of_conduct")
+      expect(form["data-controller"]).to eq("form-draft")
+      expect(form["data-action"].split).to contain_exactly(
+        "input->form-draft#save", "change->form-draft#save", "lexxy:change->form-draft#save",
+        "turbo:submit-end->form-draft#submitEnd"
+      )
+      expect(form).to have_css("[data-form-draft-target=notice]", visible: :all)
+    end
+
+    it "brings back the version it was written on, which a field of type hidden would not" do
+      create(:policy_version, number: 4)
+
+      based_on = show.find(field("[based_on]"), visible: :all)
+
+      expect(based_on).to match_css("input[type=text][hidden][value='4']")
+    end
+  end
+
+  describe "mistakes" do
+    it "links each to its field, which says the same" do
+      create(:policy_version)
+      edit = edit_with(sections_attributes: as_shown(described_sections).merge(first_section.key => { choice: "own", own_text: "" }))
+      edit.validate(:publish)
+
+      page = show(edit)
+
+      messages = [ mistake("empty", heading: first_section.heading), mistake("no_note"), mistake("no_agreement") ]
+      expect(summary(page).all("li a").map(&:text)).to eq(messages)
+      summary(page).all("li a").zip(messages).each do |link, message|
+        target = page.find(link[:href].delete_suffix("-content"))
+        described_by = target["aria-describedby"].split.map { |id| page.find("##{id}").text }
+        expect(target["aria-invalid"]).to eq("true")
+        expect(described_by).to include(message)
+      end
+    end
+
+    it "links to what can take focus: the part of the editor people type in, or the whole question" do
+      edit = edit_with(sections_attributes: { first_section.key => { choice: "own", own_text: "" } })
+      edit.validate
+
+      editor = show(edit).find(".policy-editor[aria-invalid]")
+      expect(Capybara.string(rendered)).to have_link(href: "##{editor[:id]}-content")
+      expect(Capybara.string(rendered)).to have_css("#policy_edit_agreement[tabindex='-1']")
+    end
+
+    it "puts everything wrong with a text under its editor" do
+      edit = edit_with(sections_attributes: { first_section.key => { choice: "own", own_text: "<p>{city} {street}</p>" } })
+      edit.validate
+
+      page = show(edit)
+
+      heading = first_section.heading
+      unknown = %w[{city} {street}].map { |marker| mistake("unknown_word", heading: heading, marker: marker) }
+      expect(page.find("#policy_edit_#{first_section.key}_own_text-error").text).to eq(unknown.join(" "))
+    end
+
+    it "says under a section's heading that it is new, where the link moves focus" do
+      edit = edit_with(agreement: "nobody", sections_attributes: as_shown(described_sections.drop(1)))
+      edit.validate(:publish)
+
+      page = show(edit)
+
+      message = mistake("not_seen", heading: first_section.heading)
+      section = page.find(summary(page).find_link(message)[:href])
+      expect(section[:tabindex]).to eq("-1")
+      expect(page.find("##{section["aria-describedby"]}").text).to eq(message)
+      expect(page).to have_css("fieldset[aria-describedby]", count: 1)
+    end
+
+    it "lists one about the whole policy without a link" do
+      edit = edit_with(sections_attributes: described_sections.to_h { |section| [ section.key, { included: "0" } ] })
+      edit.validate
+
+      page = show(edit)
+
+      expect(summary(page)).to have_css("li", exact_text: mistake("no_sections"))
+      expect(summary(page)).to have_no_link
+    end
+
+    it "links to a version published since, in a new tab, and goes on from that one" do
+      edit = edit_with(agreement: "everyone")
+      newer = create(:policy_version, number: 1)
+      edit.validate(:publish)
+
+      page = show(edit)
+
+      item = summary(page).find("li")
+      expect(item).to have_text(edit.errors.first.message)
+      expect(item).to have_css("a[target=_blank][href='#{operations_policy_version_path(newer.document, newer)}']",
+        text: words("read_newer", number: 1))
+      expect(page.find(field("[based_on]"), visible: :all).value).to eq("1")
+      expect(page).to have_field(words("note"))
+    end
+
+    it "lists none on a form just opened" do
+      expect(show).to have_no_css("[data-slot='error-summary'], [aria-invalid]", visible: :all)
+    end
+  end
+end

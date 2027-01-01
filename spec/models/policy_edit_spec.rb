@@ -100,6 +100,73 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "the digest of a section's standard wording" do
+    def digest_of(key) = section_in(described_class.start(club_document), key).digest
+
+    it "changes with what people would read, and only then" do
+      in_the_club do
+        first = digest_of("welcome")
+        expect(digest_of("welcome")).to eq(first)
+
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Good to see you, %{app_name}." })
+        reworded = digest_of("welcome")
+        I18n.backend.store_translations(I18n.default_locale, application: { name: "Another Club" })
+        renamed = digest_of("welcome")
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { welcome: "Hello" })
+
+        expect([ first, reworded, renamed, digest_of("welcome") ].uniq.size).to eq(4)
+      end
+    end
+  end
+
+  describe "#app_changes" do
+    def published(*keys)
+      standard = club_document.standard_version.sections.select { |section| section["key"].in?(keys) }
+      create(:policy_version, number: 1, sections: standard + [ entry("photos", source: "<p>Ask first.</p>") ])
+    end
+
+    it "names what would change if nothing was typed, and nothing the operator typed" do
+      in_the_club do
+        published("welcome")
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Good to see you." })
+        edit = described_class.start(club_document)
+        submit(edit, "help", choice: "own", own_text: "<p>Ask Ana.</p>", included: "0")
+
+        expect(edit.app_changes).to eq(reworded: [ "Welcome" ], added: [ "Help" ], removed: [ "Heading that day" ])
+      end
+    end
+
+    it "names a section of our own when something filled into it has changed" do
+      in_the_club do
+        create(:policy_version, sections: [
+          entry("welcome", source: "<p>Hi from {app_name}.</p>").merge("heading" => "Welcome", "html" => "<p>Hi from Old Club.</p>"),
+          entry("help", source: "<p>Ask Ana.</p>").merge("heading" => "Help")
+        ])
+
+        expect(described_class.start(club_document).app_changes).to eq(reworded: [ "Welcome" ], added: [], removed: [])
+      end
+    end
+
+    it "has nothing when nothing is published, or the current version reads the same" do
+      in_the_club do
+        before = described_class.start(club_document).app_changes
+        create(:policy_version, sections: club_document.standard_version.sections)
+
+        expect([ before, described_class.start(club_document).app_changes ].map { |changes| changes.values.flatten }).to eq([ [], [] ])
+      end
+    end
+
+    it "has nothing when the edit starts from an earlier version, but does from the current one" do
+      in_the_club do
+        earlier = published("welcome")
+        current = create(:policy_version, number: 2, sections: [ entry("photos", source: "<p>Ask first.</p>") ])
+
+        expect(described_class.start(club_document, from: earlier).app_changes).to be_empty
+        expect(described_class.start(club_document, from: current).app_changes[:removed]).to eq([ "Heading that day" ])
+      end
+    end
+  end
+
   describe "#sections_attributes=" do
     it "takes what the form sends and ignores sections it doesn't know" do
       in_the_club do
@@ -217,6 +284,15 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "asks for plain text when the parser could still read the HTML but cleaning it would be slow" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        submit(edit, "help", choice: "own", own_text: "#{"<i>" * 31}Deep")
+
+        expect(mistakes_in(edit)).to eq([ [ :base, message("unreadable", heading: "Help"), "help_own_text" ] ])
+      end
+    end
+
     it "asks for plain text in a switched-off section too, because its text is kept" do
       in_the_club do
         edit = described_class.start(club_document)
@@ -259,6 +335,42 @@ RSpec.describe PolicyEdit do
         submit(edit, "help", choice: "standard", own_text: "a" * 50_001)
 
         expect(mistakes_in(edit)).to be_empty
+      end
+    end
+  end
+
+  describe "standard wording that changed while the form was open" do
+    def edit_reworded_meanwhile
+      digest = section_in(described_class.start(club_document), "welcome").digest
+      I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Good to see you." })
+      edit = described_class.start(club_document)
+      edit.agreement = "nobody"
+      [ edit, digest ]
+    end
+
+    def sending(edit, **fields)
+      edit.sections_attributes = {
+        "welcome" => fields, "help" => { choice: "standard", digest: section_in(edit, "help").digest }
+      }
+      edit
+    end
+
+    it "is refused when publishing, and never for a preview" do
+      in_the_club do
+        edit, digest = edit_reworded_meanwhile
+        sending(edit, choice: "standard", digest: digest)
+
+        expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("reworded", heading: "Welcome"), "welcome_section" ] ])
+        expect(mistakes_in(edit)).to be_empty
+      end
+    end
+
+    it "doesn't matter for a section with our own words, or one that is switched off" do
+      in_the_club do
+        edit, digest = edit_reworded_meanwhile
+
+        expect(mistakes_in(sending(edit, choice: "own", own_text: "<p>Hi</p>", digest: digest), :publish)).to be_empty
+        expect(mistakes_in(sending(edit, choice: "standard", included: "0", digest: digest), :publish)).to be_empty
       end
     end
   end
@@ -316,6 +428,18 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "hands over the version published since, and no other mistake does" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        newer = create(:policy_version, number: 1)
+
+        edit.validate(:publish)
+
+        expect(edit.errors.map { |error| [ error.message == message("no_agreement"), error.options[:newer] ] })
+          .to contain_exactly([ true, nil ], [ false, newer ])
+      end
+    end
+
     it "says someone published when the name is missing" do
       in_the_club do
         edit = described_class.start(club_document)
@@ -325,6 +449,43 @@ RSpec.describe PolicyEdit do
         date = I18n.l(Date.new(2026, 3, 1), format: :long)
         expect(mistakes_in(edit, :publish).map(&:second))
           .to eq([ message("published_since", name: message("someone"), number: 1, date: date) ])
+      end
+    end
+  end
+
+  describe "a section the form didn't show" do
+    it "is refused when publishing, and never for a preview" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+        submit(edit, "welcome", choice: "standard", digest: section_in(edit, "welcome").digest)
+
+        expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("not_seen", heading: "Help"), "help_section" ] ])
+        expect(mistakes_in(edit)).to be_empty
+      end
+    end
+
+    it "counts as not shown when its choice is missing, or when no section was sent" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+
+        edit.sections_attributes = { "welcome" => { "choice" => "own", "own_text" => "<p>Hi</p>" }, "help" => { "included" => "1" } }
+        expect(mistakes_in(edit, :publish).map(&:last)).to eq([ "help_section" ])
+
+        edit.sections_attributes = {}
+        expect(mistakes_in(edit, :publish).map(&:last)).to eq([ "welcome_section", "help_section" ])
+      end
+    end
+
+    it "is accepted once the form has sent it" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+
+        edit.sections_attributes = edit.sections.to_h { |section| [ section.key, { choice: "standard", digest: section.digest } ] }
+
+        expect(mistakes_in(edit, :publish)).to be_empty
       end
     end
   end

@@ -110,7 +110,7 @@ anything and `/code-of-conduct` returns 404.
 
 With it on, a signed-in person who hasn't agreed is sent to `/code-of-conduct`
 from every page but the few listed below, however they signed in. The page shows
-the words, the date they were last revised, an "I agree" button and "Sign out
+the words, a "Last updated" date, an "I agree" button and "Sign out
 instead", without the app's navigation. Agreeing records the time on the
 person's account and takes them to their usual home.
 
@@ -118,22 +118,32 @@ The words stay readable at the same address afterwards, and the page footer
 links to it. Visitors who aren't signed in can read it too, so
 someone can see what they would be agreeing to before they sign up.
 
-- **Make the words yours before you turn it on.** They live in
-  `config/locales/en/code_of_conduct.en.yml`. The default is short and general.
-  The app's name and the word for a workspace are filled in for you.
+- **Make the words yours before you turn it on.** An operator edits them in the
+  browser, under [Policies](/docs/developer/operations#editing-a-policy) in the
+  operations area, and can do that while the setting is off. While nothing is
+  published, the page shows the standard wording, and you can change that in
+  `config/locales/en/code_of_conduct.en.yml`. It is short and general, and the
+  app's name and the word for a workspace are filled in for you.
+- **The page is drawn from a list of sections** in `config/policies.yml`. To add,
+  drop or reorder them, see [Your own policy
+  sections](/docs/developer/forking#your-own-policy-sections).
 - **Say how to reach you.** Set `OPERATOR_CONTACT` under `env.clear` to an
   email address or an `https://` web address. The page's reporting section then
   names it, and so does the message a suspended account sees on sign-in. An
   email address with `?` or `%` in it, or anything else that is neither, shows
   as words without a link, since those could add mail headers such as bcc. It
   is public, so use a role address. Unset, both tell people to contact whoever
-  runs the app without saying how.
-- **Change `revised_on` when you change the words.** It is the date at the top
-  of the same file. Everyone who agreed before that date is asked again the
-  next time they open a page.
-- **A revision counts by the day.** Someone who agrees earlier on the day you
-  revise the words is not asked again. Deploy a revision before people start
-  their day, or date it for tomorrow.
+  runs the app without saying how. A published version keeps the contact it was
+  published with, so publish again after you change it.
+- **Once a version is published, the operator decides who is asked again.**
+  Each time they publish, they choose between "Ask everyone to agree again" and
+  "Don't ask anyone again". Someone who never agreed is asked either way.
+- **Until then, `revised_on` decides.** It is the date at the top of the locale
+  file. Change it when you change the words there: everyone who agreed before
+  that date is asked again the next time they open a page. It counts by the day,
+  so someone who agrees earlier on the day you revise the words is not asked
+  again. Deploy a revision before people start their day, or date it for
+  tomorrow.
 - **The app refuses to boot with the setting on and a `revised_on` that is
   missing, blank or not a date.** The message names the key.
 - **Only seven things stay reachable before someone agrees:** the page itself,
@@ -145,9 +155,10 @@ someone can see what they would be agreeing to before they sign up.
   the cookie banner's, aren't checked.
 - **It runs ahead of onboarding.** Under the `none` preset a new person agrees
   first and then starts the [onboarding wizard](/docs/developer/onboarding).
-- **One timestamp, no history.** The app keeps `users.code_of_conduct_accepted_at`
-  and nothing else: no record of which wording someone agreed to, and no
-  operator page listing who has agreed.
+- **The app keeps when each person last agreed, and every published version.**
+  The time is `users.code_of_conduct_accepted_at`. It doesn't keep the earlier
+  times or the number of the version someone agreed to, and no operator page
+  lists who has agreed.
 - **People who aren't signed in are never asked.** Public pages stay open to
   visitors, and the code of conduct is one of them: a visitor sees the words
   without the buttons.

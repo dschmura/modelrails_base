@@ -1,4 +1,4 @@
-# One publishing of a policy, kept as it read that day.
+# One publishing of a policy. Its sections are kept as they read that day; the title is always the current one.
 class PolicyVersion < ApplicationRecord
   COMPARED = %w[heading html included].freeze
 
@@ -64,6 +64,16 @@ class PolicyVersion < ApplicationRecord
     return shown_sections.pluck("heading") unless since
 
     headings_changed_from(since) + headings_removed_since(since)
+  end
+
+  # Headings, for what readers see: a section switched off counts as not there.
+  def changes_since(earlier)
+    was, now = [ earlier, self ].map { |version| version.shown_sections.index_by { |section| section["key"] } }
+    {
+      reworded: now.filter_map { |key, section| section["heading"] if was.key?(key) && was[key] != section },
+      added: now.except(*was.keys).values.pluck("heading"),
+      removed: was.except(*now.keys).values.pluck("heading")
+    }
   end
 
   private

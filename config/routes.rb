@@ -237,6 +237,11 @@ Rails.application.routes.draw do
         resource :decline,   only: :create
       end
     end
+    resources :policies, param: :key, only: :index do
+      resources :versions, only: %i[index show new create], module: :policies,
+        param: :number, constraints: { number: /[1-9]\d*/ }, format: false
+      resource :preview, only: :create, module: :policies, format: false
+    end
   end
 
   # Fork seam: product routes (root, marketing pages, your features) live in

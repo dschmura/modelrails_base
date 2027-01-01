@@ -1,0 +1,85 @@
+<%# locals: (edit:, url:) -%>
+<% mistakes = edit.errors.group_by { |error| error.options[:field] } %>
+<% mistakes_in = ->(field) { mistakes[field]&.map(&:message)&.join(" ") } %>
+<% newer = edit.errors.filter_map { |error| error.options[:newer] }.last %>
+<% based_on = newer&.number || edit.based_on.to_i %>
+<%# Lexxy gives the part of an editor that people type in the editor's own id and "-content". %>
+<% address_of = ->(field) { "#policy_edit_#{field}#{"-content" if field.end_with?("_own_text")}" if field } %>
+<% items = edit.errors.map do |error|
+     read_newer = ui(:link, t("operations.policies.form.read_newer", number: newer.number), external: true,
+       href: operations_policy_version_path(edit.document, newer)) if error.options[:newer]
+     { message: safe_join([ error.message, read_newer ].compact, " "),
+       href: address_of.(error.options[:field]) }
+   end %>
+
+<%# Errors name a section, not an attribute, so the fields are built here and not by the form builder. %>
+<%= form_with url: url, id: "policy_edit_#{edit.document.key}", class: "space-y-8",
+      data: form_draft do |form| %>
+  <%= render "shared/form_draft_notice" %>
+  <%= ui :error_summary, items: items, class: "[&_ul]:list-outside [&_ul]:pl-4" %>
+  <%# A draft can't put back a field of type hidden, and its words must come back with the version they were written on. %>
+  <%= text_field_tag "policy_edit[based_on]", based_on, id: nil, hidden: true %>
+
+  <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.advice") %>
+
+  <% differs = edit.app_changes %>
+  <% if differs.values.any?(&:any?) %>
+    <%= ui :alert, tone: :warning, role: :note, title: t("operations.policies.form.differs.title") do |alert| %>
+      <% alert.with_alert_description do %>
+        <p><%= t("operations.policies.form.differs.since", number: based_on) %></p>
+        <ul class="my-2 list-disc space-y-1 pl-4">
+          <% differs.each do |kind, headings| %>
+            <% headings.each do |heading| %>
+              <li><%= t("operations.policies.form.differs.#{kind}", heading: heading) %></li>
+            <% end %>
+          <% end %>
+        </ul>
+        <%= ui :link, t("operations.policies.form.read_newer", number: based_on), external: true,
+              href: operations_policy_version_path(edit.document, based_on), class: "inline-flex min-h-input items-center" %>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <% edit.sections.each do |section| %>
+    <%= render "operations/policies/versions/section", section: section,
+          error: mistakes_in.("#{section.key}_section"), text_error: mistakes_in.("#{section.key}_own_text") %>
+  <% end %>
+
+  <% unless based_on.zero? %>
+    <%= ui :form_field, id: "policy_edit_note", label: t("operations.policies.form.note"),
+          hint: t("operations.policies.form.note_hint"), error: mistakes_in.("note"), required: true do |field| %>
+      <%= ui :textarea, name: "policy_edit[note]", value: edit.note, rows: 2, class: "scroll-mt-28", **field.input_attrs %>
+    <% end %>
+  <% end %>
+
+  <div>
+    <% agreement_error = mistakes_in.("agreement") %>
+    <h2 id="policy_edit_agreement_heading" class="text-xl font-semibold text-text-heading"><%= t("operations.policies.form.agreement.heading") %></h2>
+    <%= ui :radio_group, name: "policy_edit[agreement]", id: "policy_edit_agreement", tabindex: "-1",
+          class: "mt-1 scroll-mt-28 rounded-sm focus-ring [&_input]:mt-3.5 [&_input]:shrink-0",
+          labelledby: "policy_edit_agreement_heading", invalid: agreement_error.present?,
+          describedby: ("policy_edit_agreement-error" if agreement_error),
+          items: [
+            { value: "everyone", label: t("operations.policies.form.agreement.everyone"),
+              description: t("operations.policies.form.agreement.everyone_hint"), checked: edit.agreement == "everyone" },
+            { value: "nobody", label: t("operations.policies.form.agreement.nobody"),
+              description: t("operations.policies.form.agreement.nobody_hint"), checked: edit.agreement == "nobody" }
+          ] %>
+    <% if agreement_error %>
+      <p id="policy_edit_agreement-error" class="mt-2 text-sm text-danger"><%= agreement_error %></p>
+    <% end %>
+  </div>
+
+  <div class="space-y-4">
+    <p class="text-text-body">
+      <%= edit.document.available? ? t("operations.policies.form.stays") : t("operations.policies.form.stays_once_on") %>
+    </p>
+    <%# Enter in a field presses the first button, and a published version can't be taken back. %>
+    <div class="flex flex-wrap gap-3">
+      <%= button_tag formaction: operations_policy_preview_path(edit.document), formtarget: "_blank", name: nil, class: "btn-secondary" do %>
+        <%= t("operations.policies.form.preview") %> <%= t("modelrails_ui.link.new_tab") %>
+      <% end %>
+      <%= form.submit t("operations.policies.form.publish") %>
+    </div>
+  </div>
+<% end %>

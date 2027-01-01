@@ -1,0 +1,10 @@
+<% content_for(:title) { t("operations.policies.index.title") } %>
+<%= render "shared/settings_page_header",
+      title: t("operations.policies.index.title"),
+      description: t("operations.policies.index.description") %>
+
+<%= ui :list_group do %>
+  <% @versions.each do |document, version| %>
+    <%= render "operations/policies/policy", document: document, version: version %>
+  <% end %>
+<% end %>

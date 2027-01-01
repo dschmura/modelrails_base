@@ -20,7 +20,7 @@ The onboarding wizard is active only when `WORKSPACE_ON_SIGNUP=none`. In every o
 
 When `CODE_OF_CONDUCT` is on, its gate is declared ahead of this one: someone who has done neither agrees to the [code of conduct](/docs/developer/users-and-workspaces#code-of-conduct) first, then starts the wizard.
 
-Controllers that must stay reachable mid-wizard (the wizard itself, sign-out, email verification/resend, re-authentication, the client area and the operations area) call `skip_onboarding_requirement`.
+Controllers that must stay reachable mid-wizard (the wizard itself, sign-out, email verification/resend, re-authentication, the code of conduct, the public pages of a policy's published versions, the client area and the operations area) call `skip_onboarding_requirement`.
 
 ## State model
 
