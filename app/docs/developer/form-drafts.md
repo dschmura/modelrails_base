@@ -8,13 +8,23 @@ keywords: form drafts client-side recovery localStorage encryption draft recover
 
 Opt-in, client-side draft recovery for long forms. As the user types, an encrypted snapshot of the form is saved to the browser's localStorage; on return, a notice offers **Recover** / **Discard**. Drafts expire after 48 hours and never leave the browser.
 
+## When to use it
+
+- Losing the words would hurt: a document, an application, an invitation with a message.
+- The form takes long enough to fill in that someone may be interrupted or signed out.
+
+## When not to use it
+
+- **Auth forms** (sign-in, password change, passkeys): never.
+- **A short form** that is quick to fill in again. The notice would cost more than it saves.
+- **Auto-submit forms.** Recovery dispatches `change`, which would trigger submission.
+- **Hidden-backed widgets.** A widget whose value lives in a bare hidden input with no visible control cannot recover: `recover()` never writes hidden fields back, and the announcement degrades to "could not be restored". Draftable fields must be DOM descendants of the form (`form=`-attribute outsiders are excluded).
+- **Words that must follow someone to another device, or must never be lost.** Save those on your server.
+
 ## Opting a form in
 
 ```erb
-<%= form_with model: @thing, id: "thing_form", data: {
-      controller: "form-draft",
-      action: "input->form-draft#save change->form-draft#save turbo:submit-end->form-draft#submitEnd"
-    } do |form| %>
+<%= form_with model: @thing, id: "thing_form", data: form_draft do |form| %>
   <%= render "shared/form_draft_notice" %>
   ...fields...
 <% end %>
@@ -23,10 +33,13 @@ Opt-in, client-side draft recovery for long forms. As the user types, an encrypt
 **Key requirements:**
 
 - **Form must have an `id`** — `form_with` does not auto-id the form element; the default draft key falls back to `action:method`. Assign an explicit `id:` so drafts are keyed consistently.
-- Repeated identical forms on one page must set `data-form-draft-key-value` (e.g., `dom_id(record, :draft)`) to avoid collisions.
+- Repeated identical forms on one page must each name their draft, such as `data: form_draft(key: dom_id(record, :draft))`, to avoid collisions.
+- Pass other `data:` settings through `form_draft`, such as `data: form_draft(controller: "quote", turbo_frame: "_top")`. The form's own controllers and actions are kept beside the draft's.
 - Exclude any field with `data-form-draft-ignore`. Passwords are always excluded, regardless.
 - On a form that starts empty and has choices to make, such as a role, mark every field that holds what someone writes with `data-form-draft-content`. A draft is then kept only while one of them has something in it. Mark all of them: words in a field without the mark don't count, and are not kept on their own. Without any mark, every change to the form keeps a draft.
-- Override expiry per form: `data-form-draft-expires-in-hours-value="24"` (hours, default 48).
+- Override expiry per form: `data: form_draft(expires_in: 1.day)` (default 48 hours).
+
+`form_draft` is in `app/helpers/form_draft_helper.rb`. A form that lists the controller and its actions by hand still works.
 
 ## While a draft is on offer
 
@@ -42,22 +55,9 @@ If the session has ended, sending a form leads to the sign-in page, and nothing 
 
 This needs no markup. When a form is stopped before its controller action finishes, the page it's redirected to carries the header `X-Form-Refused`, and the draft stays (`app/controllers/concerns/reports_refused_forms.rb`). An action that finishes and redirects counts as accepted, even with an alert. To refuse a form from inside an action, render it again with a 422.
 
-## What NOT to attach it to
-
-- **Auth forms** (sign-in, password change, passkeys) — never.
-- **Auto-submit forms** — recovery dispatches `change`, which would trigger submission.
-- **Hidden-backed widgets** — a widget whose value lives in a bare hidden input with no visible control cannot recover: `recover()` never writes hidden fields back, and the announcement degrades to "could not be restored". Draftable fields must be DOM descendants of the form (`form=`-attribute outsiders are excluded).
-
 ## Rich text (Lexxy)
 
-Lexxy **does** recover, and needs one extra action. `<lexxy-editor>` is a form-associated custom element: it carries the `name`, it participates in `FormData`, and its `value` setter re-renders the editor — so the generic restore path already handles it. What it does not do is emit `input` or `change`, so add its own event:
-
-```erb
-data: {
-  controller: "form-draft",
-  action: "input->form-draft#save change->form-draft#save lexxy:change->form-draft#save turbo:submit-end->form-draft#submitEnd"
-}
-```
+Lexxy recovers, with nothing extra to set. `<lexxy-editor>` is a form-associated custom element: it carries the `name`, it participates in `FormData`, and its `value` setter re-renders the editor, so the generic restore path handles it. It does not emit `input` or `change`, so `form_draft` also listens for its own `lexxy:change`.
 
 One thing to watch on a form with an editor:
 

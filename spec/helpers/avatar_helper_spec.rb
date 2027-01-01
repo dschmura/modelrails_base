@@ -274,9 +274,7 @@ RSpec.describe AvatarHelper, type: :helper do
         expect(result).to have_css("span", text: "JD")
       end
 
-      # A stale gravatar source must not render an image that 404s;
-      # Identity#gravatar_url is consistency-gated.
-      it "falls back to initials when gravatar is no longer an available source" do
+      it "falls back to initials when Gravatar is chosen and none was found" do
         user = jane(avatar_source: "gravatar", has_gravatar: false)
 
         result = helper.avatar_for(user, size: :md)

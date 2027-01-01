@@ -8,10 +8,7 @@
   <%= form_with model: @resource, url: workspace_project_resource_path(@workspace, @project, @resource), method: :patch,
         id: dom_id(@resource),
         class: "mt-8 space-y-6",
-        data: {
-          controller: "form-draft",
-          action: "input->form-draft#save change->form-draft#save lexxy:change->form-draft#save turbo:submit-end->form-draft#submitEnd"
-        } do |form| %>
+        data: form_draft do |form| %>
     <%= render "shared/form_draft_notice" %>
 
     <%# Same unlinked pair as the new form (#752). %>

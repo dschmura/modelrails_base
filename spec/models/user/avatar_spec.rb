@@ -101,16 +101,9 @@ RSpec.describe User, type: :model do
       expect(user.available_avatar_sources).to include("initials")
     end
 
-    it "includes gravatar when user has gravatar" do
-      user = create(:user)
-      user.update_columns(has_gravatar: true)
+    it "always includes gravatar, without knowing whether the person has one" do
+      user = create(:user, has_gravatar: false)
       expect(user.available_avatar_sources).to include("gravatar")
-    end
-
-    it "excludes gravatar when user has no gravatar" do
-      user = create(:user)
-      user.update_columns(has_gravatar: false)
-      expect(user.available_avatar_sources).not_to include("gravatar")
     end
   end
 
@@ -143,43 +136,52 @@ RSpec.describe User, type: :model do
   end
 
   describe "Gravatar check callbacks" do
-    it "enqueues CheckGravatarJob after create" do
-      expect {
-        create(:user)
-      }.to have_enqueued_job(CheckGravatarJob)
+    def new_address = "new-#{SecureRandom.hex(4)}@example.com"
+
+    it "does not ask about a new account, whose picture is its initials" do
+      expect { create(:user) }.not_to have_enqueued_job(CheckGravatarJob)
     end
 
-    it "does not enqueue CheckGravatarJob when the user's creation rolls back" do
+    it "asks when the person chooses Gravatar" do
+      user = create(:user)
+
+      expect { user.update!(avatar_source: "gravatar") }.to have_enqueued_job(CheckGravatarJob).with(user).once
+    end
+
+    it "does not ask when the choice of Gravatar rolls back" do
       allow(CheckGravatarJob).to receive(:enqueue_after_transaction_commit).and_return(false)
+      user = create(:user)
+
       expect {
         User.transaction do
-          create(:user)
+          user.update!(avatar_source: "gravatar")
           raise ActiveRecord::Rollback
         end
       }.not_to have_enqueued_job(CheckGravatarJob)
     end
 
-    it "enqueues CheckGravatarJob when the new user is saved again before the commit" do
-      allow(CheckGravatarJob).to receive(:enqueue_after_transaction_commit).and_return(false)
-      expect {
-        User.transaction do
-          create(:user).update!(updated_at: 1.minute.from_now)
-        end
-      }.to have_enqueued_job(CheckGravatarJob)
+    it "does not ask when the person chooses another picture" do
+      user = create(:user, avatar_source: "gravatar")
+
+      expect { user.update!(avatar_source: "initials") }.not_to have_enqueued_job(CheckGravatarJob)
     end
 
-    it "enqueues CheckGravatarJob after email change" do
-      user = create(:user)
-      expect {
-        user.update!(email_address: "newemail#{SecureRandom.hex(4)}@example.com")
-      }.to have_enqueued_job(CheckGravatarJob)
+    it "asks about a new address when Gravatar is the chosen picture" do
+      user = create(:user, avatar_source: "gravatar")
+
+      expect { user.update!(email_address: new_address) }.to have_enqueued_job(CheckGravatarJob).with(user).once
     end
 
-    it "does not enqueue CheckGravatarJob when email does not change" do
-      user = create(:user)
-      expect {
-        user.update!(first_name: "Updated")
-      }.not_to have_enqueued_job(CheckGravatarJob)
+    it "does not ask about a new address when another picture is chosen" do
+      user = create(:user, :with_gravatar)
+
+      expect { user.update!(email_address: new_address) }.not_to have_enqueued_job(CheckGravatarJob)
+    end
+
+    it "does not ask when neither the picture nor the address changes" do
+      user = create(:user, avatar_source: "gravatar")
+
+      expect { user.update!(first_name: "Updated") }.not_to have_enqueued_job(CheckGravatarJob)
     end
 
     it "forgets the old address's Gravatar answer in the save that changes the address" do

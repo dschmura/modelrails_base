@@ -16,7 +16,7 @@ RSpec.describe "Identity#apply" do
       it "fails with :source_unavailable and no side effects for an unavailable source" do
         user = create(:user)
 
-        result = user.identity.apply(source: "gravatar") # no gravatar on a fresh user
+        result = user.identity.apply(source: "postcard")
 
         expect(result).not_to be_success
         expect(result.error).to eq(:source_unavailable)
@@ -36,7 +36,7 @@ RSpec.describe "Identity#apply" do
       it "lets a file upload win over a stale unavailable source param (upload-wins)" do
         user = create(:user)
 
-        result = user.identity.apply(image: avatar_upload, source: "gravatar")
+        result = user.identity.apply(image: avatar_upload, source: "postcard")
 
         expect(result).to be_success
         user.reload

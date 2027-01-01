@@ -81,8 +81,6 @@ RSpec.describe WorkspaceInvitationExpiringSoonNotifier, type: :notifier do
       }.to have_enqueued_mail(NotificationMailer, :workspace_invitation_expiring_soon)
     end
 
-    # Scoped to MailDeliveryJob: a bare perform_enqueued_jobs also runs
-    # CheckGravatarJob (network IO) from the user factories.
     it "does not email when the block lands after dispatch (T14, final-hop gate)" do
       invitee = create(:user)
       invitation = expiring_invitation(invitee)

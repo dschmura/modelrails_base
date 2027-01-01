@@ -164,6 +164,10 @@ app does what the line says, or leaves it to you, and no test checks it.
   projects and workspaces are removed for good after 30 days, with their files.
   You can change the number.
   Test: `spec/jobs/purge_deleted_records_job_spec.rb`
+- **[Addresses kept with old sign-in
+  links](/docs/developer/security#magic-link-tokens).** A link's row, and the
+  address in it, is deleted 30 days after the link expires.
+  Test: `spec/jobs/magic_link_tokens_sweep_job_spec.rb`
 - **[A long video holding up the
   email](/docs/developer/background-jobs#why-stored-files-have-workers-of-their-own).**
   Files are processed by workers of their own.

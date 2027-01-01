@@ -10,8 +10,12 @@ RSpec.describe CheckGravatarJob, type: :job do
     http
   end
 
+  def user_who_chose_gravatar(**attributes)
+    create(:user, avatar_source: "gravatar", **attributes)
+  end
+
   it "asks Gravatar about the hash of the user's email address" do
-    user = create(:user)
+    user = user_who_chose_gravatar
     http = stub_gravatar(status: "200")
 
     described_class.new.perform(user)
@@ -21,7 +25,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "updates has_gravatar to true when Gravatar exists" do
-    user = create(:user)
+    user = user_who_chose_gravatar
     stub_gravatar(status: "200")
 
     described_class.new.perform(user)
@@ -30,7 +34,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "updates has_gravatar to false when Gravatar does not exist" do
-    user = create(:user, has_gravatar: true)
+    user = user_who_chose_gravatar(has_gravatar: true)
     http = stub_gravatar(status: "404")
 
     described_class.new.perform(user)
@@ -39,17 +43,27 @@ RSpec.describe CheckGravatarJob, type: :job do
     expect(user.reload.has_gravatar).to be false
   end
 
-  it "does NOT change avatar_source" do
-    user = create(:user, avatar_source: "initials")
-    stub_gravatar(status: "200")
+  it "keeps Gravatar as the choice when none is found" do
+    user = user_who_chose_gravatar
+    stub_gravatar(status: "404")
 
     described_class.new.perform(user)
 
-    expect(user.reload.avatar_source).to eq("initials")
+    expect(user.reload.avatar_source).to eq("gravatar")
+  end
+
+  it "asks nothing about a person whose picture is not Gravatar by the time it runs" do
+    user = create(:user, avatar_source: "initials", has_gravatar: true)
+    http = stub_gravatar(status: "404")
+
+    described_class.new.perform(user)
+
+    expect(http).not_to have_received(:head)
+    expect(user.reload.has_gravatar).to be true
   end
 
   it "hashes the canonical form of an address the model handed over with stray case" do
-    user = create(:user)
+    user = user_who_chose_gravatar
     allow(user).to receive(:email_address).and_return(" Mixed.Case@Example.COM ")
     http = stub_gravatar(status: "200")
 
@@ -60,7 +74,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "asks Gravatar over TLS with a bounded timeout" do
-    user = create(:user)
+    user = user_who_chose_gravatar
     stub_gravatar(status: "200")
 
     described_class.new.perform(user)
@@ -70,7 +84,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "keeps the saved answer and tries again when Gravatar cannot be reached" do
-    user = create(:user, :with_gravatar)
+    user = user_who_chose_gravatar(has_gravatar: true)
     allow(Net::HTTP).to receive(:start).and_raise(Net::OpenTimeout)
 
     expect { described_class.perform_now(user) }.to have_enqueued_job(described_class).with(user)
@@ -79,7 +93,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "keeps the saved answer and tries again when Gravatar answers with neither a picture nor a 404" do
-    user = create(:user, :with_gravatar)
+    user = user_who_chose_gravatar(has_gravatar: true)
     stub_gravatar(status: "503")
 
     expect { described_class.perform_now(user) }.to have_enqueued_job(described_class).with(user)
@@ -88,7 +102,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "gives up after five attempts, reports it once and keeps the saved answer" do
-    user = create(:user, :with_gravatar)
+    user = user_who_chose_gravatar(has_gravatar: true)
     allow(Net::HTTP).to receive(:start).and_raise(Net::OpenTimeout)
     allow(Rails.error).to receive(:report)
 
@@ -101,7 +115,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "fails without retrying or writing when the job itself is wrong" do
-    user = create(:user, :with_gravatar)
+    user = user_who_chose_gravatar(has_gravatar: true)
     allow(Net::HTTP).to receive(:start).and_raise(ArgumentError)
 
     expect {
@@ -112,7 +126,7 @@ RSpec.describe CheckGravatarJob, type: :job do
   end
 
   it "stamps updated_at when it records the answer" do
-    user = create(:user)
+    user = user_who_chose_gravatar
     user.update_columns(updated_at: 1.day.ago)
     stub_gravatar(status: "200")
 

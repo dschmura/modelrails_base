@@ -83,8 +83,7 @@ RSpec.describe "Project Invitations", type: :request do
             post workspace_project_invitations_path(workspace, project), params: {
               invitation: { email: email, project_role: "editor" }
             }
-            # Performs the mailer guard, which stamps the blocked row. only:,
-            # because the user factory also queues CheckGravatarJob (network I/O).
+            # Performs the mailer guard, which stamps the blocked row.
             perform_enqueued_jobs(only: ActionMailer::MailDeliveryJob) if attempt.zero?
           end
           [ response.status, flash[:alert], Invitation.where(email: email).count ]
