@@ -122,15 +122,17 @@ class PolicyEdit
 
     now = Time.current
     version.update!(
-      number: current&.number.to_i + 1, publisher: by, published_at: never_before_the_last(now), agreement_since: agreement_since(current, now)
+      number: current&.number.to_i + 1, publisher: by, published_at: date_of(version, now), agreement_since: agreement_since(current, now)
     )
     log(version, after: current, by: by)
     version
   end
 
-  # DeletedRetention reads its promises in this order, and a clock can be set back.
-  def never_before_the_last(now)
-    [ now, PolicyVersion.uncached { PolicyVersion.maximum(:published_at) } ].compact.max
+  # DeletedRetention reads its promises in the order of their dates, and a clock can be set back.
+  def date_of(version, now)
+    return now unless version.settings.key?("deleted_after")
+
+    [ now, DeletedRetention.last_published_at ].compact.max
   end
 
   def agreement_since(current, now)

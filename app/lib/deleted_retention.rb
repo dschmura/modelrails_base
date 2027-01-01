@@ -53,6 +53,8 @@ module DeletedRetention
   # The time in force. Nil for forever: asked for, or because it can't be read.
   def days(env = ENV) = promises(env).last.days
 
+  def last_published_at = stored.last&.published_at
+
   def problem(env = ENV)
     versions = stored
     return deployed_problem(env) if versions.empty?
