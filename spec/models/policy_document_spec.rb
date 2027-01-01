@@ -272,6 +272,53 @@ RSpec.describe PolicyDocument do
     end
   end
 
+  describe "a section about something the app may not have" do
+    def reaching_us = document_from(<<~YAML, key: "privacy")
+      privacy:
+        title: spec_words.title
+        sections:
+          kept: { heading: spec_words.kept, paragraphs: [spec_words.gone] }
+          reach: { heading: spec_words.reach, paragraphs: [spec_words.write], needs: operator_contact }
+    YAML
+
+    def with_contact(contact)
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      words = { title: "Privacy", kept: "Kept", gone: "Gone.", reach: "Reach us", write: "Write to us." }
+      with_words(I18n.default_locale, spec_words: words) { yield reaching_us }
+    end
+
+    it "is there while the app has it" do
+      with_contact("conduct@example.org") do |document|
+        expect(document.sections.map(&:key)).to eq(%w[kept reach])
+      end
+    end
+
+    it "is left out of the page, the editor and what is published while the app doesn't" do
+      with_contact(nil) do |document|
+        edit = PolicyEdit.start(document)
+
+        expect(document.standard_version.sections.pluck("key")).to eq(%w[kept])
+        expect(edit.sections.map(&:key)).to eq(%w[kept])
+        expect(edit.to_version.sections.pluck("key")).to eq(%w[kept])
+      end
+    end
+
+    it "stays in the history, and is said to be gone from the next version, once the app no longer has it" do
+      with_contact("conduct@example.org") { |document| PolicyEdit.start(document).to_version.update!(published_at: Time.current) }
+
+      with_contact(nil) do |document|
+        expect(PolicyVersion.current("privacy").shown_sections.pluck("heading")).to eq([ "Kept", "Reach us" ])
+        expect(PolicyEdit.start(document).app_changes[:removed]).to eq([ "Reach us" ])
+      end
+    end
+
+    it "is refused when the app has no such name, naming the policy" do
+      document = document_from("privacy: { sections: { reach: { heading: spec_words.reach, needs: backup } } }", key: "privacy")
+
+      expect { document.sections }.to raise_error(ArgumentError, /privacy.*reach.*backup/)
+    end
+  end
+
   describe "#available?" do
     it "follows the setting for the code of conduct" do
       require_code_of_conduct(false)

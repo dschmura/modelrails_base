@@ -7,12 +7,15 @@ class PolicyDocument
   # What a section may say besides its words, and the values each takes.
   OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ] }.freeze
 
-  Section = Data.define(:key, :parts, :setting, :promise) do
+  Section = Data.define(:key, :parts, :setting, :promise, :needs) do
     def self.described(key, description)
-      description.except(*WORDS).each do |name, value|
+      description.except("needs", *WORDS).each do |name, value|
         raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless OPTIONS[name]&.include?(value)
       end
-      new(key: key, parts: description.except(*OPTIONS.keys), setting: description["setting"], promise: description.fetch("promise", false))
+      new(
+        key: key, parts: description.except("needs", *OPTIONS.keys), setting: description["setting"],
+        promise: description.fetch("promise", false), needs: description["needs"]
+      )
     end
 
     def promise? = promise
@@ -68,16 +71,19 @@ class PolicyDocument
   end
   private_class_method :with_own_sections
 
-  attr_reader :key, :sections
+  attr_reader :key
 
   def initialize(key, description)
     @key = key
     @description = description
     @asks_for_agreement = description.fetch("agreement", false)
-    @sections = description.fetch("sections").map { |name, parts| Section.described(name, parts) }
+    @described = description.fetch("sections").map { |name, parts| Section.described(name, parts) }
   rescue ArgumentError => error
     raise ArgumentError, "#{key}, #{error.message}"
   end
+
+  # Without those about something this app doesn't have.
+  def sections = @sections ||= @described.select { |section| section.needs.nil? || fact?(section) }
 
   def to_param = key.dasherize
 
@@ -104,6 +110,12 @@ class PolicyDocument
   end
 
   private
+
+  def fact?(section)
+    PolicyFacts.current.fetch(section.needs).present?
+  rescue KeyError
+    raise ArgumentError, "#{key}, #{section.key}: needs: PolicyFacts has no #{section.needs.inspect}"
+  end
 
   def code_of_conduct? = key == "code_of_conduct"
 end
