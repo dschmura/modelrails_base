@@ -7,10 +7,15 @@ class PolicyDocument
   # What a section may say besides its words, and the values each takes.
   OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ] }.freeze
 
+  MARKERS = {
+    app_name: "{app_name}", contact: "{operator_contact}", deleted_after: "{deleted_after}", backups_kept: "{backups_kept}"
+  }.freeze
+
   Section = Data.define(:key, :parts, :setting, :promise, :needs) do
     def self.described(key, description)
-      description.except("needs", *WORDS).each do |name, value|
-        raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless OPTIONS[name]&.include?(value)
+      description.except(*WORDS).each do |name, value|
+        known = name == "needs" ? value.is_a?(String) && value.present? : OPTIONS[name]&.include?(value)
+        raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless known
       end
       new(
         key: key, parts: description.except("needs", *OPTIONS.keys), setting: description["setting"],
@@ -27,23 +32,25 @@ class PolicyDocument
     # Asked only while nothing is published: nobody has made the promise yet.
     def shown? = !promise?
 
-    # HTML that still holds {app_name} and {operator_contact}, and is not yet cleaned.
-    def source
-      parts.except("heading").map { |kind, keys| markup(kind, keys) }.join
+    # HTML that still holds names in braces, and is not yet cleaned. A time someone has chosen picks its own words.
+    def source(**chosen)
+      parts.except("heading").map { |kind, keys| markup(kind, keys, chosen) }.join
     end
 
     private
 
-    def markup(kind, keys)
-      texts = keys.flat_map { |key| html_for(key) }
+    def markup(kind, keys, chosen)
+      texts = keys.flat_map { |key| html_for(key, chosen) }
       return texts.map { |text| "<p>#{text}</p>" }.join if kind == "paragraphs"
 
       tag = LIST_TAGS.fetch(kind)
       "<#{tag}>#{texts.map { |text| "<li>#{text}</li>" }.join}</#{tag}>"
     end
 
-    def html_for(key)
-      texts = Array(word(key, app_name: "{app_name}", contact: "{operator_contact}"))
+    # An entry such as `deleted_after: some.key` has words of its own for each state PolicyFacts can be in.
+    def html_for(entry, chosen)
+      fact, key = entry.is_a?(Hash) ? entry.first : [ nil, entry ]
+      texts = Array(word(fact ? "#{key}.#{PolicyFacts.state(fact, **chosen)}" : key, **MARKERS))
       key.end_with?("_html") ? texts : texts.map { |text| ERB::Util.html_escape(text) }
     end
 
@@ -112,7 +119,7 @@ class PolicyDocument
   private
 
   def fact?(section)
-    PolicyFacts.current.fetch(section.needs).present?
+    PolicyFacts.state(section.needs).present?
   rescue KeyError
     raise ArgumentError, "#{key}, #{section.key}: needs: PolicyFacts has no #{section.needs.inspect}"
   end

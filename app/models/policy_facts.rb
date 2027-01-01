@@ -1,34 +1,47 @@
 # What a policy can say about this app without anyone typing it in, by the name used in its text.
 module PolicyFacts
   class << self
-    def current
+    # deleted_after is a number of days, forever, or nil when it can't be read.
+    def current(deleted_after: DeletedRetention.in_force)
       {
         "app_name" => I18n.t!("application.name", locale: I18n.default_locale),
         "operator_contact" => Operator.contact,
-        "deleted_after" => deleted_after,
-        "backups_kept" => backups_kept
+        "deleted_after" => time(deleted_state(deleted_after), deleted_after),
+        "backups_kept" => time(backups_state, backup_days)
       }
+    end
+
+    # Which of its wordings a sentence about it takes. Nil when the app doesn't have it.
+    def state(name, deleted_after: DeletedRetention.in_force)
+      case name
+      when "deleted_after" then deleted_state(deleted_after)
+      when "backups_kept" then backups_state
+      else current(deleted_after: deleted_after).fetch(name)
+      end
     end
 
     private
 
-    def deleted_after
-      days = DeletedRetention.days
-      return in_days(days) if days
+    def deleted_state(time)
+      return "unreadable" unless time
 
-      DeletedRetention.problem ? words("unset") : words("forever")
+      time == PolicyVersion::FOREVER ? "forever" : "days"
     end
 
-    # Nil with backups off.
-    def backups_kept
-      case destination = DatabaseBackup.destination
-      when DatabaseBackup::Folder then destination.retention ? in_days(destination.retention.in_days.to_i) : words("unset")
-      when DatabaseBackup::Bucket then words("storage_provider")
-      end
+    def backups_state
+      destination = DatabaseBackup.destination or return
+      return "days" if destination.retention
+
+      destination.is_a?(DatabaseBackup::Bucket) ? "limited" : "unreadable"
     end
 
-    def in_days(count) = words("days", count: count)
+    def backup_days = DatabaseBackup.destination&.retention&.in_days&.to_i
 
-    def words(key, **values) = I18n.t!("policy_documents.facts.#{key}", locale: I18n.default_locale, **values)
+    # An unreadable time has no words: nothing is being deleted then.
+    def time(state, days)
+      return if state.nil? || state == "unreadable"
+
+      I18n.t!("policy_documents.facts.#{state}", locale: I18n.default_locale, **(state == "days" ? { count: days } : {}))
+    end
   end
 end

@@ -2,14 +2,13 @@ en:
   policy_documents:
     code_of_conduct:
       about: "About this code"
-    # How long something is kept. Each has to read well after "deleted after", but for "forever".
+    # How long something is kept. Each has to read well after both "kept for" and "deleted after".
     facts:
       days:
         one: "%{count} day"
         other: "%{count} days"
-      forever: "forever"
-      storage_provider: "the time set at our storage provider"
-      unset: "a time that isn't set yet"
+      forever: "the life of this app"
+      limited: "a limited time"
     agreement:
       read: "Read and agree to the code of conduct"
       changed: "These words changed while you were reading, so please read them again. Nothing was recorded."

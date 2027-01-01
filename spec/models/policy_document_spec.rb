@@ -229,7 +229,7 @@ RSpec.describe PolicyDocument do
     end
 
     it "is refused when the app doesn't know it, naming the policy and the section" do
-      [ "colour: red", "setting: theme", "promise: maybe", "setting: " ].each do |unknown|
+      [ "colour: red", "setting: theme", "promise: maybe", "setting: ", "needs: ", "needs: true" ].each do |unknown|
         expect { privacy_with(", #{unknown}") }.to raise_error(ArgumentError, /privacy.*kept.*#{unknown[/\w+/]}/), unknown
       end
     end
@@ -268,6 +268,57 @@ RSpec.describe PolicyDocument do
         version = PolicyEdit.start(document).to_version
 
         expect(version.shown_sections.pluck("heading")).to eq([ "Kept", "Sold" ])
+      end
+    end
+  end
+
+  describe "words that depend on how long something is kept" do
+    def kept_document = document_from(<<~YAML, key: "privacy")
+      privacy:
+        title: spec_words.title
+        sections:
+          deleted: { heading: spec_words.heading, paragraphs: [deleted_after: spec_words.gone] }
+          backups: { heading: spec_words.heading, paragraphs: [backups_kept: spec_words.copies_html], needs: backups_kept }
+    YAML
+
+    def with_kept_words
+      words = {
+        heading: "Kept", gone: { days: "Gone after %{deleted_after}.", forever: "Stays.", unreadable: "Not <now>." },
+        copies_html: { days: "<b>Copies</b> go after %{backups_kept}.", limited: "Copies go.", unreadable: "Copies stay." }
+      }
+      with_words(I18n.default_locale, spec_words: words) { yield kept_document }
+    end
+
+    def deleted_things_kept(time) = allow(DeletedRetention).to receive(:in_force).and_return(time)
+
+    def backups_go_to(destination) = allow(DatabaseBackup).to receive(:destination).and_return(destination)
+
+    it "read the ones for the state the app is in" do
+      with_kept_words do |document|
+        html = [ 7, "forever", nil ].map do |time|
+          deleted_things_kept(time)
+          document.standard_version.sections.first["html"]
+        end
+
+        expect(html).to eq([ "<p>Gone after 7 days.</p>", "<p>Stays.</p>", "<p>Not &lt;now&gt;.</p>" ])
+      end
+    end
+
+    it "read the ones for a time that was chosen, when given one" do
+      with_kept_words do |document|
+        deleted_things_kept("forever")
+
+        expect(document.sections.first.source(deleted_after: 60)).to eq("<p>Gone after {deleted_after}.</p>")
+      end
+    end
+
+    it "stay in the page when they can't be read, and go only when the app doesn't have the thing" do
+      with_kept_words do |document|
+        backups_go_to(DatabaseBackup::Folder.new("/backups", retention: nil, unreadable_retention: "soon"))
+        expect(document.standard_version.sections.last["html"]).to eq("<p>Copies stay.</p>")
+
+        backups_go_to(nil)
+        expect(kept_document.sections.map(&:key)).to eq(%w[deleted])
       end
     end
   end

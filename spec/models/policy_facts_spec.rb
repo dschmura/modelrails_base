@@ -44,56 +44,79 @@ RSpec.describe PolicyFacts do
     end
   end
 
+  def both(name) = [ described_class.current[name], described_class.state(name) ]
+
   describe "how long deleted things are kept" do
     it "is the time in force: the deploy setting, then what is published" do
       deployed_with(DELETED_RETENTION_DAYS: "1")
-      deployed = described_class.current["deleted_after"]
+      deployed = both("deleted_after")
       publish_retention(90, before: 1, at: 1.day.ago)
 
-      expect([ deployed, described_class.current["deleted_after"] ]).to eq([ words("days", count: 1), words("days", count: 90) ])
+      expect([ deployed, both("deleted_after") ]).to eq([ [ words("days", count: 1), "days" ], [ words("days", count: 90), "days" ] ])
     end
 
-    it "is forever when told never, or when forever is published" do
+    it "is a time someone has chosen but not published, when given one" do
+      deployed_with
+
+      facts = [ 60, "forever" ].map { described_class.current(deleted_after: it)["deleted_after"] }
+      states = [ 60, "forever" ].map { described_class.state("deleted_after", deleted_after: it) }
+
+      expect(facts).to eq([ words("days", count: 60), words("forever") ])
+      expect(states).to eq(%w[days forever])
+    end
+
+    it "is the life of the app when told never, or when forever is published" do
       deployed_with(DELETED_RETENTION_DAYS: "never")
-      deployed = described_class.current["deleted_after"]
+      deployed = both("deleted_after")
       publish_retention("forever", before: 30, at: 1.day.ago)
 
-      expect([ deployed, described_class.current["deleted_after"] ]).to all(eq(words("forever")))
+      expect([ deployed, both("deleted_after") ]).to all(eq([ words("forever"), "forever" ]))
     end
 
-    it "isn't called forever when it can't be read" do
+    it "has no words when it can't be read, so a line that mentions it is left out" do
       deployed_with(DELETED_RETENTION_DAYS: "30d")
 
-      expect(described_class.current["deleted_after"]).to eq(words("unset"))
+      expect(both("deleted_after")).to eq([ nil, "unreadable" ])
     end
   end
 
   describe "how long backups are kept" do
     it "is the days a folder keeps them, 30 unless set" do
       deployed_with(BACKUP_PATH: "/backups")
-      unset = described_class.current["backups_kept"]
+      unset = both("backups_kept")
       deployed_with(BACKUP_PATH: "/backups", BACKUP_RETENTION_DAYS: "7")
 
-      expect([ unset, described_class.current["backups_kept"] ]).to eq([ words("days", count: 30), words("days", count: 7) ])
+      expect([ unset, both("backups_kept") ]).to eq([ [ words("days", count: 30), "days" ], [ words("days", count: 7), "days" ] ])
     end
 
-    it "is the storage provider's own rule with a bucket, whatever number is set" do
-      deployed_with(OBJECT_STORAGE_BUCKET: "example", BACKUP_RETENTION_DAYS: "7")
+    it "is the number given for a bucket, and no number without a readable one" do
+      given, *ungiven = [ "60", "", "a month" ].map do |value|
+        deployed_with(OBJECT_STORAGE_BUCKET: "example", BACKUP_RETENTION_DAYS: value)
+        both("backups_kept")
+      end
 
-      expect(described_class.current["backups_kept"]).to eq(words("storage_provider"))
+      expect(given).to eq([ words("days", count: 60), "days" ])
+      expect(ungiven).to all(eq([ words("limited"), "limited" ]))
     end
 
-    it "gives no number when the setting can't be read, since no backup is deleted then" do
+    it "has no words when a folder's setting can't be read, since no backup is deleted then" do
       deployed_with(BACKUP_PATH: "/backups", BACKUP_RETENTION_DAYS: "a month")
 
-      expect(described_class.current["backups_kept"]).to eq(words("unset"))
+      expect(both("backups_kept")).to eq([ nil, "unreadable" ])
     end
 
-    it "has no value with backups off" do
+    it "has neither words nor a state with backups off" do
       deployed_with
 
-      expect(described_class.current).to include("backups_kept" => nil)
+      expect(both("backups_kept")).to eq([ nil, nil ])
     end
+  end
+
+  it "takes any other value as its own state, and refuses a name it doesn't have" do
+    allow(Rails.configuration.x.operator).to receive(:contact).and_return("conduct@example.org")
+
+    expect(described_class.state("operator_contact")).to eq("conduct@example.org")
+    expect { described_class.state("nope") }.to raise_error(KeyError)
   end
 
   it "says each time in the default locale while another is active" do
