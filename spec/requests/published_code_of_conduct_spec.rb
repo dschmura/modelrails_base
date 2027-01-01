@@ -13,7 +13,10 @@ RSpec.describe "The code of conduct page, once its words can be published", type
     create(:policy_version, number: number, sections: sections, **attributes)
   end
 
-  def standard_opening = I18n.t("code_of_conduct.intro", app_name: I18n.t("application.name"))
+  def standard_opening
+    first_section = PolicyDocument.find("code_of_conduct").standard_version.shown_sections.first
+    Capybara.string(first_section["html"]).first("p, li").text
+  end
 
   def last_updated(date)
     I18n.t("policy_documents.version.last_updated_html", date: I18n.l(date, format: :long))
@@ -67,6 +70,12 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(page).to have_text(standard_opening)
       expect(page).to have_text(last_updated(User.code_of_conduct_revised_on))
       expect(page).to have_no_link(all_versions)
+    end
+
+    it "opens with the sentence that says what everyone agrees to", :template_only do
+      page = read_page
+
+      expect(page.find("main")).to have_text(I18n.t("code_of_conducts.show.lede", app_name: I18n.t("application.name")))
     end
 
     it "sends 0 with someone's agreement, for the standard words" do
