@@ -471,7 +471,9 @@ your app had changed:
   `policy_documents.*` and `operations.policies.*`. Policies are read in the
   default language, and a section whose words are missing there raises an error.
 - **A `/policies` page of your own.** Nothing: `config/routes/app.rb` is drawn
-  before the template's `/policies` routes, so yours comes first.
+  before the template's `/policies` routes, so yours comes first. A route of your
+  own at `/operations/policies` loses to the template's, which is drawn before
+  that file.
 
 To let a policy's text mention something else about your app, as it can with
 `{app_name}`, add the name to `PolicyFacts` in `app/models/policy_facts.rb`. Add

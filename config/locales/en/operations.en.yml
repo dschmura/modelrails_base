@@ -281,7 +281,7 @@ en:
           everyone: "Ask everyone to agree again"
           everyone_hint: "For a change in the rules. People are asked the next time they use the app."
           nobody: "Don't ask anyone again"
-          nobody_hint: "For a small fix, such as a typo."
+          nobody_hint: "People who already agreed aren't asked. Anyone who hasn't agreed still is."
         note: "What changed? Everyone can read this."
         note_hint: "One short sentence, such as “Added a rule about photos.”"
         stays: "Anyone can read what you publish. Every published version stays public in the history, with its note and any contact address it showed, and you can't change or delete it."
