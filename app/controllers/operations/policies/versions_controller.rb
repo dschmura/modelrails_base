@@ -17,6 +17,12 @@ module Operations
         @state = :superseded if @version.number < @current_number
       end
 
+      def new
+        authorize [ :operations, PolicyVersion ]
+        number = params.permit(:from)[:from].presence
+        @edit = PolicyEdit.start(@document, from: number && published.find_by!(number: number))
+      end
+
       private
 
       def set_document

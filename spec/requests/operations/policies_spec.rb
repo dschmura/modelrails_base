@@ -16,6 +16,11 @@ RSpec.describe "Operations policies", type: :request do
     create(:policy_version, number: number, agreement_since: 1.day.ago, **attributes)
   end
 
+  def sections_reading(text)
+    [ { "key" => "about", "heading" => "About", "choice" => "own", "included" => true,
+        "source" => "<p>#{text}</p>", "html" => "<p>#{text}</p>" } ]
+  end
+
   describe "the list" do
     it "shows an operator every policy" do
       sign_in_agreed_operator
@@ -62,11 +67,6 @@ RSpec.describe "Operations policies", type: :request do
   end
 
   describe "one version" do
-    def sections_reading(text)
-      [ { "key" => "about", "heading" => "About", "choice" => "own", "included" => true,
-          "source" => "<p>#{text}</p>", "html" => "<p>#{text}</p>" } ]
-    end
-
     it "reads as it was published, though the setting is off and nobody else can open it" do
       sign_in_agreed_operator
       allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(false)
@@ -241,6 +241,74 @@ RSpec.describe "Operations policies", type: :request do
 
       sign_in(create(:user, code_of_conduct_accepted_at: Time.current))
       get operations_policy_versions_path("code-of-conduct")
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "the editor" do
+    def open_editor(**from) = open_page(new_operations_policy_version_path("code-of-conduct", **from))
+
+    def about_text(page) = page.find("lexxy-editor[name*='[about]']", visible: :all)[:value]
+
+    def about_choice(page) = page.find("input[type=radio][name*='[about]'][checked]").value
+
+    def based_on(page) = page.find("input[type=text][name='policy_edit[based_on]']", visible: :all).value
+
+    it "opens with the standard wording while nothing is published" do
+      sign_in_agreed_operator
+
+      page = open_editor
+
+      expect(response).to have_http_status(:ok)
+      expect(page.all("input[type=radio][checked]").map(&:value).uniq).to eq([ "standard" ])
+      expect(about_text(page)).to eq(PolicyDocument.find("code_of_conduct").sections.first.source)
+      expect(based_on(page)).to eq("0")
+      expect(page).to have_css("form[action='#{operations_policy_versions_path("code-of-conduct")}'][method=post]")
+    end
+
+    it "opens with the current version once there is one" do
+      sign_in_agreed_operator
+      publish(1, sections: sections_reading("First."))
+      publish(2, sections: sections_reading("Second."))
+
+      page = open_editor
+
+      expect([ about_choice(page), about_text(page), based_on(page) ]).to eq([ "own", "<p>Second.</p>", "2" ])
+    end
+
+    it "opens with an earlier version's words, still based on the current one" do
+      sign_in_agreed_operator
+      publish(1, sections: sections_reading("First."))
+      publish(2, sections: sections_reading("Second."))
+
+      page = open_editor(from: 1)
+
+      expect([ about_choice(page), about_text(page), based_on(page) ]).to eq([ "own", "<p>First.</p>", "2" ])
+    end
+
+    it "is named after the policy, in the tab and on the page, and links back to the list" do
+      sign_in_agreed_operator
+
+      page = open_editor
+
+      title = PolicyDocument.find("code_of_conduct").title
+      expect(Capybara.string(response.body)).to have_title(I18n.t("operations.area.page_title", name: title), exact: true)
+      expect(page).to have_css("h1", exact_text: title)
+      expect(page).to have_link(I18n.t("operations.policies.index.title"), href: operations_policies_path)
+    end
+
+    it "is not found for a policy or a version that doesn't exist, or by someone who isn't an operator" do
+      sign_in_agreed_operator
+      publish(1)
+      publish(2, policy: "another")
+
+      [ [ "unknown", {} ], [ "code-of-conduct", { from: 2 } ], [ "code-of-conduct", { from: "x" } ] ].each do |policy, from|
+        get new_operations_policy_version_path(policy, **from)
+        expect(response).to have_http_status(:not_found)
+      end
+
+      sign_in(create(:user, code_of_conduct_accepted_at: Time.current))
+      get new_operations_policy_version_path("code-of-conduct")
       expect(response).to have_http_status(:not_found)
     end
   end

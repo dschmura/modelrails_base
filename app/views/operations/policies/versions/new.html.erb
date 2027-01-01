@@ -1,0 +1,9 @@
+<% content_for(:title) { title_with_error_count(t("operations.area.page_title", name: @document.title), @edit) } %>
+
+<div class="max-w-3xl">
+  <%= link_to t("operations.policies.index.title"), operations_policies_path,
+        class: "mb-6 inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+
+  <%= tag.h1 @document.title, lang: I18n.default_locale, class: "mb-8 text-4xl font-bold text-text-heading" %>
+  <%= render "operations/policies/versions/form", edit: @edit, url: operations_policy_versions_path(@document) %>
+</div>

@@ -238,7 +238,7 @@ Rails.application.routes.draw do
       end
     end
     resources :policies, param: :key, only: :index do
-      resources :versions, only: %i[index show], module: :policies,
+      resources :versions, only: %i[index show new], module: :policies,
         param: :number, constraints: { number: /[1-9]\d*/ }, format: false
     end
   end
