@@ -74,6 +74,10 @@ invitations, projects with per-project collaboration, a polymorphic resource
 registry with rich-text documents, device/session management, and a
 workspace-visible activity trail — on top of the authentication below.
 
+[What's Covered](https://github.com/dschmura/modelrails_base/blob/main/app/docs/developer/whats-covered.md)
+lists the concerns the template handles, the test that proves each one (or that
+there is none), what was decided against, and what isn't covered.
+
 ### Workspaces & tenancy
 - Multi-tenant workspaces with four system roles (Owner, Admin, Member, Viewer), role permissions, member management, invitations (email + magic-link), open join links, and workspace branding (logo, primary color)
 - Tenancy presets (personal / shared / none) selected by env, with onboarding to match
@@ -83,6 +87,25 @@ workspace-visible activity trail — on top of the authentication below.
 ### Projects & resources
 - Projects as collaboration spaces with creator/editor/viewer memberships, pinning, capacity limits, and per-project tool toggles
 - Polymorphic resource registry (documents via Action Text + Lexxy) with client-visible sharing and an external client area
+
+### Files & media
+- Images, PDFs and sound in documents and on your own records, and video once you turn it on. Readers get a cleaned copy, without the location a phone adds
+- Captions and transcripts for recordings
+- YouTube, Vimeo and SoundCloud links become players. A reader's browser contacts the site only once they open one
+- Originals encrypted in storage, and a storage limit for each workspace (10 GB to start)
+- Sound and video need the [Hot Cell](https://github.com/dschmura/modelrails_base/blob/main/app/docs/developer/hot-cell.md) in production, a sandbox that opens uploads away from the app
+
+### Notifications
+- In-app notifications that appear without a page reload, and email. People choose which kinds they get; security notices always arrive
+- Email as it happens, or collected into a daily or weekly digest, with quiet hours
+
+### Saved work
+- Forms that opt in keep an encrypted draft in the browser, and offer it back after someone leaves the page
+- A page that refreshes keeps the words someone is typing
+
+### Backups & deleted records
+- A daily backup of the database and the uploads, to a folder or a bucket, with a restore command
+- Deleted documents, projects and workspaces removed for good after 30 days (you can change the number)
 
 ### Sessions & activity
 - Device/session management (list, revoke others, revoke on credential change), passkey (WebAuthn) sign-in and management
