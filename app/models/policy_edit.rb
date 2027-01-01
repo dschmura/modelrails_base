@@ -16,7 +16,7 @@ class PolicyEdit
     attribute :own_text, :string
     attribute :included, :boolean, default: true
 
-    attr_accessor :described
+    attr_accessor :described, :left_out, :reworded
     delegate :key, :heading, to: :described
 
     def self.start(described, earlier)
@@ -38,6 +38,9 @@ class PolicyEdit
 
     def too_long? = source.length > LONGEST_TEXT
 
+    # Tells whether the standard wording still reads as it did when a form showed it.
+    def digest = Digest::SHA256.hexdigest([ heading, PolicyText.new(described.source).to_html ].to_json)
+
     def source = own? ? own_text.to_s : described.source
   end
 
@@ -45,17 +48,17 @@ class PolicyEdit
   attribute :note, :string
   attribute :agreement, :string
 
-  attr_accessor :document, :sections
+  attr_accessor :document, :sections, :from_earlier
 
   validate :some_section_is_shown, :own_texts_can_be_used
-  validate :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
+  validate :every_section_was_sent, :standard_wording_was_shown, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
     earlier = (from || current)&.sections.to_a.index_by { |section| section["key"] }
 
     new(
-      document: document, based_on: current&.number.to_i,
+      document: document, based_on: current&.number.to_i, from_earlier: from.present? && from != current,
       sections: document.sections.map { |section| Section.start(section, earlier[section.key]) }
     )
   end
@@ -63,7 +66,10 @@ class PolicyEdit
   def sections_attributes=(attributes)
     sent = attributes.to_h.with_indifferent_access
     sections.each do |section|
-      section.assign_attributes(sent[section.key].slice(:choice, :own_text, :included)) if sent.key?(section.key)
+      fields = sent.fetch(section.key, {})
+      section.assign_attributes(
+        **fields.slice(:choice, :own_text, :included), left_out: !fields.key?(:choice), reworded: fields[:digest] != section.digest
+      )
     end
   end
 
@@ -73,6 +79,14 @@ class PolicyEdit
 
   def newer_version
     newer_than_this(read_current)
+  end
+
+  # What publishing would change in the current version if the operator typed nothing.
+  def app_changes
+    current = read_current unless from_earlier
+    return {} unless current
+
+    self.class.start(document).to_version.changes_since(current)
   end
 
   # Only for a valid edit: text that can't be read raises here.
@@ -156,7 +170,7 @@ class PolicyEdit
     text = PolicyText.new(section.source)
     empty = text.blank?
     unknown = text.unknown_markers
-  rescue ArgumentError # The parser refuses very deep nesting and hundreds of attributes.
+  rescue ArgumentError # PolicyText refuses deep nesting, and its parser refuses hundreds of attributes.
     add_to_section(section, I18n.t("policy_documents.policy_edit.unreadable", heading: section.heading))
   else
     return unless section.shown?
@@ -169,6 +183,21 @@ class PolicyEdit
 
   def add_to_section(section, message)
     errors.add(:base, message, field: "#{section.key}_own_text")
+  end
+
+  # The app may have gained a section while the form was open.
+  def every_section_was_sent
+    sections.select(&:left_out).each do |section|
+      message = I18n.t("policy_documents.policy_edit.not_seen", heading: section.heading)
+      errors.add(:base, message, field: "#{section.key}_section")
+    end
+  end
+
+  def standard_wording_was_shown
+    sections.select { |section| section.reworded && section.shown? && !section.own? && !section.left_out }.each do |section|
+      message = I18n.t("policy_documents.policy_edit.reworded", heading: section.heading)
+      errors.add(:base, message, field: "#{section.key}_section")
+    end
   end
 
   def note_says_what_changed
@@ -189,10 +218,11 @@ class PolicyEdit
   end
 
   def add_published_since(newer)
-    errors.add(:base, I18n.t(
+    message = I18n.t(
       "policy_documents.policy_edit.published_since",
       name: newer.publisher_name.presence || I18n.t("policy_documents.policy_edit.someone"),
       number: newer.number, date: I18n.l(newer.published_at.to_date, format: :long)
-    ))
+    )
+    errors.add(:base, message, newer: newer)
   end
 end

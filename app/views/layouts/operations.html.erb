@@ -19,7 +19,8 @@
         [ t("operations.nav.workspaces"), operations_workspaces_path ],
         [ t("operations.nav.users"), operations_users_path ],
         [ t("operations.nav.activity"), operations_activity_logs_path ],
-        [ t("operations.nav.operators"), operations_operatorships_path ]
+        [ t("operations.nav.operators"), operations_operatorships_path ],
+        [ t("operations.nav.policies"), operations_policies_path ]
       ]
       if Rails.configuration.x.signup.access_requests
         nav_items << [ t("operations.nav.access_requests"), operations_access_requests_path ]
@@ -38,7 +39,7 @@
         <nav aria-label="<%= t("operations.area.nav_label") %>">
           <%# role="list": same preflight list-style:none trap as the activity
               feed's <ol>. %>
-          <ul role="list" class="flex gap-1 -mx-3 text-sm">
+          <ul role="list" class="flex flex-wrap gap-1 -mx-3 text-sm">
             <% nav_items.each do |label, path| %>
               <% current = current_page?(path) %>
               <li>

@@ -153,6 +153,16 @@ RSpec.describe PolicyVersion do
     expect(version.changed_headings).to be_empty
   end
 
+  it "sorts what readers would see changed into reworded, added and removed" do
+    earlier = version_with(1, section("about"), section("expected"), section("photos", heading: "Photos"), section("help", heading: "Help"),
+      section("hidden", included: false), section("gone", included: false))
+
+    version = version_with(2, section("about"), section("expected", html: "<p>New</p>"), section("help", heading: "Getting help"),
+      section("hidden", included: false, html: "<p>New</p>"), section("reporting"))
+
+    expect(version.changes_since(earlier)).to eq(reworded: [ "Expected", "Getting help" ], added: [ "Reporting" ], removed: [ "Photos" ])
+  end
+
   it "reads the agreement in force from the newest version of that policy" do
     since = Time.zone.local(2026, 3, 1, 12)
     create(:policy_version, number: 1)

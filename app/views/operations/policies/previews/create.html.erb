@@ -1,0 +1,20 @@
+<% title = t("operations.policies.previews.create.title", title: @document.title) %>
+<% content_for(:title) { title } %>
+
+<section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <% if @version %>
+    <%= render "policies/versions/version", version: @version, state: :preview %>
+  <% else %>
+    <h1 class="mb-8 text-4xl font-bold text-text-heading"><%= title %></h1>
+    <%= ui :alert, tone: :danger do |alert| %>
+      <% alert.with_alert_description do %>
+        <p><%= t("operations.policies.previews.create.go_back") %></p>
+        <ul class="mt-2 list-disc pl-4">
+          <% @edit.errors.each do |error| %>
+            <li><%= error.message %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+  <% end %>
+</section>

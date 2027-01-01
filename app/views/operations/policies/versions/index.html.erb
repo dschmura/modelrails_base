@@ -1,0 +1,17 @@
+<% content_for(:title) { t("operations.area.page_title", name: "#{@document.title} · #{t("policy_documents.history.heading")}") } %>
+
+<div class="max-w-3xl">
+  <%= link_to t("operations.policies.index.title"), operations_policies_path,
+        class: "mb-6 inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+
+  <%= tag.h1 @document.title, lang: I18n.default_locale, class: "mb-8 text-4xl font-bold text-text-heading" %>
+  <%= render "policies/versions/history", versions: @versions,
+        path: ->(version) { operations_policy_version_path(@document, version) } do |version| %>
+    <%= render "operations/policies/publisher", version: version %>
+    <%= link_to new_operations_policy_version_path(@document, from: version.number),
+          class: "inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" do %>
+      <%= t("operations.policies.start_from") %>
+      <span class="sr-only">(<%= t("policy_documents.history.number", number: version.number) %>)</span>
+    <% end %>
+  <% end %>
+</div>

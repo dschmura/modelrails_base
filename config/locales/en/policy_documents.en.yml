@@ -10,6 +10,8 @@ en:
       empty: "%{heading} is empty. Write something, or switch the section off."
       unknown_word: "%{heading} mentions %{marker}, which the app doesn't know."
       unreadable: "%{heading} can't be read. Paste it again as plain text."
+      not_seen: "%{heading} was added after you opened this form. Read it, then publish again."
+      reworded: "The standard wording of %{heading} changed after you opened this form. Read it, then publish again."
       too_long: "%{heading} is too long. Make it shorter."
       no_note: "Say what changed. Everyone can read this."
       no_agreement: "Choose whether people are asked to agree again."
@@ -18,7 +20,7 @@ en:
     version:
       last_updated_html: "Last updated %{date}"
       superseded: "This is an earlier version."
-      preview: "Preview. Nothing is published yet."
+      preview: "This is a preview. Opening it publishes nothing."
       all: "All published versions"
       current: "Read the current version"
     history:

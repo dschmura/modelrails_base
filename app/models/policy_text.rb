@@ -1,5 +1,6 @@
 # A policy's words as everyone reads them: {app_name} and the like filled in, and only safe HTML left.
 class PolicyText
+  DEEPEST = 30
   MARKER = /\{([^{}]+)\}/
   BLOCKS = %w[p li h3 blockquote].freeze
   OTHER_HEADINGS = "h1, h2, h4, h5, h6".freeze
@@ -57,9 +58,16 @@ class PolicyText
 
   def parse
     sanitizer.parse_fragment(@source).tap do |fragment|
+      # Cleaning lifts the contents out of every tag it drops, which takes seconds when hundreds are nested.
+      raise ArgumentError, "nested more than #{DEEPEST} levels deep" if deeper_than?(DEEPEST, fragment)
+
       fragment.css(REMOVED_WITH_CONTENTS).remove
       fragment.css(OTHER_HEADINGS).each { |heading| heading.name = "h3" }
     end
+  end
+
+  def deeper_than?(levels, node)
+    node.element_children.any? { |child| levels.zero? || deeper_than?(levels - 1, child) }
   end
 
   def texts_in(fragment) = fragment.xpath(".//text()").to_a

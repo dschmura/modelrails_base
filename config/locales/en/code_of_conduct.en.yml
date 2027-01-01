@@ -1,4 +1,5 @@
-# Change revised_on whenever you change the words: everyone who agreed before that date is asked again.
+# Change revised_on when you change the words: everyone who agreed before that date is asked again.
+# Once an operator publishes a version in the app, people read that version, and it decides who is asked.
 en:
   code_of_conduct:
     revised_on: "2026-11-30"

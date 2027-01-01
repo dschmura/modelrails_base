@@ -63,6 +63,13 @@ app does what the line says, or leaves it to you, and no test checks it.
   changed or deleted from app code, apart from a reviewed list of two places.
   Tests: `spec/code_smells/activity_log_immutability_spec.rb`,
   `spec/models/activity_log_spec.rb`
+- **[Changing a policy after it is
+  published](/docs/developer/operations#editing-a-policy).** A published version
+  refuses to be saved again or deleted, though a developer can still remove one
+  from the console. Earlier versions stay readable on public pages while the code
+  of conduct is on.
+  Tests: `spec/models/policy_version_spec.rb`,
+  `spec/requests/policies/versions_spec.rb`
 - **[A gem or script with a known security
   hole](/docs/developer/checks-on-github#on-every-push-and-pull-request).**
   Advisories are checked on every pull request.

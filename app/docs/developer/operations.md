@@ -1,7 +1,7 @@
 ---
 title: Instance operations
 description: Who an operator is, how the first one comes to exist, what the operations area can and cannot do, and the security posture around it
-keywords: operator operations admin instance bootstrap invite-only suspend lock workspace activity owner
+keywords: operator operations admin instance bootstrap invite-only suspend lock workspace activity owner policies code of conduct publish version history
 ---
 
 # Instance operations
@@ -171,6 +171,9 @@ Reach for `bin/kamal console` only when you mean to change something.
   `ACCESS_REQUESTS` is on. Pending requests first; admit lets the address sign
   up, decline closes the request. Operators get a daily count by email; see
   [Access requests](users-and-workspaces#access-requests).
+- **Policies** (`/operations/policies`) — the code of conduct: which version is
+  current, when it was published and by whom, with its editor and its history.
+  See [Editing a policy](#editing-a-policy).
 - **Operators** (`/operations/operatorships`) — who can do all this, and who
   granted them. Granting takes an email that must already belong to a user;
   revoking removes an `Operatorship`, except the last one — see [How it
@@ -234,6 +237,77 @@ means, not a migration.
 
 `?workspace=<slug>` keeps working on both shapes, so links and bookmarks survive
 the switch.
+
+## Editing a policy
+
+Open **Policies** and choose **Edit**. For each section, keep the standard
+wording, write your own, or switch the section off. **Preview** opens the result
+in a new tab and publishes nothing. Before you publish, choose whether everyone
+is asked to agree again. From the second version on, also say what changed.
+
+The standard wording is a starting point, not legal advice.
+
+An update can change the standard wording or your app's list of sections. When you
+edit the current version, the editor then names each section that no longer matches
+it, so you can read it before you publish. A section dropped from the list is left out at the
+next publish, even if its words were your own; they stay in the history.
+
+What publishing does:
+
+- **The new version becomes the current one.** People read it at
+  `/code-of-conduct`. You can edit and publish while `CODE_OF_CONDUCT` is off,
+  and only operators can open the versions until you turn it on.
+- **A version is never edited.** To fix a mistake, publish another version.
+  Earlier ones stay in the history. While `CODE_OF_CONDUCT` is on, anyone can
+  read them at `/policies/code-of-conduct/versions`, each with its note and any
+  contact address it showed. Those pages don't say who published; the
+  operators' history does.
+- **The sections stay as they read that day.** A later change to the locale files,
+  the app's name or `OPERATOR_CONTACT` reaches them when you publish again.
+  If the current version mentions the name or the contact and it has changed
+  since, the Policies page says so.
+- **The activity ledger gets a row** saying who published which version.
+
+The words the template adds for policies, such as "Last updated", are in
+`config/locales/en/policy_documents.en.yml` under `policy_documents.*`. The
+labels on the operators' own pages are under `operations.policies.*`. The
+standard wording is still in `config/locales/en/code_of_conduct.en.yml`.
+
+### After a bad publish
+
+1. Open **Policies**, then **History**.
+2. Under the last good version, choose **Start from this version**. The editor
+   opens with the sections your app has now, filled in from that version.
+3. Read each section that used the standard wording. It starts with today's
+   standard wording, which may not be what that version said. To bring back the
+   old words, copy them from that version's page into "Write our own".
+4. Say what changed, choose whether to ask people again, and publish.
+
+If the bad version asked everyone to agree again, "Don't ask anyone again"
+doesn't undo that. People who haven't agreed since are still asked, now to the
+new version.
+
+### Removing something private
+
+Publishing a clean version doesn't remove the old one. Its words, its note and
+the contact address it showed stay readable, and no page has a button to delete
+them. A developer removes the whole version:
+
+1. Publish a clean version first. Otherwise the version before the bad one
+   becomes current again, and who is asked to agree can change with it.
+2. Open a console on the server with `bin/kamal console` and delete the version
+   by its number, here 3:
+
+   ```ruby
+   PolicyVersion.of("code_of_conduct").where(number: 3).delete_all
+   ```
+
+   Use `delete_all`: a version refuses `destroy` and `delete`.
+3. Do the same for any other version that holds the text. A section that was
+   switched off still keeps its words in the database.
+
+The version leaves the history, its address returns 404, and the other versions
+keep their numbers. Backups made before then still hold it.
 
 ## The operator becomes the owner
 

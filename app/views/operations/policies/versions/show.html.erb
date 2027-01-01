@@ -1,0 +1,19 @@
+<% number = t("policy_documents.history.number", number: @version.number) %>
+<% content_for(:title) { t("operations.area.page_title", name: "#{@document.title} · #{number}") } %>
+<% link_style = "inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+
+<div class="max-w-3xl">
+  <div class="mb-6 text-text-body">
+    <div class="flex flex-wrap items-center gap-x-6">
+      <%= link_to t("operations.policies.index.title"), operations_policies_path, class: link_style %>
+      <%= link_to t("policy_documents.version.all"), operations_policy_versions_path(@document), class: link_style %>
+      <% if @state == :superseded %>
+        <%= link_to t("policy_documents.version.current"), operations_policy_version_path(@document, @current_number), class: link_style %>
+      <% end %>
+    </div>
+    <p class="mt-2 font-medium"><%= number %></p>
+    <%= render "operations/policies/publisher", version: @version %>
+  </div>
+
+  <%= render "policies/versions/version", version: @version, state: @state %>
+</div>

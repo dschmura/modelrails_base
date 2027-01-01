@@ -1,9 +1,5 @@
-# Posture-gated first-run guard. Under WORKSPACE_ON_SIGNUP=none, a signed-in
-# user who has not finished onboarding is funneled into the wizard. Inert in
-# every other posture, so the :personal/:shared flows and the zero-workspace
-# crash-safety spec are unaffected. Controllers that must stay reachable mid-
-# onboarding (the wizard itself, sign-out, email verification/resend) opt out
-# via `skip_onboarding_requirement`.
+# Under WORKSPACE_ON_SIGNUP=none, sends a signed-in user who hasn't finished onboarding to the wizard.
+# Controllers that must stay reachable until then call `skip_onboarding_requirement`.
 module RequiresOnboarding
   extend ActiveSupport::Concern
 
