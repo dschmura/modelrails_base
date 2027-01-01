@@ -60,6 +60,29 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     end
   end
 
+  it "goes from the navigation to new words that a member is stopped for once" do
+    sign_in_policy_operator
+    member = create(:user, code_of_conduct_accepted_at: 1.hour.ago)
+
+    visit operations_root_path
+    click_link I18n.t("operations.nav.policies")
+    click_link "#{I18n.t("operations.policies.policy.edit")} #{PolicyDocument.find("code_of_conduct").title}"
+    choose_own_words
+    type_words("Bring cake. ")
+    choose form_words("agreement.everyone")
+    publish_it
+    expect(page).to have_button(I18n.t("code_of_conducts.show.agree"))
+
+    sign_in_via_cookie(member)
+    visit workspaces_path
+    expect(page).to have_css("p", text: "Bring cake.")
+    click_button I18n.t("code_of_conducts.show.agree")
+    expect(page).to have_text(I18n.t("code_of_conducts.update.agreed"))
+
+    visit workspaces_path
+    expect(page).to have_current_path(workspaces_path)
+  end
+
   it "can be done with the keyboard alone, and shows a mistake where the focus is" do
     sign_in_policy_operator
     visit editor_path

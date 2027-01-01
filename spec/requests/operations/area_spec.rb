@@ -218,7 +218,7 @@ RSpec.describe "Operations area", type: :request do
       sign_in(create(:user, :operator))
       get operations_workspaces_path
 
-      expect(Capybara.string(response.body).all("nav ul li").size).to eq(4)
+      expect(Capybara.string(response.body).all("nav ul li").size).to eq(5)
     end
 
     # WCAG 2.4.8 Location (AAA, outside the axe tag set). The cue matches

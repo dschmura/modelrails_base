@@ -12,6 +12,7 @@ en:
       users: "Users"
       activity: "Activity"
       operators: "Operators"
+      policies: "Policies"
       access_requests: "Access requests"
     workspaces:
       index:
