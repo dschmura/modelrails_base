@@ -482,6 +482,22 @@ RSpec.describe Invitation, type: :model do
     end
   end
 
+  describe "what the activity log keeps" do
+    it "leaves out the name and note when they are cleared" do
+      accepted, declined, revoked = Array.new(3) { create(:invitation, invitee_name: "Ada Lovelace", note: "See you on Monday") }
+
+      accepted.accept!(create(:user, email_address: accepted.email))
+      declined.decline!
+      revoked.revoke!
+
+      [ accepted, declined, revoked ].each do |invitation|
+        log = ActivityLog.find_by!(trackable: invitation, action: "invitation.updated")
+        expect(log.metadata["changes"]).to include("status")
+        expect(log.metadata.to_json).not_to match(/Ada Lovelace|See you on Monday|invitee_name|note/)
+      end
+    end
+  end
+
   describe "activity workspace attribution" do
     it "records the invitation's resolved workspace even when Current.workspace is a different workspace" do
       workspace = create(:workspace)
