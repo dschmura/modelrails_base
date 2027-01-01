@@ -43,32 +43,40 @@ RSpec.describe UserIdentity do
   end
 
   describe "#gravatar_url" do
-    it "returns nil when gravatar is not an available source (never contradicts available_sources)" do
-      user = build_user
-      user.update_columns(has_gravatar: false)
+    def user_with(source:, found:)
+      create(:user, avatar_source: source, has_gravatar: found)
+    end
+
+    it "is nil until the person has chosen Gravatar, even when one was found before" do
+      user = user_with(source: "initials", found: true)
 
       expect(user.identity.gravatar_url).to be_nil
     end
 
-    it "delegates with the requested size when gravatar is available" do
-      gravatar_user = create(:user, :with_gravatar)
+    it "is nil when Gravatar is chosen and none was found" do
+      user = user_with(source: "gravatar", found: false)
 
-      expect(gravatar_user.identity.available_sources).to include("gravatar")
-      expect(gravatar_user.identity.gravatar_url(size: 64)).to include("s=64")
+      expect(user.identity.gravatar_url).to be_nil
+    end
+
+    it "gives the address at the requested size when Gravatar is chosen and found" do
+      user = user_with(source: "gravatar", found: true)
+
+      expect(user.identity.gravatar_url(size: 64)).to include("s=64")
     end
 
     it "defaults to size 256" do
-      gravatar_user = create(:user, :with_gravatar)
+      user = user_with(source: "gravatar", found: true)
 
-      expect(gravatar_user.identity.gravatar_url).to include("s=256")
+      expect(user.identity.gravatar_url).to include("s=256")
     end
   end
 
   describe "#available_sources" do
-    it "returns upload and initials without gravatar" do
-      identity = build_identity
+    it "gives the sources the user offers" do
+      user = build_user
 
-      expect(identity.available_sources).to eq(%w[upload initials])
+      expect(user.identity.available_sources).to eq(user.available_avatar_sources)
     end
   end
 

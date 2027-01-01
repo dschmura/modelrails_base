@@ -18,7 +18,7 @@ RSpec.describe "A policy version whose words a developer removed, as the docs sa
   end
 
   def documented_command
-    File.read(Rails.root.join("app/docs/developer/operations.md"))[/```ruby\n(PolicyVersion[^`]*update_all[^`]*)```/, 1]
+    File.read(Rails.root.join("app/docs/developer/operations.md"))[/```ruby\n\s*(PolicyVersion[^`]*update_all[^`]*)```/, 1]
   end
 
   it "keeps its row, its number and its time, and every page that reads it still opens" do

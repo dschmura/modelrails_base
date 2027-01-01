@@ -1,5 +1,5 @@
 module NoticedHelpers
-  # Scoped, in sequence: each Noticed job enqueues the next; a bare drain runs the factory's CheckGravatarJob.
+  # In sequence: each Noticed job enqueues the next.
   # deliver_mail: also runs ActionMailer's job, without which a "sent no email" assertion passes vacuously.
   def drain_noticed_jobs(deliver_mail: false)
     perform_enqueued_jobs(only: Noticed::EventJob)

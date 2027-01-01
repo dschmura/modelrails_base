@@ -104,6 +104,12 @@ production:
     # housekeeping; daily with a 1-day grace.
     schedule: every day at 4:30am
 
+  magic_link_tokens_sweep:
+    class: MagicLinkTokensSweepJob
+    queue: low
+    # Each sign-in link leaves a row holding an address; 30 days after the link expires, it goes.
+    schedule: every day at 4:45am
+
   activity_log_retention_sweep:
     class: ActivityLogRetentionSweepJob
     queue: low

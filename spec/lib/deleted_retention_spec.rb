@@ -252,7 +252,8 @@ RSpec.describe DeletedRetention do
 
   it "can't read settings that are broken, a missing time, or no time at all" do
     version = create(:policy_version, settings: {})
-    broken = [ "{", "null", "[]", '"deleted_after"', '{"deleted_after":null}', '{"deleted_after":{}}', '{"deleted_after":{"days":30}}',
+    broken = [ "{", "null", "[]", '{"Deleted_after":{"days":90,"before":30}}',
+      '{"theme":"dark"}', '{"deleted_after":{"days":90,"before":30},"theme":"dark"}', '"deleted_after"', '{"deleted_after":null}', '{"deleted_after":{}}', '{"deleted_after":{"days":30}}',
       '{"deleted_after":{"days":0,"before":30}}', '{"deleted_after":{"days":"30","before":30}}' ]
 
     unnoticed = broken.reject do |settings|
