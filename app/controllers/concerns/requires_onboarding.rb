@@ -28,6 +28,6 @@ module RequiresOnboarding
     # OnboardingsController#update would prematurely mark the user onboarded.
     return unless request.format.html?
 
-    redirect_to onboarding_path
+    redirect_to main_app.onboarding_path
   end
 end

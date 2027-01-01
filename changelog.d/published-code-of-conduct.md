@@ -11,3 +11,4 @@
 ### Fixed
 
 - With a `revised_on` in the future, someone who agreed was sent back to the code of conduct page each time, until that day. Now they can carry on, and are asked again when the day comes.
+- The docs at `/docs` showed an error to someone signed in who still had to agree to the code of conduct. Now they are sent to agree. Under the `none` preset with the code of conduct on, someone who had agreed but not finished onboarding got an error there too, and is now sent to onboarding.

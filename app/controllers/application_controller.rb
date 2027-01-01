@@ -56,7 +56,8 @@ class ApplicationController < ActionController::Base
     return unless resume_session && !Current.user.accepted_code_of_conduct?
     return head(:forbidden) unless request.format.html?
 
-    redirect_to code_of_conduct_path, status: :see_other
+    # main_app, because an engine's controllers inherit this and can't name the app's routes alone.
+    redirect_to main_app.code_of_conduct_path, status: :see_other
   end
 
   # Here because PagesController belongs to the fork.
