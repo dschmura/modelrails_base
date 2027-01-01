@@ -70,6 +70,12 @@ app does what the line says, or leaves it to you, and no test checks it.
 
 ## Workspaces
 
+- **[Opening a workspace you aren't
+  in](/docs/developer/extending#3-controller--scope-through-the-workspace-and-authorize).**
+  Someone from another workspace, or a member who was removed, is sent back to
+  their own list and told it wasn't found. Joining by link and the operations
+  area have their own rules.
+  Test: `spec/requests/workspaces/outsiders_spec.rb`
 - **[Loading another workspace's
   record](/docs/developer/extending#3-controller--scope-through-the-workspace-and-authorize).**
   Controllers load records through the workspace. A direct `Project.find` in a
