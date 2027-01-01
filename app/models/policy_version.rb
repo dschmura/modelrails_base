@@ -52,15 +52,18 @@ class PolicyVersion < ApplicationRecord
 
   def to_param = number.to_s
 
+  # Policies are written in one language, so there is no column for it.
+  def locale = I18n.default_locale
+
   def shown_sections
     sections.select { |section| section["included"] }.map { |section| section.slice("key", "heading", "html") }
   end
 
-  def changed_headings
-    earlier = previous
-    return shown_sections.pluck("heading") unless earlier
+  # A list hands over the version before each one, which saves a query for every row.
+  def changed_headings(since: previous)
+    return shown_sections.pluck("heading") unless since
 
-    headings_changed_from(earlier) + headings_removed_since(earlier)
+    headings_changed_from(since) + headings_removed_since(since)
   end
 
   private

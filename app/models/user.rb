@@ -149,13 +149,27 @@ class User < ApplicationRecord
     I18n.t("code_of_conduct.revised_on").to_date
   end
 
-  # Asked again once the words are revised; see config/locales/en/code_of_conduct.en.yml.
+  # While nothing is published, the date in config/locales/en/code_of_conduct.en.yml decides, by the day.
+  # A date still ahead asks nobody who has agreed until it comes.
   def accepted_code_of_conduct?
-    code_of_conduct_accepted_at.present? && code_of_conduct_accepted_at.to_date >= self.class.code_of_conduct_revised_on
+    return false unless code_of_conduct_accepted_at
+
+    _number, since = PolicyVersion.agreement_in_force("code_of_conduct")
+    return code_of_conduct_accepted_at >= since if since
+
+    revised_on = self.class.code_of_conduct_revised_on
+    revised_on.future? || code_of_conduct_accepted_at.to_date >= revised_on
   end
 
-  def accept_code_of_conduct!
-    update!(code_of_conduct_accepted_at: Time.current)
+  # False, with nothing saved, when version_number isn't the current one; 0 is the standard wording.
+  # The uncached read takes the write lock, so no version can come out between it and the save.
+  def accept_code_of_conduct!(version_number: nil)
+    transaction do
+      current = PolicyVersion.uncached { PolicyVersion.of("code_of_conduct").maximum(:number) }.to_i
+      next false if version_number && version_number != current
+
+      update!(code_of_conduct_accepted_at: Time.current)
+    end
   end
 
   # Opaque, stable WebAuthn user handle — never the integer PK (FIDO guidance).

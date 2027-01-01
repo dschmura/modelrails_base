@@ -109,10 +109,10 @@ they use it. Set `CODE_OF_CONDUCT: "on"` under `env.clear` in
 anything and `/code-of-conduct` returns 404.
 
 With it on, a signed-in person who hasn't agreed is sent to `/code-of-conduct`
-from every page, however they signed in. The page shows the words, the date
-they were last revised, an "I agree" button and "Sign out instead", without the
-app's navigation. Agreeing records the time on the person's account and takes
-them to their usual home.
+from every page but the few listed below, however they signed in. The page shows
+the words, the date they were last revised, an "I agree" button and "Sign out
+instead", without the app's navigation. Agreeing records the time on the
+person's account and takes them to their usual home.
 
 The words stay readable at the same address afterwards, and the page footer
 links to it. Visitors who aren't signed in can read it too, so
@@ -136,10 +136,13 @@ someone can see what they would be agreeing to before they sign up.
   their day, or date it for tomorrow.
 - **The app refuses to boot with the setting on and a `revised_on` that is
   missing, blank or not a date.** The message names the key.
-- **Only four things stay reachable before someone agrees:** the page itself,
-  signing out, confirming an email address, and asking for a fresh confirmation
-  email. A form submission is redirected to the page without being acted on,
-  and a request that isn't for a page gets 403.
+- **Only seven things stay reachable before someone agrees:** the page itself,
+  the privacy page at `/privacy`, the list of a policy's published versions,
+  each of those versions, signing out, confirming an email address, and asking
+  for a fresh confirmation email. Any other form submission is redirected to the
+  page without being acted on, and any other request that isn't for a page gets
+  403. Addresses that don't go through `ApplicationController`, such as `/up` and
+  the cookie banner's, aren't checked.
 - **It runs ahead of onboarding.** Under the `none` preset a new person agrees
   first and then starts the [onboarding wizard](/docs/developer/onboarding).
 - **One timestamp, no history.** The app keeps `users.code_of_conduct_accepted_at`

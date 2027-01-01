@@ -403,7 +403,7 @@ on every sync.
 | `app/views/shared/_site_mark.html.erb` | The brand mark — a file that is one `<svg>` ([Extending](extending#customizing-the-site-logo)) |
 | `public/icon.svg`, `public/icon.png`, `public/icon-192.png`, `public/icon-512.png`, `public/apple-touch-icon.png`, `public/favicon.ico` | The favicon and PWA icon set — same artwork, same filenames and sizes ([Extending](extending#favicon-and-pwa-icons)) |
 | `config/vocabulary.local.yml` | Your product's nouns — any subset; `config/vocabulary.yml` fills the rest ([i18n](i18n#vocabulary)) |
-| `config/policies.local.yml` | Your own list of sections for a policy, each naming locale keys, in the same shape as `config/policies.yml`. It replaces the template's list for that policy; you can't add a policy of your own yet. The code of conduct page doesn't read this list yet |
+| `config/policies.local.yml` | Your own list of sections for a policy, each naming locale keys, in the same shape as `config/policies.yml`. Only `sections` is read from it, and it replaces the template's list for that policy; you can't add a policy of your own yet |
 | `app/helpers/operations/fork_nav_helper.rb` | Your own operations pages for the operations nav, as `[label, path]` pairs |
 | `config/initializers/project_tools.rb` | Register your own project tools (`ProjectTools::Registry.register`) — see [Extending: Project Tools](/docs/developer/extending#project-tools-registry) |
 | `config/stored_files.yml` | Your app's ceilings for uploaded files (size, pixels); a workspace's admins can only lower them, in File limits under workspace settings |
