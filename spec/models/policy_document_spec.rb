@@ -85,6 +85,7 @@ RSpec.describe PolicyDocument do
 
       expect(document.sections.map(&:key)).to eq(%w[kitchen])
       expect(document.asks_for_agreement?).to be(true)
+      expect(document.title).to eq(template_document.title)
     end
 
     it "change nothing when the file holds only a comment" do
@@ -109,8 +110,14 @@ RSpec.describe PolicyDocument do
     it "has its title and asks people to agree" do
       document = template_document
 
-      expect(document.title).to eq(I18n.t("policy_documents.code_of_conduct.title"))
+      expect(document.title).to eq(I18n.t("code_of_conducts.show.title"))
       expect(document.asks_for_agreement?).to be(true)
+    end
+
+    it "keeps the name an app gave it" do
+      with_words(I18n.default_locale, code_of_conducts: { show: { title: "House rules" } }) do
+        expect(template_document.title).to eq("House rules")
+      end
     end
 
     it "has five sections in order" do

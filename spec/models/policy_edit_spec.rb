@@ -600,7 +600,7 @@ RSpec.describe PolicyEdit do
       row = ActivityLog.find_by!(action: "policy.published")
       expect(row).to have_attributes(
         actor: operator, actor_name: "Ana Ruiz", trackable: version, visibility: "admin", workspace_id: nil,
-        metadata: { "changes" => { I18n.t("policy_documents.code_of_conduct.title") => [ 1, 2 ] } }
+        metadata: { "changes" => { I18n.t("code_of_conducts.show.title") => [ 1, 2 ] } }
       )
       expect(ActivityLog.for_operations_feed).to include(row)
       expect(ActivityLog.for_workspace_feed(workspace, projects: Project.all)).not_to include(row)
