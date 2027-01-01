@@ -14,8 +14,8 @@ RSpec.describe "Account Avatars", type: :request do
   end
 
   context "authenticated" do
-    def signed_in_user(*traits)
-      create(:user, *traits).tap { |user| sign_in(user) }
+    def signed_in_user(*traits, **attributes)
+      create(:user, *traits, **attributes).tap { |user| sign_in(user) }
     end
 
     def attach_avatar(user, original: false)
@@ -96,6 +96,39 @@ RSpec.describe "Account Avatars", type: :request do
 
         expect(user.reload.avatar_source).to eq("gravatar")
         expect(response).to redirect_to(edit_settings_profile_path)
+      end
+
+      it "asks gravatar.com again when Gravatar is saved again and none was found" do
+        user = signed_in_user(avatar_source: "gravatar", has_gravatar: false)
+
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .to have_enqueued_job(CheckGravatarJob).with(user).once
+      end
+
+      it "does not ask again when Gravatar is saved again and one was found" do
+        signed_in_user(avatar_source: "gravatar", has_gravatar: true)
+
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .not_to have_enqueued_job(CheckGravatarJob)
+      end
+
+      it "asks gravatar.com nothing when another picture is saved, or only a color" do
+        signed_in_user(avatar_source: "gravatar", has_gravatar: false)
+
+        expect {
+          patch settings_avatar_path, params: { primary_color: "180" }
+          patch settings_avatar_path, params: { avatar_source: "initials" }
+          patch settings_avatar_path, params: { avatar: fixture_file_upload("avatar.png", "image/png") }
+        }.not_to have_enqueued_job(CheckGravatarJob)
+      end
+
+      it "asks gravatar.com nothing once Gravatar was saved too many times" do
+        signed_in_user(avatar_source: "gravatar", has_gravatar: false)
+        allow(Rails.cache).to receive(:increment).and_return(21)
+
+        expect { patch settings_avatar_path, params: { avatar_source: "gravatar" } }
+          .not_to have_enqueued_job(CheckGravatarJob)
+        expect(flash[:alert]).to eq(I18n.t("settings.avatars.update.rate_limited"))
       end
 
       it "rejects invalid avatar source" do

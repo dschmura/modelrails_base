@@ -17,5 +17,10 @@ class UserIdentity < Identity
   def original_uploader = model
 
   def assign_image(file) = model.avatar = file
-  def write_source(value) = model.avatar_source = value
+
+  def write_source(value)
+    # Marked as changed even when it isn't, so saving Gravatar again asks again until one is found.
+    model.avatar_source_will_change! if value == "gravatar" && !model.has_gravatar?
+    model.avatar_source = value
+  end
 end
