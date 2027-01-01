@@ -1,0 +1,5 @@
+<% content_for(:title) { "#{@document.title} · #{t("policy_documents.history.number", number: @version.number)}" } %>
+
+<section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <%= render "policies/versions/version", version: @version, state: (:superseded if @superseded) %>
+</section>
