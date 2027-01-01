@@ -35,7 +35,7 @@ The crop view saves with `fetch`, asking for JSON before a turbo stream. The sav
 | Source | How it works |
 |--------|-------------|
 | **Upload** | User selects an image and crops it. The cropped `avatar` is kept as an attachment, and the original as the user's sealed stored file |
-| **Gravatar** | Fetched from gravatar.com based on email hash. Only shown if a Gravatar exists (checked async via `CheckGravatarJob`). An email change clears the answer at once and checks the new address. A check that gets no answer from Gravatar is tried five times in all and otherwise leaves the saved answer as it is, so a person whose check never gets through has no Gravatar option until their email next changes or an operator runs `rails users:recheck_gravatars`, which checks again everyone marked as having none. |
+| **Gravatar** | The picture at gravatar.com for the hash of the email address. The picker offers it to everyone without asking gravatar.com, and draws no preview of it before it is saved, because the request itself hands over the hash. Saving it as the picture queues `CheckGravatarJob`, which records whether one exists in `has_gravatar`; initials show until one is found. An email change clears the answer at once, and the new address is checked only when Gravatar is the chosen picture. A check that gets no answer from Gravatar is tried five times in all and otherwise leaves the saved answer as it is. Someone who adds a picture at gravatar.com later can choose another source, save, and choose Gravatar again; an operator can run `rails users:recheck_gravatars`, which checks again everyone who chose Gravatar and is marked as having none. |
 | **Initials** | Two-letter initials from first and last name, rendered on a colored circle |
 
 ### Storage
