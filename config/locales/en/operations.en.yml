@@ -253,6 +253,28 @@ en:
         mentions:
           app_name: "the app's name"
           operator_contact: "the contact for reports"
+      form:
+        advice: "For each section, keep the standard wording or write your own. The standard wording is a starting point, not legal advice."
+        wording: "Wording"
+        choices:
+          standard: "Standard wording"
+          own: "Write our own"
+        own_label: "%{heading}: our own words"
+        # %{marker} is a name in braces, such as {app_name}.
+        becomes: "You can write %{marker}, which now becomes “%{phrase}”."
+        left_out: "You can write %{marker}, but it is empty now, so any paragraph or list item that mentions it is left out."
+        included: "Include this section"
+        agreement:
+          heading: "Do people have to agree again?"
+          everyone: "Ask everyone to agree again"
+          everyone_hint: "For a change in the rules. People are asked the next time they use the app."
+          nobody: "Don't ask anyone again"
+          nobody_hint: "For a small fix, such as a typo."
+        note: "What changed? Everyone can read this."
+        note_hint: "One short sentence, such as “Added a rule about photos.”"
+        stays: "Once you publish, anyone can read this version. You can't change or delete it, and it stays readable after you publish a newer one."
+        read_newer: "Read version %{number}"
+        publish: "Publish"
   # First app-level override of a humanized attribute name — must match
   # workspaces.new.owner_email above, or the error summary names a field the
   # form doesn't. See i18n.md (ignore_unused caveat) for why.

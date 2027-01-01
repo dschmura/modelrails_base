@@ -257,6 +257,16 @@ lexxy-editor:has(.lexxy-editor__content:focus) {
   min-inline-size: var(--form-input-height);
 }
 
+/* A policy keeps none of these, and Lexxy has no setting that leaves them out. */
+.policy-editor :is([name="underline"], [name="strikethrough"], [name="divider"], lexxy-highlight-dropdown) {
+  display: none;
+}
+
+/* On a narrow screen Lexxy shrinks its toolbar's text, and with it every button, to under 44px. */
+.policy-editor lexxy-toolbar {
+  font-size: inherit;
+}
+
 /* Reading defaults, once: playbook standards/frontend/css.md (Reading type and layout defaults). */
 @layer base {
   h1, h2, h3 {
