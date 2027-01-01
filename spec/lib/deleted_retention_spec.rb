@@ -47,13 +47,6 @@ RSpec.describe DeletedRetention do
     end
   end
 
-  it "answers the moment before which a deleted thing goes, or none" do
-    freeze_time do
-      expect(described_class.cutoff({ "DELETED_RETENTION_DAYS" => "7" })).to eq(7.days.ago)
-      expect(described_class.cutoff({ "DELETED_RETENTION_DAYS" => "never" })).to be_nil
-    end
-  end
-
   it "makes the one promise the deploy setting holds while nothing is published" do
     create(:policy_version, settings: {})
 
