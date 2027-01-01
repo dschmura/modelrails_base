@@ -83,6 +83,38 @@ RSpec.describe MembershipPolicy do
     end
   end
 
+  describe "#change_role?" do
+    it "denies changing the only owner's role" do
+      workspace = current_workspace
+      owner = create(:membership, :owner, workspace: workspace)
+
+      allowed = described_class.new(owner.user, owner).change_role?
+
+      expect(allowed).to be(false)
+    end
+
+    it "allows changing an owner's role when there is another owner" do
+      workspace = current_workspace
+      owner = create(:membership, :owner, workspace: workspace)
+      create(:membership, :owner, workspace: workspace)
+
+      allowed = described_class.new(owner.user, owner).change_role?
+
+      expect(allowed).to be(true)
+    end
+
+    it "denies an admin changing an owner's role" do
+      workspace = current_workspace
+      admin = create(:membership, :admin, workspace: workspace)
+      owner = create(:membership, :owner, workspace: workspace)
+      create(:membership, :owner, workspace: workspace)
+
+      allowed = described_class.new(admin.user, owner).change_role?
+
+      expect(allowed).to be(false)
+    end
+  end
+
   describe "#destroy? — admin deactivates someone else" do
     it "permits admin to deactivate another member" do
       workspace = current_workspace

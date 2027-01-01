@@ -90,7 +90,7 @@ The members index lists pending invitations first, then members, and supports:
 
 ### Changing a Member's Role
 
-Pick from the roles you're able to assign. You can only grant a role whose permissions you already hold — so an Admin sees Admin, Member, and Viewer, but not Owner. Only an Owner can make another member an Owner. Admins can view an Owner's row but can't edit it. The last Owner can't be demoted here — transfer ownership or promote a second Owner first.
+On the members page, a role you can change has a pencil beside it. Choose the role, pick another, then **Save**, or **Cancel** to leave it alone. Pick from the roles you're able to assign. You can only grant a role whose permissions you already hold — so an Admin sees Admin, Member, and Viewer, but not Owner. Only an Owner can make another member an Owner. Admins can view an Owner's row but can't edit it. The last Owner's role shows as plain text, because it can't be changed — transfer ownership or promote a second Owner first.
 
 ### Deactivating a Member
 

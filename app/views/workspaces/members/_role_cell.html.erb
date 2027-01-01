@@ -1,7 +1,15 @@
-<%# locals: (membership:)
-    aria-live="polite" + aria-atomic announces the swap to screen-reader
-    users when Turbo replaces the frame contents (e.g. after Edit role
-    submit). Polite (not assertive) so it doesn't interrupt other speech. %>
+<%# locals: (membership:) -%>
+<%# A live region, so a screen reader hears the role when Turbo swaps it in. %>
 <%= turbo_frame_tag dom_id(membership, :role), "aria-live": "polite", "aria-atomic": "true" do %>
-  <%= membership.role.name %>
+  <% if policy(membership).change_role? %>
+    <%= link_to edit_workspace_member_path(membership.workspace, membership),
+          data: { "focus-return-target": "restoreTo" },
+          class: "inline-flex min-h-input items-center gap-1.5 rounded text-interactive hover:text-interactive-hover focus-ring" do %>
+      <%= membership.role.name %>
+      <span class="sr-only"><%= t("workspaces.members.index.edit_role_aria", name: membership.user.full_name) %></span>
+      <%= icon(:pencil, size: :sm) %>
+    <% end %>
+  <% else %>
+    <%= membership.role.name %>
+  <% end %>
 <% end %>

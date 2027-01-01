@@ -110,7 +110,6 @@ en:
         active: "Active"
         deactivated: "Deactivated"
         actions: "Actions"
-        edit_role: "Edit role"
         edit_role_aria: "Edit role for %{name}"
         deactivate: "Deactivate"
         deactivate_aria: "Deactivate %{name}"
@@ -141,8 +140,9 @@ en:
         leave_action: "Leave"
       edit:
         title: "Change role"
-        role_label: "Role"
+        role_label: "Role for %{name}"
         submit: "Save"
+        cancel: "Cancel"
       update:
         success: "Role updated."
         cannot_demote_last_owner: "You can't demote the last owner. Transfer ownership or promote another owner first."

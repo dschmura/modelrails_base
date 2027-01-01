@@ -92,7 +92,7 @@ RSpec.describe "Members table", type: :system do
       add_alice_and_bob(workspace)
 
       visit workspace_members_path(workspace)
-      expect(page).to have_text(I18n.t("workspaces.members.index.edit_role"))
+      expect(page).to have_link(I18n.t("workspaces.members.index.edit_role_aria", name: "Alice Anderson"))
       expect(page).to have_button(I18n.t("workspaces.members.index.deactivate"))
     end
 
@@ -149,15 +149,73 @@ RSpec.describe "Members table", type: :system do
     end
   end
 
+  describe "changing a role where it is shown" do
+    def owner_looking_at_alice
+      workspace = signed_in_owner.workspace
+      seed_assignable_roles
+      alice = add_member(workspace, user: create(:user, first_name: "Alice", last_name: "Anderson"))
+      visit workspace_members_path(workspace)
+      alice
+    end
+
+    def within_role_of(membership, &block)
+      within("##{ActionView::RecordIdentifier.dom_id(membership, :role)}", &block)
+    end
+
+    def edit_role_name
+      I18n.t("workspaces.members.index.edit_role_aria", name: "Alice Anderson")
+    end
+
+    it "opens from the role itself, saves, and returns to the role" do
+      alice = owner_looking_at_alice
+
+      within_role_of(alice) do
+        click_link edit_role_name
+        select "Admin", from: I18n.t("workspaces.members.edit.role_label", name: "Alice Anderson")
+        click_button I18n.t("workspaces.members.edit.submit")
+
+        expect(page).to have_link(edit_role_name, text: "Admin", focused: true)
+      end
+      expect(alice.reload.role.slug).to eq("admin")
+    end
+
+    it "puts the role back on Cancel, changing nothing" do
+      alice = owner_looking_at_alice
+
+      within_role_of(alice) do
+        click_link edit_role_name
+        select "Admin", from: I18n.t("workspaces.members.edit.role_label", name: "Alice Anderson")
+        click_link I18n.t("workspaces.members.edit.cancel")
+
+        expect(page).to have_link(edit_role_name, text: "Member", focused: true)
+      end
+      expect(alice.reload.role.slug).to eq("member")
+    end
+  end
+
   describe "demoting the last owner via inline edit (SEC-1)" do
+    it "shows the only owner's role as text, with nothing to change it" do
+      owner = signed_in_owner
+
+      visit workspace_members_path(owner.workspace)
+
+      within "##{ActionView::RecordIdentifier.dom_id(owner)}" do
+        expect(page).to have_text(owner.role.name)
+        expect(page).to have_no_link(I18n.t("workspaces.members.index.edit_role_aria", name: owner.user.full_name))
+      end
+    end
+
+    # The other owner steps down and the page has not heard yet, so update_columns skips the broadcast.
     it "announces the refusal in a toast and leaves the role unchanged" do
       owner = signed_in_owner
       seed_assignable_roles
+      other_owner = add_member(owner.workspace, role: :owner)
 
       visit workspace_members_path(owner.workspace)
+      other_owner.update_columns(role_id: Role.system_default!("admin").id)
       within "##{ActionView::RecordIdentifier.dom_id(owner)}" do
-        click_link I18n.t("workspaces.members.index.edit_role")
-        select "Admin", from: I18n.t("workspaces.members.edit.role_label")
+        click_link I18n.t("workspaces.members.index.edit_role_aria", name: owner.user.full_name)
+        select "Admin", from: I18n.t("workspaces.members.edit.role_label", name: owner.user.full_name)
         click_button I18n.t("workspaces.members.edit.submit")
       end
 
