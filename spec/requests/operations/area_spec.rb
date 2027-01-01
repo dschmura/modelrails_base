@@ -17,6 +17,7 @@ RSpec.describe "Operations area", type: :request do
     other_operatorship = Operatorship.grant!(user: create(:user))
     member = create(:user)
     access_request = create(:access_request)
+    policy_version = create(:policy_version)
     sign_in(member)
 
     operations_routes = Rails.application.routes.routes.select do |route|
@@ -25,7 +26,7 @@ RSpec.describe "Operations area", type: :request do
     # The exact count: an empty selection (a routes.rb typo breaking the
     # scope) and a route quietly removed are both noticed. Update it when the
     # surface changes on purpose.
-    expect(operations_routes.size).to eq(20)
+    expect(operations_routes.size).to eq(21)
 
     operations_routes.each do |route|
       verb = route.verb.to_s.strip.downcase.to_sym
@@ -41,6 +42,10 @@ RSpec.describe "Operations area", type: :request do
           member.id
         when :access_request_id
           access_request.id
+        when :policy_key
+          policy_version.document.to_param
+        when :number
+          policy_version.number
         when :id
           case controller
           when "operations/operatorships" then other_operatorship.id

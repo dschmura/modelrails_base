@@ -60,4 +60,90 @@ RSpec.describe "Operations policies", type: :request do
       expect(response).to have_http_status(:not_found)
     end
   end
+
+  describe "one version" do
+    def sections_reading(text)
+      [ { "key" => "about", "heading" => "About", "choice" => "own", "included" => true,
+          "source" => "<p>#{text}</p>", "html" => "<p>#{text}</p>" } ]
+    end
+
+    it "reads as it was published, though the setting is off and nobody else can open it" do
+      sign_in_agreed_operator
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(false)
+      first = publish(1, sections: sections_reading("Be kind."))
+      publish(2, sections: sections_reading("Be kinder."))
+
+      page = open_page(operations_policy_version_path(first.document, first))
+
+      expect(response).to have_http_status(:ok)
+      expect(page).to have_css("h1", exact_text: first.document.title)
+      expect(page).to have_text("Be kind.")
+      expect(page).to have_no_text("Be kinder.")
+    end
+
+    it "says which version it is, in the tab and on the page, and who published it" do
+      sign_in_agreed_operator
+      version = publish(1, publisher: create(:user, first_name: "Ana", last_name: "Ruiz"))
+
+      page = open_page(operations_policy_version_path(version.document, version))
+
+      number = I18n.t("policy_documents.history.number", number: 1)
+      tab = I18n.t("operations.area.page_title", name: "#{version.document.title} · #{number}")
+      expect(Capybara.string(response.body)).to have_title(tab, exact: true)
+      expect(page).to have_css("p", exact_text: number)
+      expect(page).to have_css("p", exact_text: I18n.t("operations.policies.publisher", name: "Ana Ruiz"))
+    end
+
+    it "says so when it is an earlier version" do
+      sign_in_agreed_operator
+      first = publish(1)
+      publish(2)
+
+      page = open_page(operations_policy_version_path(first.document, first))
+
+      expect(page).to have_css("[role=note]", text: I18n.t("policy_documents.version.superseded"))
+    end
+
+    it "doesn't say that of the current one, whatever number another policy has reached" do
+      sign_in_agreed_operator
+      publish(1)
+      current = publish(2)
+      publish(3, policy: "another")
+
+      page = open_page(operations_policy_version_path(current.document, current))
+
+      expect(page).to have_css("h1")
+      expect(page).to have_no_css("[role=note]")
+    end
+
+    it "links back to the list" do
+      sign_in_agreed_operator
+      version = publish(1)
+
+      page = open_page(operations_policy_version_path(version.document, version))
+
+      expect(page).to have_link(I18n.t("operations.policies.index.title"), href: operations_policies_path)
+    end
+
+    it "is not found under a number nobody published, or a policy that doesn't exist" do
+      sign_in_agreed_operator
+      version = publish(1)
+      publish(2, policy: "another")
+
+      get operations_policy_version_path(version.document, 2)
+      expect(response).to have_http_status(:not_found)
+
+      get operations_policy_version_path("unknown", 1)
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "is not found by someone who isn't an operator" do
+      version = publish(1)
+      sign_in(create(:user))
+
+      get operations_policy_version_path(version.document, version)
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
 end

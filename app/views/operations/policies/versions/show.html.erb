@@ -1,0 +1,13 @@
+<% number = t("policy_documents.history.number", number: @version.number) %>
+<% content_for(:title) { t("operations.area.page_title", name: "#{@document.title} · #{number}") } %>
+
+<div class="max-w-3xl">
+  <div class="mb-6 text-text-body">
+    <%= link_to t("operations.policies.index.title"), operations_policies_path,
+          class: "inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+    <p class="mt-2 font-medium"><%= number %></p>
+    <%= render "operations/policies/publisher", version: @version %>
+  </div>
+
+  <%= render "policies/versions/version", version: @version, state: @state %>
+</div>
