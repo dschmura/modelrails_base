@@ -17,7 +17,7 @@ module FormDraftHelpers
     Timeout.timeout(Capybara.default_max_wait_time) do
       loop do
         break if page.evaluate_script(
-          "Object.keys(localStorage).some(k => k.includes(#{key_fragment.to_json}) && localStorage.getItem(k) !== null)"
+          "Object.keys(localStorage).some(k => k.startsWith('draft:') && k.includes(#{key_fragment.to_json}))"
         )
         sleep 0.05
       end
