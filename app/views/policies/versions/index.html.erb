@@ -7,6 +7,5 @@
   <% end %>
 
   <%= tag.h1 @document.title, lang: I18n.default_locale, class: "mb-10 text-4xl font-bold text-text-heading" %>
-  <%= render "policies/versions/history", document: @document, versions: @versions,
-        path: ->(version) { policy_version_path(@document, version) } %>
+  <%= render "policies/versions/history", versions: @versions, path: ->(version) { policy_version_path(@document, version) } %>
 </section>

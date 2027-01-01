@@ -1,4 +1,4 @@
-<%# locals: (document:, versions:, path:) -%>
+<%# locals: (versions:, path:) -%>
 <%# Public pages render this, so it never names the publisher; a page for operators can, in the block. %>
 <% newest_first = versions.sort_by(&:number).reverse %>
 

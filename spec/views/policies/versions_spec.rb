@@ -123,10 +123,8 @@ RSpec.describe "How a policy version and its history look", type: :view do
   end
 
   describe "a history" do
-    def document = PolicyDocument.find("code_of_conduct")
-
     def show(versions, &block)
-      render("policies/versions/history", document: document, versions: versions, path: ->(version) { "/read/#{version.number}" }, &block)
+      render("policies/versions/history", versions: versions, path: ->(version) { "/read/#{version.number}" }, &block)
     end
 
     def publish(number, *sections, **attributes)
