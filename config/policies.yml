@@ -28,3 +28,48 @@ code_of_conduct:
     consequences:
       heading: code_of_conduct.consequences.heading
       paragraphs: [code_of_conduct.consequences.body, code_of_conduct.consequences.scope]
+privacy:
+  title: privacy_policy.title
+  sections:
+    account:
+      heading: privacy_policy.account.heading
+      list:
+        - privacy_policy.account.who
+        - privacy_policy.account.sign_in
+        - privacy_policy.account.content
+        - privacy_policy.account.sessions
+        - privacy_policy.account.changes
+    files:
+      heading: privacy_policy.files.heading
+      paragraphs: [privacy_policy.files.copy, privacy_policy.files.original]
+    audience:
+      heading: privacy_policy.audience.heading
+      paragraphs: [privacy_policy.audience.workspace, privacy_policy.audience.operators]
+    others:
+      heading: privacy_policy.others.heading
+      list:
+        - privacy_policy.others.email
+        - privacy_policy.others.sign_in
+        - privacy_policy.others.gravatar
+        - privacy_policy.others.players
+        - privacy_policy.others.law
+    deleted:
+      heading: privacy_policy.deleted.heading
+      setting: deleted_after
+      paragraphs: [deleted_after: privacy_policy.deleted.body]
+    backups:
+      heading: privacy_policy.backups.heading
+      needs: backups_kept
+      paragraphs: [backups_kept: privacy_policy.backups.body]
+    browser:
+      heading: privacy_policy.browser.heading
+      paragraphs: [privacy_policy.browser.cookies, privacy_policy.browser.drafts]
+    sales:
+      heading: privacy_policy.sales.heading
+      promise: true
+      paragraphs: [privacy_policy.sales.body]
+    requests:
+      heading: privacy_policy.requests.heading
+      promise: true
+      needs: operator_contact
+      paragraphs: [privacy_policy.requests.body]

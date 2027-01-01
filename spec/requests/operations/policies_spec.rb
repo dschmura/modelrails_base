@@ -80,7 +80,7 @@ RSpec.describe "Operations policies", type: :request do
         open_page(operations_policies_path)
       end
 
-      expect(reads.grep(/"publisher_name".*FROM "policy_versions"/).size).to eq(1)
+      expect(reads.grep(/"publisher_name".*FROM "policy_versions"/).size).to eq(PolicyDocument.all.size)
       expect(reads.grep(/"sections"|SELECT "policy_versions"\.\*/)).to be_empty
     end
 
