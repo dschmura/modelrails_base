@@ -1,0 +1,9 @@
+### Added
+
+- Operators can edit the privacy policy in the app, under Policies in the operations area. They write their own words or keep the standard ones, and choose how long deleted things are kept before they are removed for good.
+- Two promises, on selling information and on closing an account, stay hidden until an operator publishes the privacy policy. The second also needs `OPERATOR_CONTACT`, since it says who to write to.
+
+### Changed
+
+- The page at `/privacy` shows that policy, and its standard wording says only what the app does. Your old page is gone. If you had changed it or its words in `pages.en.yml`, [carry your words over](/docs/developer/forking#your-own-privacy-page) when you update.
+- A form's old draft is removed from the browser when any page of the app is opened after two days, not only when its own form is.
