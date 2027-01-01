@@ -50,6 +50,19 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "keeps a section switched off when the version it starts from doesn't have it" do
+      in_the_club do
+        emptied = create(:policy_version, number: 1, sections: [])
+        older = create(:policy_version, number: 2, sections: [ entry("welcome", source: "<p>First.</p>", included: false) ])
+        create(:policy_version, number: 3, sections: [ entry("welcome", source: "<p>Third.</p>"), entry("help", source: "<p>Ask.</p>", included: false) ])
+
+        starts = [ emptied, older ].map { |from| described_class.start(club_document, from: from).sections }
+
+        expect(starts.map { |sections| sections.map(&:included) }).to eq([ [ true, false ], [ false, false ] ])
+        expect(starts.flatten.map(&:choice)).to eq(%w[standard standard own standard])
+      end
+    end
+
     it "starts from the current version, with the headings and order of today" do
       in_the_club do
         create(:policy_version, number: 1, sections: [ entry("welcome", source: "<p>First.</p>") ])

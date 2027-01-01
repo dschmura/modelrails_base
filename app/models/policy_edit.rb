@@ -19,8 +19,11 @@ class PolicyEdit
     attr_accessor :described, :edit, :left_out, :reworded
     delegate :key, :heading, :setting, to: :described
 
-    def self.start(described, earlier)
-      return new(described: described, own_text: described.source) unless earlier
+    # A section the version doesn't have takes the current one's switch, so no promise comes back unseen.
+    def self.start(described, earlier, current)
+      unless earlier
+        return new(described: described, own_text: described.source, included: current.nil? || current["included"])
+      end
 
       own_text = earlier["choice"] == "own" ? earlier["source"] : described.source
       new(described: described, choice: earlier["choice"], own_text: own_text, included: earlier["included"])
@@ -59,12 +62,12 @@ class PolicyEdit
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
-    earlier = (from || current)&.sections.to_a.index_by { |section| section["key"] }
+    earlier, latest = [ from || current, current ].map { |version| version&.sections.to_a.index_by { |section| section["key"] } }
 
     new(
       document: document, based_on: current&.number.to_i, from_earlier: from.present? && from != current,
       deleted_after: DeletedRetention.in_force&.to_s,
-      sections: document.sections.map { |section| Section.start(section, earlier[section.key]) }
+      sections: document.sections.map { |section| Section.start(section, earlier[section.key], latest[section.key]) }
     ).tap { |edit| edit.sections.each { |section| section.edit = edit } }
   end
 
