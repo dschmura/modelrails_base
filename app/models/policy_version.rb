@@ -1,0 +1,60 @@
+# One publishing of a policy, kept as it read that day.
+class PolicyVersion < ApplicationRecord
+  COMPARED = %w[heading html included].freeze
+
+  belongs_to :publisher, class_name: "User", optional: true
+  encrypts :publisher_name
+
+  before_create :snapshot_publisher_name
+
+  scope :newest_first, -> { order(number: :desc) }
+
+  def self.of(policy_key) = where(policy: policy_key.to_s)
+
+  def self.current(policy_key) = of(policy_key).newest_first.first
+
+  def self.agreement_in_force(policy_key)
+    number, since = of(policy_key).newest_first.pick(:number, :agreement_since)
+    [ number, since ] if since
+  end
+
+  def readonly? = persisted?
+
+  def document = PolicyDocument.find(policy)
+
+  def previous = self.class.of(policy).where(number: ...number).newest_first.first
+
+  def to_param = number.to_s
+
+  def shown_sections
+    sections.select { |section| section["included"] }.map { |section| section.slice("key", "heading", "html") }
+  end
+
+  def changed_headings
+    earlier = previous
+    return shown_sections.pluck("heading") unless earlier
+
+    headings_changed_from(earlier) + headings_removed_since(earlier)
+  end
+
+  private
+
+  def headings_changed_from(earlier)
+    was = earlier.sections.index_by { |section| section["key"] }
+    sections.filter_map do |section|
+      old = was[section["key"]]
+      next unless section["included"] || old&.fetch("included")
+
+      section["heading"] if old&.values_at(*COMPARED) != section.values_at(*COMPARED)
+    end
+  end
+
+  def headings_removed_since(earlier)
+    kept = sections.pluck("key")
+    earlier.shown_sections.reject { |section| kept.include?(section["key"]) }.pluck("heading")
+  end
+
+  def snapshot_publisher_name
+    self.publisher_name = publisher.full_name if publisher
+  end
+end
