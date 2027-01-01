@@ -110,8 +110,8 @@ class Project < ApplicationRecord
   def purge_held? = workspace.suspended?
 
   # Each document in a write of its own, since one for them all would hold SQLite's only writer.
-  def purge!(before:)
-    resources.find_each { |resource| while_purgeable(before) { resource.destroy! } }
+  def purge!
+    resources.find_each { |resource| while_purgeable { resource.destroy! } }
     super
   end
 

@@ -8,15 +8,14 @@ class PurgeDeletedRecordsJob < ApplicationJob
 
   def perform
     report_unreadable_setting
-    cutoff = DeletedRetention.cutoff or return
 
-    MODELS.each { |model| model.purgeable(cutoff).find_each { |record| purge(record, cutoff) } }
+    MODELS.each { |model| model.purgeable.find_each { |record| purge(record) } }
   end
 
   private
 
-  def purge(record, cutoff)
-    record.purge!(before: cutoff)
+  def purge(record)
+    record.purge!
   rescue StandardError => error
     Rails.error.report(error, handled: true, context: { record: "#{record.class.name}##{record.id}" }, source: "purge_deleted_records")
   end

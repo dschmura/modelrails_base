@@ -6,21 +6,91 @@ module DeletedRetention
 
   class Unreadable < StandardError; end
 
+  # Nil days is forever. Nil ended_at is the promise in force.
+  Promise = Data.define(:days, :ended_at) do
+    # The SQL condition for a deletion time this promise no longer protects.
+    def over(deleted_at)
+      conditions = []
+      conditions << deleted_at.lt(days.days.ago) if days
+      conditions << deleted_at.gt(ended_at) if ended_at
+      conditions.reduce(:or) || deleted_at.in([])
+    end
+  end
+
+  Stored = Data.define(:policy, :number, :settings, :published_at) do
+    # Any setting counts, so one under a misspelled name is found and can't be read.
+    def time? = settings != {}
+
+    def readable? = settings.is_a?(Hash) && settings.keys == %w[deleted_after] && PolicyVersion.deleted_after?(settings["deleted_after"])
+
+    def days = in_days("days")
+
+    def days_before = in_days("before")
+
+    private
+
+    def in_days(name) = settings["deleted_after"][name].then { it unless it == PolicyVersion::FOREVER }
+  end
+  private_constant :Stored
+
   module_function
 
-  # Nil for forever: asked for, or because the setting can't be read.
-  def days(env = ENV)
+  # Every time people were told, oldest first. A published one counts before the deploy setting.
+  def promises(env = ENV)
+    versions = stored
+    return [ Promise.new(days: deployed_days(env), ended_at: nil) ] if versions.empty?
+    return [ Promise.new(days: nil, ended_at: nil) ] unless versions.all?(&:readable?)
+
+    [ nil, *versions, nil ].each_cons(2).flat_map { |version, newer| made_between(version, newer) }
+  end
+
+  # The SQL condition for a deletion time that no promise protects any more.
+  def due(deleted_at, promises = self.promises)
+    return deleted_at.in([]) if promises.empty?
+
+    Arel::Nodes::And.new(promises.map { |promise| promise.over(deleted_at) })
+  end
+
+  # The time in force. Nil for forever: asked for, or because it can't be read.
+  def days(env = ENV) = promises(env).last.days
+
+  def last_published_at = stored.last&.published_at
+
+  def problem(env = ENV)
+    versions = stored
+    return deployed_problem(env) if versions.empty?
+
+    unreadable = versions.find { |version| !version.readable? } or return
+    "How long deleted things are kept can't be read in version #{unreadable.number} of #{unreadable.policy}, " \
+      "so nothing deleted is removed. It holds #{unreadable.settings.inspect}."
+  end
+
+  # The newer version's own word for the time before it covers a version that was removed in between.
+  def made_between(version, newer)
+    days = []
+    days << version.days if version
+    days << newer.days_before if newer
+    days.uniq.map { |kept| Promise.new(days: kept, ended_at: newer&.published_at) }
+  end
+
+  # Uncached, so a job's transaction sees what was published since its last look.
+  def stored
+    columns = Stored.members
+    rows = PolicyVersion.uncached { PolicyVersion.order(:published_at, :id).pluck(*columns) }
+    rows.map { |row| Stored.new(*row) }.select(&:time?)
+  end
+
+  def deployed_days(env)
     setting = env[SETTING].to_s.strip
     return DEFAULT_DAYS if setting.empty?
 
     setting.to_i if setting.match?(/\A[1-9]\d{0,4}\z/)
   end
 
-  def cutoff(env = ENV) = days(env)&.days&.ago
-
-  def problem(env = ENV)
-    return if days(env) || env[SETTING].strip == "never"
+  def deployed_problem(env)
+    return if deployed_days(env) || env[SETTING].strip == "never"
 
     "#{SETTING} is #{env[SETTING].inspect}, so nothing deleted is removed. Use a whole number of days, 1 or more, or never."
   end
+  private_class_method :made_between, :stored, :deployed_days, :deployed_problem
 end

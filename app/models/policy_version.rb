@@ -1,9 +1,12 @@
 # One publishing of a policy. Its sections are kept as they read that day; the title is always the current one.
 class PolicyVersion < ApplicationRecord
   COMPARED = %w[heading html included].freeze
+  FOREVER = "forever"
 
   belongs_to :publisher, class_name: "User", optional: true
   encrypts :publisher_name
+
+  validate :settings_are_known
 
   before_create :snapshot_publisher_name
 
@@ -16,6 +19,12 @@ class PolicyVersion < ApplicationRecord
   def self.agreement_in_force(policy_key)
     number, since = of(policy_key).newest_first.pick(:number, :agreement_since)
     [ number, since ] if since
+  end
+
+  # How long deleted things are kept from this version on, and how long they were kept until then.
+  def self.deleted_after?(value)
+    value.is_a?(Hash) && value.keys.sort == %w[before days] &&
+      value.values.all? { |time| time == FOREVER || (time.is_a?(Integer) && time.positive?) }
   end
 
   # Unsaved. Each section answers key, heading, choice, shown? and source.
@@ -77,6 +86,11 @@ class PolicyVersion < ApplicationRecord
   end
 
   private
+
+  def settings_are_known
+    known = settings.is_a?(Hash) && settings.all? { |name, value| name == "deleted_after" && self.class.deleted_after?(value) }
+    errors.add(:settings, :invalid) unless known
+  end
 
   def headings_changed_from(earlier)
     was = earlier.sections.index_by { |section| section["key"] }

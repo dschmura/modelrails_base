@@ -770,6 +770,30 @@ RSpec.describe PolicyEdit do
       expect(version.published_at).to eq(Time.current)
     end
 
+    it "is never dated before the last one that held a time, when it holds one too, even if the clock went back" do
+      freeze_time
+      ahead = 1.hour.from_now
+      kept = { "deleted_after" => { "days" => 30, "before" => 90 } }
+      create(:policy_version, policy: "privacy", number: 1, published_at: ahead, settings: kept)
+      create(:policy_version, policy: "privacy", number: 2, published_at: ahead + 1.year)
+      allow(PolicyVersion).to receive(:from_sections).and_wrap_original do |original, *args, **options|
+        original.call(*args, **options).tap { |version| version.settings = kept }
+      end
+
+      version = publishable_edit(agreement: "everyone").publish(by: create(:user))
+
+      expect(version).to have_attributes(published_at: ahead, agreement_since: Time.current)
+    end
+
+    it "has the real date when it holds no time, whatever the others say" do
+      freeze_time
+      create(:policy_version, policy: "privacy", published_at: 10.years.from_now, settings: { "deleted_after" => { "days" => 30, "before" => 90 } })
+
+      version = publishable_edit.publish(by: create(:user))
+
+      expect(version.published_at).to eq(Time.current)
+    end
+
     it "logs who published which version, for operators only" do
       operator = create(:user, first_name: "Ana", last_name: "Ruiz")
       workspace = create(:workspace)
