@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "The privacy policy's words", type: :model do
+  include RetentionPromises
+
   def document
     file = Tempfile.new([ "policies", ".yml" ])
     file.write(<<~YAML)
@@ -22,13 +24,11 @@ RSpec.describe "The privacy policy's words", type: :model do
 
   def words(key, **values) = I18n.t("privacy_policy.#{key}", **values)
 
-  def days(count) = I18n.t("policy_documents.facts.days", count: count)
-
   it "say how long deleted things are kept only while the app removes them" do
     said = [ "", "90", "never", "soon" ].map { words_with(DELETED_RETENTION_DAYS: it)["deleted"] }
 
     expect(said).to eq([
-      words("deleted.body.days", deleted_after: days(30)), words("deleted.body.days", deleted_after: days(90)),
+      words("deleted.body.days", deleted_after: days_in_words(30)), words("deleted.body.days", deleted_after: days_in_words(90)),
       words("deleted.body.forever"), words("deleted.body.unreadable")
     ])
   end
@@ -40,8 +40,8 @@ RSpec.describe "The privacy policy's words", type: :model do
     said = settings.map { words_with(**it)["backups"] }
 
     expect(said).to eq([
-      words("backups.body.days", backups_kept: days(30)), words("backups.body.unreadable"),
-      words("backups.body.days", backups_kept: days(60)), words("backups.body.limited")
+      words("backups.body.days", backups_kept: days_in_words(30)), words("backups.body.unreadable"),
+      words("backups.body.days", backups_kept: days_in_words(60)), words("backups.body.limited")
     ])
   end
 

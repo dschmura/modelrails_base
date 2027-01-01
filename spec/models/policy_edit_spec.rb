@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe PolicyEdit do
+  include RetentionPromises
+
   def club_document
     PolicyDocument.new("code_of_conduct", "title" => "code_of_conducts.show.title", "agreement" => true, "sections" => {
       "welcome" => { "heading" => "spec_words.welcome", "paragraphs" => [ "spec_words.greeting" ] },
@@ -845,8 +847,6 @@ RSpec.describe PolicyEdit do
 
     def kept_in(version) = version.settings.fetch("deleted_after").values_at("days", "before")
 
-    def days(count) = I18n.t("policy_documents.facts.days", count: count)
-
     it "starts from the time in force, whatever version it was opened from" do
       with_privacy_words do
         deployed_with(45)
@@ -932,8 +932,8 @@ RSpec.describe PolicyEdit do
 
         version = edit.to_version
 
-        expect(version.sections.pluck("html")).to eq([ "<p>We wait #{days(60)}.</p>", "<p>Gone after #{days(60)}.</p>" ])
-        expect(version.facts).to eq("deleted_after" => days(60))
+        expect(version.sections.pluck("html")).to eq([ "<p>We wait #{days_in_words(60)}.</p>", "<p>Gone after #{days_in_words(60)}.</p>" ])
+        expect(version.facts).to eq("deleted_after" => days_in_words(60))
       end
     end
 
