@@ -7,6 +7,8 @@ RSpec.describe PolicyVersion do
 
   def version_with(number, *sections) = create(:policy_version, number: number, sections: sections)
 
+  def version_keeping(deleted_after) = build(:policy_version, settings: { "deleted_after" => deleted_after })
+
   def statements_on_versions
     statements = []
     record = ->(*, payload) { statements << payload[:sql] if payload[:name] != "SCHEMA" && payload[:sql].include?("policy_versions") }
@@ -41,6 +43,62 @@ RSpec.describe PolicyVersion do
     version = create(:policy_version)
 
     expect { version.decrement!(:number) }.to raise_error(ActiveRecord::ReadOnlyRecord)
+  end
+
+  it "can't have its settings changed once it is published" do
+    version = create(:policy_version, settings: { "deleted_after" => { "days" => 90, "before" => 30 } })
+
+    version.settings["deleted_after"]["days"] = 1
+
+    expect { version.save! }.to raise_error(ActiveRecord::ReadOnlyRecord)
+    expect { version.update_column(:settings, {}) }.to raise_error(ActiveRecord::ActiveRecordError, /readonly/)
+    expect(version.reload.settings).to eq("deleted_after" => { "days" => 90, "before" => 30 })
+  end
+
+  it "holds how long deleted things are kept, and how long they were kept before" do
+    kept = [ { "days" => 30, "before" => "forever" }, { "days" => "forever", "before" => 90 }, { "days" => 1, "before" => 99_999 } ]
+
+    versions = kept.map.with_index(1) { |deleted_after, number| version_keeping(deleted_after).tap { it.update!(number: number) } }
+
+    expect(versions.map { it.reload.settings }).to eq(kept.map { { "deleted_after" => it } })
+  end
+
+  it "needs no setting" do
+    expect(build(:policy_version, settings: {})).to be_valid
+  end
+
+  it "reads a version from before there were settings as having none" do
+    id = described_class.connection.insert(<<~SQL)
+      INSERT INTO policy_versions (policy, number, published_at, sections, created_at, updated_at)
+      VALUES ('code_of_conduct', 1, '2026-12-01 12:00:00', '[]', '2026-12-01 12:00:00', '2026-12-01 12:00:00')
+    SQL
+
+    expect(described_class.find(id).settings).to eq({})
+  end
+
+  it "refuses a time that is neither a whole number of days nor forever" do
+    times = [ 0, -1, "30", nil, 30.5, 30.0, true, "never", "Forever", "", [ 30 ], {} ]
+
+    accepted = times.select do |time|
+      version_keeping({ "days" => time, "before" => 30 }).valid? || version_keeping({ "days" => 30, "before" => time }).valid?
+    end
+
+    expect(accepted).to be_empty
+  end
+
+  it "refuses a time without the one before it, or with anything else beside it" do
+    settings = [ { "days" => 30 }, { "before" => 30 }, {}, nil, 30, "forever", [], { "days" => 30, "before" => 30, "from" => 90 } ]
+
+    accepted = settings.select { version_keeping(it).valid? }
+
+    expect(accepted).to be_empty
+    expect(version_keeping(nil).tap(&:valid?).errors).to be_of_kind(:settings, :invalid)
+  end
+
+  it "refuses settings that aren't a list of names and values" do
+    accepted = [ nil, [], "deleted_after", 30 ].select { build(:policy_version, settings: it).valid? }
+
+    expect(accepted).to be_empty
   end
 
   it "still says who published it after that person is gone" do
