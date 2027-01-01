@@ -240,6 +240,31 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(member.reload).not_to be_accepted_code_of_conduct
     end
 
+    it "describes that message by the version's note, so a screen reader reads both" do
+      member_on_the_page
+      create(:policy_version, number: 1, note: "Added photos")
+
+      agree_to(0)
+      follow_redirect!
+
+      page = Capybara.string(response.body)
+      message = page.find("[role=group][autofocus]")
+      expect(page.find("##{message["aria-labelledby"]}")).to have_text(changed, exact: true)
+      expect(page.find("##{message["aria-describedby"]}")).to have_text("Added photos", exact: true)
+    end
+
+    it "names no description when the version has no note" do
+      member_on_the_page
+      create(:policy_version, number: 1, note: nil)
+
+      agree_to(0)
+      follow_redirect!
+
+      message = Capybara.string(response.body).find("[role=group][autofocus]")
+      expect(message).to have_text(changed)
+      expect(message["aria-describedby"]).to be_nil
+    end
+
     it "says nothing of a change to someone who only opens the page" do
       member_on_the_page
       create(:policy_version, number: 1, note: "Added photos")
