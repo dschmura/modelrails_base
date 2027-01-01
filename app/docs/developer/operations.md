@@ -154,8 +154,8 @@ Reach for `bin/kamal console` only when you mean to change something.
   `navigation_focus.js`), so a keyboard user is not walked back to the top
   after every sort. Two things the page says on its face and that an
   operator ruling something out must remember: locks and deactivations are
-  stored as workspace and member *updates* (filter by those kinds), and rows
-  are written best-effort, so an empty result is not proof. Personal security
+  stored as workspace and member *updates* (filter by those kinds), and most
+  rows are written best-effort, so an empty result is not proof. Personal security
   events (password changes, passkeys, new devices) never appear here — that
   split is the same `admin` vs. `personal` visibility the rest of the app
   already uses.
