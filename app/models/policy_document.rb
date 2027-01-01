@@ -75,7 +75,27 @@ class PolicyDocument
     nil
   end
 
+  # What is shown while nothing is published, shaped like a published version.
+  def standard_version
+    facts = PolicyFacts.current
+    texts = sections.map { |section| PolicyText.new(section.source, facts: facts) }
+
+    PolicyVersion.new(
+      policy: key, number: 0,
+      published_at: standard_agreement_since, agreement_since: standard_agreement_since,
+      sections: sections.zip(texts).map { |section, text| standard_entry(section, text) },
+      facts: texts.map(&:facts_used).reduce({}, :merge)
+    )
+  end
+
   private
 
   def code_of_conduct? = key == "code_of_conduct"
+
+  def standard_entry(section, text)
+    {
+      "key" => section.key, "heading" => section.heading, "choice" => "standard", "included" => true,
+      "source" => section.source, "html" => text.to_html
+    }
+  end
 end

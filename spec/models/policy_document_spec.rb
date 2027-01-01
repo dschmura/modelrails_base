@@ -239,4 +239,87 @@ RSpec.describe PolicyDocument do
       expect(document.standard_agreement_since).to be_nil
     end
   end
+
+  describe "#standard_version" do
+    def two_sections(key: "code_of_conduct")
+      document_from(<<~YAML, key: key)
+        #{key}:
+          sections:
+            welcome: { heading: spec_words.welcome, paragraphs: [spec_words.greeting_html] }
+            help: { heading: spec_words.help, paragraphs: [spec_words.stay, spec_words.reach] }
+      YAML
+    end
+
+    def with_standard_words(contact: "conduct@example.org")
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      words = {
+        application: { name: "Example Club" },
+        code_of_conduct: { revised_on: "2026-03-01" },
+        spec_words: {
+          welcome: "Welcome", greeting_html: "<script>x()</script>Hello from %{app_name}",
+          help: "Help", stay: "Stay kind.", reach: "Write to %{contact}."
+        }
+      }
+      with_words(I18n.default_locale, words) { yield }
+    end
+
+    it "is version 0 of the policy, dated when the standard wording was revised" do
+      with_standard_words do
+        version = two_sections.standard_version
+
+        revised = Time.zone.local(2026, 3, 1)
+        expect(version).to be_a(PolicyVersion).and have_attributes(
+          policy: "code_of_conduct", number: 0, published_at: revised, agreement_since: revised,
+          publisher: nil, publisher_name: nil, note: nil
+        )
+      end
+    end
+
+    it "has no dates for a policy whose standard wording has none" do
+      with_standard_words do
+        version = two_sections(key: "privacy").standard_version
+
+        expect(version).to have_attributes(policy: "privacy", published_at: nil, agreement_since: nil)
+      end
+    end
+
+    it "holds each section of the document, in order, as written and as read" do
+      with_standard_words do
+        version = two_sections.standard_version
+
+        expect(version.sections).to eq([
+          { "key" => "welcome", "heading" => "Welcome", "choice" => "standard", "included" => true,
+            "source" => "<p><script>x()</script>Hello from {app_name}</p>", "html" => "<p>Hello from Example Club</p>" },
+          { "key" => "help", "heading" => "Help", "choice" => "standard", "included" => true,
+            "source" => "<p>Stay kind.</p><p>Write to {operator_contact}.</p>",
+            "html" => '<p>Stay kind.</p><p>Write to <a href="mailto:conduct@example.org">conduct@example.org</a>.</p>' }
+        ])
+      end
+    end
+
+    it "keeps every fact its sections used" do
+      with_standard_words do
+        version = two_sections.standard_version
+
+        expect(version.facts).to eq("app_name" => "Example Club", "operator_contact" => "conduct@example.org")
+      end
+    end
+
+    it "leaves out the sentence about a contact nobody gave, and records that there was none" do
+      with_standard_words(contact: nil) do
+        version = two_sections.standard_version
+
+        expect(version.sections.last["html"]).to eq("<p>Stay kind.</p>")
+        expect(version.facts).to eq("app_name" => "Example Club", "operator_contact" => nil)
+      end
+    end
+
+    it "saves nothing" do
+      with_standard_words do
+        document = two_sections
+
+        expect { expect(document.standard_version).to be_new_record }.not_to change(PolicyVersion, :count)
+      end
+    end
+  end
 end
