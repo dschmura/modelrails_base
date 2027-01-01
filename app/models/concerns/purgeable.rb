@@ -6,6 +6,9 @@ module Purgeable
   included do
     scope :purgeable, ->(promises = DeletedRetention.promises) { discarded.where(DeletedRetention.due(arel_table[:discarded_at], promises)) }
     scope :kept_forever, -> { discarded.where(DeletedRetention.kept_forever(arel_table[:discarded_at])) }
+    scope :staying, -> { kept.or(kept_forever) }
+    # Without what goes, or came, with a deleted parent. A model that has a parent says how.
+    scope :kept_forever_on_their_own, -> { kept_forever }
   end
 
   # Whether it was destroyed.

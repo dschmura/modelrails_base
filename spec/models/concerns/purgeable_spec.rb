@@ -183,5 +183,48 @@ RSpec.describe Purgeable do
       expect(found).to match_array(projects.first(2))
       travel_to(200.years.from_now) { expect(Project.purgeable).to match_array(projects.last(2)) }
     end
+
+    describe "once what is deleted along with something else is left out" do
+      def forever_until(ago)
+        publish_retention("forever", before: 30, at: 60.days.ago)
+        publish_retention(30, before: "forever", at: ago.ago)
+      end
+
+      def counted = [ Workspace, Project, Resource ].to_h { [ it, it.kept_forever_on_their_own.to_a ] }
+
+      it "has each thing deleted by itself, in a parent that stays too" do
+        forever_until(1.day)
+        workspace = deleted(:workspace, 10.days)
+        earlier = create(:project, workspace: create(:workspace)).tap { it.update_columns(discarded_at: 20.days.ago) }
+        document = create(:resource, project: earlier).tap { it.update_columns(discarded_at: 25.days.ago) }
+        loose = deleted(:resource, 5.days)
+
+        expect(counted).to match(Workspace => [ workspace ], Project => [ earlier ], Resource => contain_exactly(document, loose))
+      end
+
+      it "has a workspace, not the projects deleted with it, but one deleted earlier" do
+        forever_until(1.day)
+        workspace = create(:workspace)
+        together, before = create_list(:project, 2, workspace: workspace)
+        travel_to(20.days.ago) { before.discard! }
+        travel_to(10.days.ago) { workspace.reload.discard! }
+
+        expect(together.reload.discarded_at).to eq(workspace.reload.discarded_at)
+        expect(counted).to eq(Workspace => [ workspace ], Project => [ before ], Resource => [])
+      end
+
+      it "has nothing that goes with a parent deleted since" do
+        forever_until(50.days)
+        document, in_workspace = Array.new(2) { deleted(:resource, 55.days) }
+        document.project.update_columns(discarded_at: 40.days.ago)
+        in_workspace.project.update_columns(discarded_at: 55.days.ago)
+        in_workspace.project.workspace.update_columns(discarded_at: 40.days.ago)
+        expect(Resource.kept_forever).to contain_exactly(document, in_workspace)
+
+        expect(counted.values.flatten).to be_empty
+        PurgeDeletedRecordsJob.perform_now
+        expect(Resource.where(id: [ document.id, in_workspace.id ])).to be_empty
+      end
+    end
   end
 end
