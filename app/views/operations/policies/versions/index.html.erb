@@ -8,5 +8,10 @@
   <%= render "policies/versions/history", versions: @versions,
         path: ->(version) { operations_policy_version_path(@document, version) } do |version| %>
     <%= render "operations/policies/publisher", version: version %>
+    <%= link_to new_operations_policy_version_path(@document, from: version.number),
+          class: "inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" do %>
+      <%= t("operations.policies.start_from") %>
+      <span class="sr-only">(<%= t("policy_documents.history.number", number: version.number) %>)</span>
+    <% end %>
   <% end %>
 </div>

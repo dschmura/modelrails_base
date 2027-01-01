@@ -44,6 +44,31 @@ RSpec.describe "Operations policies", type: :request do
       expect(page).to have_no_text(/Ben Okoro|Cy Lind/)
     end
 
+    it "leads to each policy's editor and history, and says which policy" do
+      sign_in_agreed_operator
+
+      page = open_page(operations_policies_path)
+
+      PolicyDocument.all.each do |document|
+        edit = "#{I18n.t("operations.policies.policy.edit")} #{document.title}"
+        history = "#{I18n.t("operations.policies.policy.history")} #{document.title}"
+        expect(page).to have_link(edit, href: new_operations_policy_version_path(document), exact: true)
+        expect(page).to have_link(history, href: operations_policy_versions_path(document), exact: true)
+      end
+    end
+
+    it "leads to the public page of a published version, only while people can see it" do
+      sign_in_agreed_operator
+      public_page = "#{I18n.t("operations.policies.policy.public_page")} #{PolicyDocument.find("code_of_conduct").title}"
+      expect(open_page(operations_policies_path)).to have_no_link(public_page)
+      version = publish(1)
+
+      expect(open_page(operations_policies_path)).to have_link(public_page, href: policy_version_path(version.document, version), exact: true)
+
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(false)
+      expect(open_page(operations_policies_path)).to have_no_link(public_page)
+    end
+
     it "leaves a version's words in the database" do
       sign_in_agreed_operator
       publish(1)
@@ -181,11 +206,24 @@ RSpec.describe "Operations policies", type: :request do
 
       expect(response).to have_http_status(:ok)
       rows = page.all("ol > li")
-      expect(rows.map { |row| row.find("a")[:href] })
+      expect(rows.map { |row| row.first("a")[:href] })
         .to eq([ second, first ].map { |version| operations_policy_version_path(version.document, version) })
       names = [ I18n.t("operations.policies.no_name"), "Ana Ruiz" ]
       rows.zip(names).each do |row, name|
         expect(row).to have_css("p", exact_text: I18n.t("operations.policies.publisher", name: name))
+      end
+    end
+
+    it "offers each version as a start for the next one, and says which" do
+      sign_in_agreed_operator
+      publish(1)
+      publish(2)
+
+      page = open_history
+
+      page.all("ol > li").zip([ 2, 1 ]).each do |row, number|
+        name = "#{I18n.t("operations.policies.start_from")} (#{I18n.t("policy_documents.history.number", number: number)})"
+        expect(row).to have_link(name, href: new_operations_policy_version_path("code-of-conduct", from: number), exact: true)
       end
     end
 
@@ -295,6 +333,16 @@ RSpec.describe "Operations policies", type: :request do
       expect(Capybara.string(response.body)).to have_title(I18n.t("operations.area.page_title", name: title), exact: true)
       expect(page).to have_css("h1", exact_text: title)
       expect(page).to have_link(I18n.t("operations.policies.index.title"), href: operations_policies_path)
+    end
+
+    it "has a button that shows a preview in a new tab" do
+      sign_in_agreed_operator
+
+      button = open_editor.find_button(I18n.t("operations.policies.form.preview"))
+
+      expect(button[:formaction]).to eq(operations_policy_preview_path("code-of-conduct"))
+      expect(button[:formtarget]).to eq("_blank")
+      expect(button.text.squish).to end_with(I18n.t("modelrails_ui.link.new_tab"))
     end
 
     it "says so when it starts from an earlier version, and not otherwise" do

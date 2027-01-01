@@ -240,6 +240,7 @@ en:
     policies:
       no_name: "someone whose name wasn't recorded"
       publisher: "Published by %{name}"
+      start_from: "Start from this version"
       index:
         title: "Policies"
         description: "What people using this app are asked to follow, and the version that is current."
@@ -249,6 +250,9 @@ en:
         standard: "Standard wording, not reviewed yet"
         hidden: "People don't see this, because CODE_OF_CONDUCT is off"
         changed: "Something this policy mentions has changed: %{names}"
+        edit: "Edit"
+        history: "History"
+        public_page: "Public page"
         # One for each name in PolicyFacts.
         mentions:
           app_name: "the app's name"
@@ -272,9 +276,10 @@ en:
           nobody_hint: "For a small fix, such as a typo."
         note: "What changed? Everyone can read this."
         note_hint: "One short sentence, such as “Added a rule about photos.”"
-        stays: "Once you publish, anyone can read this version. You can't change or delete it, and it stays readable after you publish a newer one."
+        stays: "Anyone can read what you publish. Every published version stays public in the history, with its note and any contact address it showed, and you can't change or delete it."
         read_newer: "Read version %{number}"
         publish: "Publish"
+        preview: "Preview"
       previews:
         create:
           title: "Preview: %{title}"

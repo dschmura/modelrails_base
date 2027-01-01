@@ -27,4 +27,16 @@
             names: changed.map { |name| t("operations.policies.policy.mentions.#{name}") }.to_sentence) %>
     </p>
   <% end %>
+  <% policy_name = tag.span(document.title, lang: I18n.default_locale, class: "sr-only") %>
+  <% link_style = "inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+  <div class="flex flex-wrap gap-x-6">
+    <%= link_to safe_join([ t("operations.policies.policy.edit"), policy_name ], " "),
+          new_operations_policy_version_path(document), class: link_style %>
+    <%= link_to safe_join([ t("operations.policies.policy.history"), policy_name ], " "),
+          operations_policy_versions_path(document), class: link_style %>
+    <% if version && document.available? %>
+      <%= link_to safe_join([ t("operations.policies.policy.public_page"), policy_name ], " "),
+            policy_version_path(document, version), class: link_style %>
+    <% end %>
+  </div>
 <% end %>
