@@ -28,6 +28,8 @@ en:
       no_agreement: "Choose whether people are asked to agree again."
       published_since: "%{name} published version %{number} on %{date}. Publishing now replaces it."
       someone: "Someone"
+    list:
+      title: "Policies"
     version:
       last_updated_html: "Last updated %{date}"
       superseded: "This is an earlier version."

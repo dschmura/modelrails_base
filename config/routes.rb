@@ -251,7 +251,8 @@ Rails.application.routes.draw do
   # the fork-owned config/routes/app.rb. See /docs/developer/forking.
   draw(:app)
 
-  # After the fork's routes, so an app's own /policies page comes first.
+  # After the fork's routes, so an app's own /policies page comes first. An app is likely to name its own `policies`.
+  get "policies", to: "policies#index", as: :all_policies
   resources :policies, param: :key, only: [] do
     resources :versions, only: %i[index show], module: :policies,
       param: :number, constraints: { number: /[1-9]\d*/ }, format: false

@@ -101,6 +101,64 @@ RSpec.describe "Reading a policy", type: :request do
     end
   end
 
+  describe "the list of policies" do
+    def listed(page) = page.all("main li h2 a").map { |link| [ link.text, link[:href] ] }
+
+    def conduct = [ PolicyDocument.find("code_of_conduct").title, "/code-of-conduct" ]
+
+    def privacy = [ title, "/privacy" ]
+
+    it "leads a visitor to every policy, with the code of conduct only while it is on" do
+      ask_for_agreement
+      on = open_page("/policies")
+      ask_for_agreement(required: false)
+      off = open_page("/policies")
+
+      expect([ listed(on), listed(off) ]).to eq([ [ conduct, privacy ], [ privacy ] ])
+      expect(off).to have_css("h1", exact_text: I18n.t("policy_documents.list.title"), count: 1)
+      expect(off).to have_title(I18n.t("policy_documents.list.title"), exact: true)
+    end
+
+    it "gives a published policy's date and its versions, and neither for the standard wording" do
+      ask_for_agreement
+      publish(1)
+      version = publish(2)
+
+      conduct, privacy = open_page("/policies").all("main li").to_a
+
+      expect(privacy).to have_css("time[datetime='#{version.published_at.to_date.iso8601}']")
+      expect(privacy).to have_link("#{I18n.t("policy_documents.version.all")}: #{title}", href: policy_versions_path("privacy"), exact: true)
+      expect(conduct).to have_no_css("time")
+      expect(conduct.all("a").size).to eq(1)
+    end
+
+    it "leaves the published words in the database" do
+      publish(1)
+      reads = []
+
+      ActiveSupport::Notifications.subscribed(->(event) { reads << event.payload[:sql] }, "sql.active_record") { get "/policies" }
+
+      expect(reads.grep(/FROM "policy_versions"/)).to be_present
+      expect(reads.grep(/"sections"|SELECT "policy_versions"\.\*/)).to be_empty
+    end
+
+    it "opens for someone who still has to agree, and leads to where they can" do
+      ask_for_agreement
+      sign_in(create(:user))
+
+      page = open_page("/policies")
+
+      expect(response).to have_http_status(:ok)
+      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: code_of_conduct_path, exact: true)
+    end
+
+    it "leaves /policies to an app that draws its own" do
+      names = Rails.application.routes.routes.map(&:name)
+
+      expect(names.index("root")).to be < names.index("all_policies")
+    end
+  end
+
   describe "its published versions" do
     it "are listed and read as the code of conduct's are, though nobody is asked to agree" do
       ask_for_agreement(required: false)
