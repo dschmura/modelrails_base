@@ -1,0 +1,22 @@
+<%# locals: (version:, state: nil) -%>
+<% if state %>
+  <%= render UI::AlertComponent.new(tone: :info, role: :note, class: "mb-8",
+        description: { superseded: t("policy_documents.version.superseded"), preview: t("policy_documents.version.preview") }.fetch(state)) %>
+<% end %>
+
+<%= tag.h1 version.document.title, lang: version.locale, class: "text-4xl font-bold text-text-heading" %>
+<% if version.published_at && state != :preview %>
+  <% published_on = version.published_at.to_date %>
+  <p class="mt-2 text-sm text-text-body">
+    <%= t("policy_documents.version.last_updated_html",
+          date: tag.time(l(published_on, format: :long), datetime: published_on.iso8601)) %>
+  </p>
+<% end %>
+
+<%= tag.div lang: version.locale do %>
+  <% version.shown_sections.each do |section| %>
+    <h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= section["heading"] %></h2>
+    <%# Not through PolicyText, which would fill in the published words a second time. %>
+    <div class="lexxy-content mt-4"><%= sanitize(section["html"], scrubber: PolicyText::Scrubber.new) %></div>
+  <% end %>
+<% end %>

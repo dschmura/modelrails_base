@@ -1,4 +1,4 @@
-# A policy as the code describes it: its sections and the words each is made of.
+# A policy as the code describes it: its title, its sections and the words each is made of.
 class PolicyDocument
   # The template's file, then the fork's.
   PATHS = %w[config/policies.yml config/policies.local.yml].map { |path| Rails.root.join(path) }.freeze
@@ -59,13 +59,14 @@ class PolicyDocument
 
   def initialize(key, description)
     @key = key
+    @description = description
     @asks_for_agreement = description.fetch("agreement", false)
     @sections = description.fetch("sections").map { |name, parts| Section.new(key: name, parts: parts) }
   end
 
   def to_param = key.dasherize
 
-  def title = I18n.t!("policy_documents.#{key}.title", locale: I18n.default_locale)
+  def title = I18n.t!(@description.fetch("title"), locale: I18n.default_locale)
 
   def asks_for_agreement? = @asks_for_agreement
 

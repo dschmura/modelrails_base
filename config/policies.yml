@@ -1,5 +1,6 @@
-# Each policy's sections, naming the words by their locale keys. `numbered:` works like `list:`.
+# Each policy's title and sections, naming the words by their locale keys. `numbered:` works like `list:`.
 code_of_conduct:
+  title: code_of_conducts.show.title
   agreement: true
   sections:
     about:

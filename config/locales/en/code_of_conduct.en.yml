@@ -28,7 +28,6 @@ en:
     show:
       title: "Code of conduct"
       lede: "Everyone who uses %{app_name} agrees to treat each other this way."
-      revised: "Last revised %{date}."
       agree: "I agree"
       sign_out: "Sign out instead"
     update:

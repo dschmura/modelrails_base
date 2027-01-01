@@ -452,4 +452,69 @@ RSpec.describe User, type: :model do
       expect(ActivityLog.find_by!(action: "user.unsuspended", trackable: user).actor).to be_nil
     end
   end
+
+  describe "#accepted_code_of_conduct?" do
+    def noon = Time.zone.local(2026, 12, 15, 12)
+
+    def member_who_agreed(time) = create(:user, code_of_conduct_accepted_at: time)
+
+    def revise_standard_words(date)
+      allow(I18n).to receive(:t).and_call_original
+      allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return(date)
+    end
+
+    it "is false for someone who never agreed, without looking for a published version" do
+      create(:policy_version, published_at: noon)
+      member = member_who_agreed(nil)
+
+      answer = nil
+      queries = count_queries_touching("policy_versions") { answer = member.accepted_code_of_conduct? }
+
+      expect(answer).to be(false)
+      expect(queries).to eq(0)
+    end
+
+    it "compares by the day while nothing is published" do
+      revise_standard_words("2026-12-15")
+
+      expect(member_who_agreed(noon.beginning_of_day)).to be_accepted_code_of_conduct
+      expect(member_who_agreed(noon.beginning_of_day - 1.second)).not_to be_accepted_code_of_conduct
+    end
+
+    it "compares to the moment once a version is published" do
+      create(:policy_version, published_at: noon)
+
+      expect(member_who_agreed(noon)).to be_accepted_code_of_conduct
+      expect(member_who_agreed(noon - 1.second)).not_to be_accepted_code_of_conduct
+    end
+
+    it "asks again for each version that asks everyone, even two on one day" do
+      create(:policy_version, number: 1, published_at: noon)
+      create(:policy_version, number: 2, published_at: noon + 2.hours)
+
+      expect(member_who_agreed(noon + 1.hour)).not_to be_accepted_code_of_conduct
+      expect(member_who_agreed(noon + 3.hours)).to be_accepted_code_of_conduct
+    end
+
+    it "keeps an agreement when a later version asks nobody" do
+      create(:policy_version, number: 1, published_at: noon)
+      create(:policy_version, number: 2, published_at: noon + 2.hours, agreement_since: noon)
+
+      expect(member_who_agreed(noon + 1.hour)).to be_accepted_code_of_conduct
+    end
+
+    it "takes no notice of a newer date on the standard words once a version is published" do
+      create(:policy_version, published_at: noon)
+      revise_standard_words("2026-12-20")
+
+      expect(member_who_agreed(noon + 1.hour)).to be_accepted_code_of_conduct
+    end
+
+    it "takes no notice of another policy's versions" do
+      revise_standard_words("2026-12-01")
+      create(:policy_version, policy: "another", published_at: noon)
+
+      expect(member_who_agreed(noon - 1.day)).to be_accepted_code_of_conduct
+    end
+  end
 end

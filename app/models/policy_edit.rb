@@ -117,7 +117,13 @@ class PolicyEdit
   def agreement_since(current, now)
     return now if agreement == "everyone"
 
-    current&.agreement_since || document.standard_agreement_since || now
+    current&.agreement_since || standard_agreement_since(now)
+  end
+
+  # A date still ahead would ask everyone again, so every agreement counts instead.
+  def standard_agreement_since(now)
+    since = document.standard_agreement_since || now
+    since > now ? Time.zone.at(0) : since
   end
 
   def log(version, after:, by:)
