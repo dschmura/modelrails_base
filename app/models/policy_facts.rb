@@ -1,5 +1,8 @@
 # What a policy can say about this app without anyone typing it in, by the name used in its text.
 module PolicyFacts
+  # Worth offering only in a policy with a section about them.
+  TIMES = %w[deleted_after backups_kept].freeze
+
   class << self
     # deleted_after is a number of days, forever, or nil when it can't be read.
     def current(deleted_after: DeletedRetention.in_force)

@@ -40,8 +40,10 @@
     <% end %>
   <% end %>
 
+  <% facts = edit.facts %>
+  <% offered = edit.offered_facts %>
   <% edit.sections.each do |section| %>
-    <%= render "operations/policies/versions/section", section: section,
+    <%= render "operations/policies/versions/section", section: section, facts: facts, offered: offered,
           error: mistakes_in.("#{section.key}_section"), text_error: mistakes_in.("#{section.key}_own_text") %>
   <% end %>
 

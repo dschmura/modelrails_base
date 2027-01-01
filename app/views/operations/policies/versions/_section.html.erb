@@ -1,7 +1,7 @@
-<%# locals: (section:, error: nil, text_error: nil) -%>
+<%# locals: (section:, facts:, offered:, error: nil, text_error: nil) -%>
 <% id = "policy_edit_#{section.key}" %>
 <% name = "policy_edit[sections_attributes][#{section.key}]" %>
-<% filled_in = PolicyFacts.current.map do |fact, value|
+<% filled_in = offered.map do |fact, value|
      key = value.present? ? "becomes" : "left_out"
      t("operations.policies.form.#{key}", marker: "{#{fact}}", phrase: value)
    end %>
@@ -16,7 +16,7 @@
               { value: choice, label: t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice }
             } %>
 
-      <%= tag.div sanitize(PolicyText.new(section.described.source).to_html, scrubber: PolicyText::Scrubber.new),
+      <%= tag.div sanitize(PolicyText.new(section.standard_source, facts: facts).to_html, scrubber: PolicyText::Scrubber.new),
             lang: I18n.default_locale, data: { standard_wording: "" },
             class: "lexxy-content group-has-[[value=own]:checked]/section:hidden" %>
 

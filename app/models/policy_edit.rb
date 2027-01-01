@@ -95,6 +95,12 @@ class PolicyEdit
 
   def facts = PolicyFacts.current(**chosen)
 
+  # What the editor says can be written in this policy. Any other name still works in it.
+  def offered_facts
+    described = document.sections.flat_map { |section| [ section.setting, section.needs ] }
+    facts.except(*(PolicyFacts::TIMES - described))
+  end
+
   def first? = based_on.to_i.zero?
 
   def stale? = newer_version.present?

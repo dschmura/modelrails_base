@@ -96,16 +96,42 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(digests).to all(match_css("input[type=hidden][data-form-draft-ignore]", visible: :all))
     end
 
+    def hints(page)
+      page.all("lexxy-editor", visible: :all).map { |editor| page.find("##{editor[:id]}-hint", visible: :all).text }
+    end
+
     it "says what the app fills in, and what each becomes now" do
       allow(Operator).to receive(:contact).and_return("help@example.com")
-      allow(DatabaseBackup).to receive(:destination).and_return(DatabaseBackup::Folder.new("/backups"))
 
-      page = show
+      offered = hints(show)
 
-      hints = page.all("lexxy-editor", visible: :all).map { |editor| page.find("##{editor[:id]}-hint", visible: :all).text }
-      PolicyFacts.current.each do |name, value|
-        expect(hints).to all(include(words("becomes", marker: "{#{name}}", phrase: value)))
+      PolicyFacts.current.except("deleted_after", "backups_kept").each do |name, value|
+        expect(offered).to all(include(words("becomes", marker: "{#{name}}", phrase: value)))
       end
+    end
+
+    it "offers how long things are kept only in a policy with a section about that" do
+      allow(DatabaseBackup).to receive(:destination).and_return(DatabaseBackup::Folder.new("/backups"))
+      add_privacy_policy
+      conduct = hints(show)
+      privacy = hints(show(edit_with(policy: "privacy")))
+      allow(DatabaseBackup).to receive(:destination).and_return(nil)
+      without_backups = hints(show(edit_with(policy: "privacy")))
+
+      expect(conduct.join).not_to match(/deleted_after|backups_kept/)
+      expect(privacy).to all(include("{app_name}", "{deleted_after}", "{backups_kept}"))
+      expect(without_backups).to all(include("{deleted_after}"))
+      expect(without_backups.join).not_to include("{backups_kept}")
+    end
+
+    it "says what the time just chosen becomes, in the hints and in the standard wording" do
+      add_privacy_policy
+      kept = I18n.t("policy_documents.facts.days", count: 60)
+
+      page = show(edit_with(policy: "privacy", deleted_after: "60"))
+
+      expect(hints(page)).to all(include(words("becomes", marker: "{deleted_after}", phrase: kept)))
+      expect(page.first("[data-standard-wording]")).to have_text(kept)
     end
 
     it "says what happens to a line about something that is missing" do
