@@ -125,6 +125,28 @@ RSpec.describe "Operations policies", type: :request do
       expect(page).to have_link(I18n.t("operations.policies.index.title"), href: operations_policies_path)
     end
 
+    it "links an earlier one to the history and to the current one" do
+      sign_in_agreed_operator
+      first = publish(1)
+      publish(2)
+      third = publish(3)
+
+      page = open_page(operations_policy_version_path(first.document, first))
+
+      expect(page).to have_link(I18n.t("policy_documents.version.all"), href: operations_policy_versions_path(first.document))
+      expect(page).to have_link(I18n.t("policy_documents.version.current"), href: operations_policy_version_path(first.document, third))
+    end
+
+    it "links the current one to the history, and not to itself" do
+      sign_in_agreed_operator
+      version = publish(1)
+
+      page = open_page(operations_policy_version_path(version.document, version))
+
+      expect(page).to have_link(I18n.t("policy_documents.version.all"), href: operations_policy_versions_path(version.document))
+      expect(page).to have_no_link(href: operations_policy_version_path(version.document, version))
+    end
+
     it "is not found under a number nobody published, or a policy that doesn't exist" do
       sign_in_agreed_operator
       version = publish(1)

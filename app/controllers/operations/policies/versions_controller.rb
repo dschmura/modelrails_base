@@ -13,7 +13,8 @@ module Operations
       def show
         @version = published.find_by!(number: params[:number])
         authorize [ :operations, @version ]
-        @state = :superseded if @version.number < published.maximum(:number)
+        @current_number = published.maximum(:number)
+        @state = :superseded if @version.number < @current_number
       end
 
       private
