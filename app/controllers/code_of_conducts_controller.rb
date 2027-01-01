@@ -8,6 +8,7 @@ class CodeOfConductsController < ApplicationController
   allow_unauthenticated_access only: :show
 
   def show
+    @version = PolicyVersion.current("code_of_conduct") || PolicyDocument.find("code_of_conduct").standard_version
   end
 
   def update

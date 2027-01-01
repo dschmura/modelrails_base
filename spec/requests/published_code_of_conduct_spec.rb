@@ -1,0 +1,80 @@
+require "rails_helper"
+
+RSpec.describe "The code of conduct page, once its words can be published", type: :request do
+  def read_page(required: true)
+    allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(required)
+    get code_of_conduct_path
+    Capybara.string(response.body)
+  end
+
+  def publish_with_opening(text, number:, **attributes)
+    sections = PolicyDocument.find("code_of_conduct").standard_version.sections
+    sections.first["html"] = "<p>#{text}</p>"
+    create(:policy_version, number: number, sections: sections, **attributes)
+  end
+
+  def standard_opening = I18n.t("code_of_conduct.intro", app_name: I18n.t("application.name"))
+
+  def last_updated(date)
+    I18n.t("policy_documents.version.last_updated_html", date: I18n.l(date, format: :long))
+  end
+
+  def all_versions = I18n.t("policy_documents.version.all")
+
+  def version_sent_by(button) = button.ancestor("form").find("input[name=version]", visible: :all).value
+
+  describe "with a version published" do
+    it "shows the newest one's words and date, and links to them all" do
+      publish_with_opening("Be kind.", number: 1)
+      publish_with_opening("Be kinder.", number: 2, published_at: Time.zone.local(2026, 12, 20, 12))
+
+      page = read_page
+
+      expect(page).to have_text("Be kinder.")
+      expect(page).to have_text(last_updated(Date.new(2026, 12, 20)))
+      expect(page).to have_link(all_versions, href: policy_versions_path("code-of-conduct"))
+      expect(page).to have_no_text("Be kind.")
+      expect(page).to have_no_text(standard_opening)
+    end
+
+    it "sends the number shown with someone's agreement" do
+      publish_with_opening("Be kind.", number: 1)
+      publish_with_opening("Be kinder.", number: 2)
+      sign_in(create(:user))
+
+      page = read_page
+
+      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("2")
+      expect(page).to have_button(I18n.t("code_of_conducts.show.sign_out"))
+    end
+
+    it "is not found while the setting is off" do
+      publish_with_opening("Be kind.", number: 1)
+
+      read_page(required: false)
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "with nothing published" do
+    it "shows every standard section and the day the words were last revised, with no versions to link to" do
+      sections = PolicyDocument.find("code_of_conduct").sections.map(&:heading)
+
+      page = read_page
+
+      expect(page.all("main h2").map(&:text)).to eq(sections)
+      expect(page).to have_text(standard_opening)
+      expect(page).to have_text(last_updated(User.code_of_conduct_revised_on))
+      expect(page).to have_no_link(all_versions)
+    end
+
+    it "sends 0 with someone's agreement, for the standard words" do
+      sign_in(create(:user))
+
+      page = read_page
+
+      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("0")
+    end
+  end
+end
