@@ -325,6 +325,18 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "hands over the version published since, and no other mistake does" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        newer = create(:policy_version, number: 1)
+
+        edit.validate(:publish)
+
+        expect(edit.errors.map { |error| [ error.message == message("no_agreement"), error.options[:newer] ] })
+          .to contain_exactly([ true, nil ], [ false, newer ])
+      end
+    end
+
     it "says someone published when the name is missing" do
       in_the_club do
         edit = described_class.start(club_document)

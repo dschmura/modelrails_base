@@ -189,10 +189,11 @@ class PolicyEdit
   end
 
   def add_published_since(newer)
-    errors.add(:base, I18n.t(
+    message = I18n.t(
       "policy_documents.policy_edit.published_since",
       name: newer.publisher_name.presence || I18n.t("policy_documents.policy_edit.someone"),
       number: newer.number, date: I18n.l(newer.published_at.to_date, format: :long)
-    ))
+    )
+    errors.add(:base, message, newer: newer)
   end
 end
