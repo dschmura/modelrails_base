@@ -8,5 +8,5 @@
 
 ### Changed
 
-- If your app's default language isn't English, translate the new keys: `operations.policies.*` and `operations.nav.policies`.
+- If your app's default language isn't English, translate the new keys: `policy_documents.*`, `operations.policies.*` and `operations.nav.policies`.
 - The operations area's navigation wraps onto a second line on a phone.

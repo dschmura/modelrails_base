@@ -297,7 +297,7 @@ en:
         new:
           title: "Edit: %{title}"
           title_html: "Edit: %{title}"
-          from: "This form started from version %{number}. Sections that used the standard wording then start with today's."
+          from: "This form started from version %{number}. Sections that used the standard wording then start with today's. Sections the app no longer lists are left out."
         create:
           success: "Version %{number} is published."
   # First app-level override of a humanized attribute name — must match

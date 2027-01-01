@@ -247,9 +247,9 @@ is asked to agree again. From the second version on, also say what changed.
 
 The standard wording is a starting point, not legal advice.
 
-An update can change the standard wording or your app's list of sections. The
-editor then names each section that no longer matches the current version, so you
-can read it before you publish. A section dropped from the list is left out at the
+An update can change the standard wording or your app's list of sections. When you
+edit the current version, the editor then names each section that no longer matches
+it, so you can read it before you publish. A section dropped from the list is left out at the
 next publish, even if its words were your own; they stay in the history.
 
 What publishing does:
