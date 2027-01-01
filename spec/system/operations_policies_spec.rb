@@ -155,6 +155,7 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     visit editor_path
     choose_own_words
     type_words("Kept words. ")
+    wait_out_draft_autosave_window
     wait_for_draft("policy_edit_code_of_conduct")
     operator.sessions.update_all(reauthenticated_at: nil)
 
@@ -175,6 +176,7 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     visit editor_path
     choose_own_words
     type_words("Written on version 1. ")
+    wait_out_draft_autosave_window
     wait_for_draft("policy_edit_code_of_conduct")
     visit operations_policies_path
     publish_quietly(2, publisher: create(:user, first_name: "Ben", last_name: "Okoro"))
@@ -207,6 +209,7 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     visit editor_path
     choose_own_words
     type_words("Seen first. ")
+    wait_out_draft_autosave_window
     wait_for_draft("policy_edit_code_of_conduct")
     saved = -> { page.evaluate_script("localStorage.getItem(arguments[0])", draft_storage_key(operator, "policy_edit_code_of_conduct")) }
     before = saved.call
