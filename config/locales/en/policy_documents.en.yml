@@ -19,7 +19,7 @@ en:
     version:
       last_updated_html: "Last updated %{date}"
       superseded: "This is an earlier version."
-      preview: "Preview. These words are not published yet."
+      preview: "This is a preview. Opening it publishes nothing."
       all: "All published versions"
       current: "Read the current version"
     history:

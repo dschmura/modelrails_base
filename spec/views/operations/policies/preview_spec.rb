@@ -10,7 +10,7 @@ RSpec.describe "The preview of a policy", type: :view do
     Capybara.string(render(template: "operations/policies/previews/create"))
   end
 
-  it "shows the words as people would read them, and says they aren't published" do
+  it "shows the words as people would read them, and says it is a preview" do
     edit = PolicyEdit.start(PolicyDocument.find("code_of_conduct"))
     edit.assign_attributes(sections_attributes: { about: { choice: "own", own_text: "<p>Be kind in {app_name}.</p>" } })
 
