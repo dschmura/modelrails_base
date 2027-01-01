@@ -275,6 +275,10 @@ en:
         stays: "Once you publish, anyone can read this version. You can't change or delete it, and it stays readable after you publish a newer one."
         read_newer: "Read version %{number}"
         publish: "Publish"
+      previews:
+        create:
+          title: "Preview: %{title}"
+          go_back: "Close this tab and go back to the form to fix these."
       versions:
         new:
           title: "Edit: %{title}"
