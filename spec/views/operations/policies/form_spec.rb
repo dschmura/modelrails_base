@@ -121,6 +121,15 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(page.find_field(words("note")).value.strip).to eq("Shorter")
     end
 
+    it "marks what changed as required, to the eye and to a screen reader" do
+      create(:policy_version)
+
+      page = show
+
+      expect(page.find_field(words("note"))).to match_css("[required][aria-required=true]")
+      expect(page).to have_css("label[for=policy_edit_note] [aria-hidden=true]", text: "*")
+    end
+
     it "says the standard wording isn't legal advice, and that a version stays readable" do
       allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
 
@@ -166,7 +175,8 @@ RSpec.describe "The form for editing a policy", type: :view do
   describe "mistakes" do
     it "links each to its field, which says the same" do
       create(:policy_version)
-      edit = edit_with(sections_attributes: { about: { choice: "own", own_text: "" } })
+      sections = described_sections.to_h { |section| [ section.key, { choice: "standard" } ] }
+      edit = edit_with(sections_attributes: sections.merge("about" => { choice: "own", own_text: "" }))
       edit.validate(:publish)
 
       page = show(edit)

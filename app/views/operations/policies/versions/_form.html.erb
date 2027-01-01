@@ -29,7 +29,7 @@
 
   <% unless based_on.zero? %>
     <%= ui :form_field, id: "policy_edit_note", label: t("operations.policies.form.note"),
-          hint: t("operations.policies.form.note_hint"), error: mistakes_in.("note") do |field| %>
+          hint: t("operations.policies.form.note_hint"), error: mistakes_in.("note"), required: true do |field| %>
       <%= ui :textarea, name: "policy_edit[note]", value: edit.note, rows: 2, class: "scroll-mt-28", **field.input_attrs %>
     <% end %>
   <% end %>
