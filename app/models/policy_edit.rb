@@ -16,7 +16,7 @@ class PolicyEdit
     attribute :own_text, :string
     attribute :included, :boolean, default: true
 
-    attr_accessor :described
+    attr_accessor :described, :left_out
     delegate :key, :heading, to: :described
 
     def self.start(described, earlier)
@@ -48,7 +48,7 @@ class PolicyEdit
   attr_accessor :document, :sections
 
   validate :some_section_is_shown, :own_texts_can_be_used
-  validate :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
+  validate :every_section_was_sent, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
@@ -63,7 +63,8 @@ class PolicyEdit
   def sections_attributes=(attributes)
     sent = attributes.to_h.with_indifferent_access
     sections.each do |section|
-      section.assign_attributes(sent[section.key].slice(:choice, :own_text, :included)) if sent.key?(section.key)
+      fields = sent.fetch(section.key, {}).slice(:choice, :own_text, :included)
+      section.assign_attributes(**fields, left_out: !fields.key?(:choice))
     end
   end
 
@@ -169,6 +170,14 @@ class PolicyEdit
 
   def add_to_section(section, message)
     errors.add(:base, message, field: "#{section.key}_own_text")
+  end
+
+  # The app may have gained a section while the form was open.
+  def every_section_was_sent
+    sections.select(&:left_out).each do |section|
+      message = I18n.t("policy_documents.policy_edit.not_seen", heading: section.heading)
+      errors.add(:base, message, field: "#{section.key}_section")
+    end
   end
 
   def note_says_what_changed

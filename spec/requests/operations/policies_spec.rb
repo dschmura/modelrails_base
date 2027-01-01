@@ -418,6 +418,35 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.current("code_of_conduct")).to have_attributes(number: 3, note: "A kinder start")
     end
 
+    it "doesn't publish a section the form never showed, and does once it has" do
+      sign_in_agreed_operator
+      fields = fill(open_form, about: "<p>Be kind.</p>", agreement: "nobody")
+      expected = PolicyDocument.find("code_of_conduct").sections.second
+
+      page = send_form(fields.reject { |name, _| name.include?("[#{expected.key}]") })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      warning = I18n.t("policy_documents.policy_edit.not_seen", heading: expected.heading)
+      expect(mistakes_on(page)).to eq([ warning ])
+      expect(page).to have_css(page.find_link(warning)[:href], text: expected.heading)
+      expect(fields_in(page)).to eq(fields)
+      expect(PolicyVersion.count).to eq(0)
+
+      send_form(fields_in(page))
+
+      expect(PolicyVersion.sole.sections.first["html"]).to eq("<p>Be kind.</p>")
+    end
+
+    it "publishes nothing when no section is sent at all" do
+      sign_in_agreed_operator
+
+      page = send_form(fill(open_form, agreement: "nobody").reject { |name, _| name.include?("[sections_attributes]") })
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(mistakes_on(page).size).to eq(PolicyDocument.find("code_of_conduct").sections.size)
+      expect(PolicyVersion.count).to eq(0)
+    end
+
     it "asks the operator to agree too, when they ask everyone" do
       sign_in_agreed_operator
 

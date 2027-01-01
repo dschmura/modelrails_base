@@ -350,6 +350,43 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "a section the form didn't show" do
+    it "is refused when publishing, and never for a preview" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+        submit(edit, "welcome", choice: "standard")
+
+        expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("not_seen", heading: "Help"), "help_section" ] ])
+        expect(mistakes_in(edit)).to be_empty
+      end
+    end
+
+    it "counts as not shown when its choice is missing, or when no section was sent" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+
+        edit.sections_attributes = { "welcome" => { "choice" => "own", "own_text" => "<p>Hi</p>" }, "help" => { "included" => "1" } }
+        expect(mistakes_in(edit, :publish).map(&:last)).to eq([ "help_section" ])
+
+        edit.sections_attributes = {}
+        expect(mistakes_in(edit, :publish).map(&:last)).to eq([ "welcome_section", "help_section" ])
+      end
+    end
+
+    it "is accepted once the form has sent it" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+
+        edit.sections_attributes = { "welcome" => { "choice" => "standard" }, "help" => { "choice" => "standard" } }
+
+        expect(mistakes_in(edit, :publish)).to be_empty
+      end
+    end
+  end
+
   describe "#first?" do
     it "goes by the version the edit is based on" do
       in_the_club do

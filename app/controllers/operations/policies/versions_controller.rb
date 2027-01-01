@@ -40,7 +40,7 @@ module Operations
       private
 
       def fill_in(edit)
-        fields = sent_fields
+        fields = sent_fields.to_h.reverse_merge(sections_attributes: {})
         raise ActionController::BadRequest unless fields[:based_on].to_s.match?(/\A\d+\z/)
         raise ActionController::BadRequest unless [ nil, *PolicyEdit::AGREEMENTS ].include?(fields[:agreement])
 
