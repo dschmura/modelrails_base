@@ -78,24 +78,10 @@ class PolicyEdit
 
   # Only for a valid edit: text that can't be read raises here.
   def to_version
-    facts = PolicyFacts.current
-    texts = sections.index_with { |section| PolicyText.new(section.source, facts: facts) }
-
-    PolicyVersion.new(
-      policy: document.key, number: based_on.to_i + 1, note: note,
-      sections: texts.map { |section, text| entry(section, text) },
-      facts: texts.select { |section, _| section.shown? }.values.map(&:facts_used).reduce({}, :merge)
-    )
+    PolicyVersion.from_sections(sections, policy: document.key, number: based_on.to_i + 1, note: note)
   end
 
   private
-
-  def entry(section, text)
-    {
-      "key" => section.key, "heading" => section.heading, "choice" => section.choice, "included" => section.shown?,
-      "source" => section.source, "html" => text.to_html
-    }
-  end
 
   def some_section_is_shown
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_sections")) if sections.none?(&:shown?)

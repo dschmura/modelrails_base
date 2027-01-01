@@ -18,6 +18,27 @@ class PolicyVersion < ApplicationRecord
     [ number, since ] if since
   end
 
+  # Unsaved. Each section answers key, heading, choice, shown? and source.
+  def self.from_sections(sections, **attributes)
+    facts = PolicyFacts.current
+    texts = sections.map { |section| PolicyText.new(section.source, facts: facts) }
+    shown = sections.zip(texts).filter_map { |section, text| text if section.shown? }
+
+    new(
+      **attributes,
+      sections: sections.zip(texts).map { |section, text| entry(section, text) },
+      facts: shown.map(&:facts_used).reduce({}, :merge)
+    )
+  end
+
+  def self.entry(section, text)
+    {
+      "key" => section.key, "heading" => section.heading, "choice" => section.choice, "included" => section.shown?,
+      "source" => section.source, "html" => text.to_html
+    }
+  end
+  private_class_method :entry
+
   def readonly? = persisted?
 
   # Rails doesn't ask readonly? in these two; decrement! goes through increment!.

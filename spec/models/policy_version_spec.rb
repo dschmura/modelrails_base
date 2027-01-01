@@ -14,6 +14,10 @@ RSpec.describe PolicyVersion do
     statements
   end
 
+  def written_section(key, source, choice: "own", shown: true)
+    Struct.new(:key, :heading, :source, :choice, :shown?).new(key, key.titleize, source, choice, shown)
+  end
+
   it "can't be changed or deleted once it is published" do
     version = create(:policy_version)
 
@@ -175,5 +179,36 @@ RSpec.describe PolicyVersion do
     statements = statements_on_versions { described_class.agreement_in_force("code_of_conduct") }
 
     expect(statements).to contain_exactly(start_with('SELECT "policy_versions"."number", "policy_versions"."agreement_since" FROM'))
+  end
+
+  describe ".from_sections" do
+    it "fills in the sections and facts of an unsaved version, reading the facts once" do
+      facts = { "app_name" => "Example Club", "operator_contact" => "conduct@example.org" }
+      allow(PolicyFacts).to receive(:current).and_return(facts)
+      sections = [ written_section("about", "<p>{app_name}</p>", choice: "standard"), written_section("help", "<p>Ask Ana.</p>") ]
+
+      version = described_class.from_sections(sections, policy: "code_of_conduct", number: 3, note: "Shorter")
+
+      expect(version).to be_new_record.and have_attributes(policy: "code_of_conduct", number: 3, note: "Shorter")
+      expect(version.sections).to eq([
+        { "key" => "about", "heading" => "About", "choice" => "standard", "included" => true,
+          "source" => "<p>{app_name}</p>", "html" => "<p>Example Club</p>" },
+        { "key" => "help", "heading" => "Help", "choice" => "own", "included" => true,
+          "source" => "<p>Ask Ana.</p>", "html" => "<p>Ask Ana.</p>" }
+      ])
+      expect(version.facts).to eq("app_name" => "Example Club")
+      expect(PolicyFacts).to have_received(:current).once
+    end
+
+    it "keeps a switched-off section's text but not the facts only it uses" do
+      allow(PolicyFacts).to receive(:current).and_return("app_name" => "Example Club")
+      sections = [ written_section("about", "<p>Hi.</p>"), written_section("help", "<p>{app_name}</p>", shown: false) ]
+
+      version = described_class.from_sections(sections, policy: "code_of_conduct", number: 1)
+
+      expect(version.sections.last)
+        .to include("included" => false, "source" => "<p>{app_name}</p>", "html" => "<p>Example Club</p>")
+      expect(version.facts).to eq({})
+    end
   end
 end
