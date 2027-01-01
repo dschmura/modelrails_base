@@ -16,7 +16,7 @@ class PolicyEdit
     attribute :own_text, :string
     attribute :included, :boolean, default: true
 
-    attr_accessor :described, :left_out
+    attr_accessor :described, :left_out, :reworded
     delegate :key, :heading, to: :described
 
     def self.start(described, earlier)
@@ -51,7 +51,7 @@ class PolicyEdit
   attr_accessor :document, :sections, :from_earlier
 
   validate :some_section_is_shown, :own_texts_can_be_used
-  validate :every_section_was_sent, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
+  validate :every_section_was_sent, :standard_wording_was_shown, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
@@ -66,8 +66,10 @@ class PolicyEdit
   def sections_attributes=(attributes)
     sent = attributes.to_h.with_indifferent_access
     sections.each do |section|
-      fields = sent.fetch(section.key, {}).slice(:choice, :own_text, :included)
-      section.assign_attributes(**fields, left_out: !fields.key?(:choice))
+      fields = sent.fetch(section.key, {})
+      section.assign_attributes(
+        **fields.slice(:choice, :own_text, :included), left_out: !fields.key?(:choice), reworded: fields[:digest] != section.digest
+      )
     end
   end
 
@@ -187,6 +189,13 @@ class PolicyEdit
   def every_section_was_sent
     sections.select(&:left_out).each do |section|
       message = I18n.t("policy_documents.policy_edit.not_seen", heading: section.heading)
+      errors.add(:base, message, field: "#{section.key}_section")
+    end
+  end
+
+  def standard_wording_was_shown
+    sections.select { |section| section.reworded && section.shown? && !section.own? && !section.left_out }.each do |section|
+      message = I18n.t("policy_documents.policy_edit.reworded", heading: section.heading)
       errors.add(:base, message, field: "#{section.key}_section")
     end
   end

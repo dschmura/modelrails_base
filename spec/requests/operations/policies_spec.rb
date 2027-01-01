@@ -504,6 +504,26 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.sole.sections.first["html"]).to eq("<p>Be kind.</p>")
     end
 
+    it "doesn't publish standard wording that changed while the form was open, and does once it was shown" do
+      sign_in_agreed_operator
+      fields = fill(open_form, agreement: "nobody")
+      reword(second_section, "Reworded meanwhile.")
+
+      [ fields, fields.reject { |name, _| name.end_with?("[digest]") } ].zip([ [ second_section ], described_sections ]) do |sent, sections|
+        page = send_form(sent)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        warnings = sections.map { |section| I18n.t("policy_documents.policy_edit.reworded", heading: section.heading) }
+        expect(mistakes_on(page)).to eq(warnings)
+        expect(page.find(page.find_link(warnings.last)[:href]).text).to include(sections.last.heading)
+      end
+      expect(PolicyVersion.count).to eq(0)
+
+      send_form(fields_in(send_form(fields)))
+
+      expect(PolicyVersion.sole.sections.second["html"]).to include("Reworded meanwhile.")
+    end
+
     it "publishes nothing when no section is sent at all" do
       sign_in_agreed_operator
 

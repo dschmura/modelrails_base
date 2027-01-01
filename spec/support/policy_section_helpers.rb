@@ -5,6 +5,13 @@ module PolicySectionHelpers
   def first_section = described_sections.first
 
   def second_section = described_sections.second
+
+  # As if an update changed the standard wording of a section.
+  def reword(section, words)
+    keys = section.parts.except("heading").values.flatten
+    allow(I18n).to receive(:t!).and_call_original
+    allow(I18n).to receive(:t!).with(keys.first, any_args).and_return(words)
+  end
 end
 
 RSpec.configure do |config|

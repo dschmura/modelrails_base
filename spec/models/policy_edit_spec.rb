@@ -339,6 +339,42 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "standard wording that changed while the form was open" do
+    def edit_reworded_meanwhile
+      digest = section_in(described_class.start(club_document), "welcome").digest
+      I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Good to see you." })
+      edit = described_class.start(club_document)
+      edit.agreement = "nobody"
+      [ edit, digest ]
+    end
+
+    def sending(edit, **fields)
+      edit.sections_attributes = {
+        "welcome" => fields, "help" => { choice: "standard", digest: section_in(edit, "help").digest }
+      }
+      edit
+    end
+
+    it "is refused when publishing, and never for a preview" do
+      in_the_club do
+        edit, digest = edit_reworded_meanwhile
+        sending(edit, choice: "standard", digest: digest)
+
+        expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("reworded", heading: "Welcome"), "welcome_section" ] ])
+        expect(mistakes_in(edit)).to be_empty
+      end
+    end
+
+    it "doesn't matter for a section with our own words, or one that is switched off" do
+      in_the_club do
+        edit, digest = edit_reworded_meanwhile
+
+        expect(mistakes_in(sending(edit, choice: "own", own_text: "<p>Hi</p>", digest: digest), :publish)).to be_empty
+        expect(mistakes_in(sending(edit, choice: "standard", included: "0", digest: digest), :publish)).to be_empty
+      end
+    end
+  end
+
   describe "what is checked before publishing" do
     it "wants a note from version 2 on, and never for a preview" do
       in_the_club do
@@ -422,7 +458,7 @@ RSpec.describe PolicyEdit do
       in_the_club do
         edit = described_class.start(club_document)
         edit.agreement = "everyone"
-        submit(edit, "welcome", choice: "standard")
+        submit(edit, "welcome", choice: "standard", digest: section_in(edit, "welcome").digest)
 
         expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("not_seen", heading: "Help"), "help_section" ] ])
         expect(mistakes_in(edit)).to be_empty
@@ -447,7 +483,7 @@ RSpec.describe PolicyEdit do
         edit = described_class.start(club_document)
         edit.agreement = "everyone"
 
-        edit.sections_attributes = { "welcome" => { "choice" => "standard" }, "help" => { "choice" => "standard" } }
+        edit.sections_attributes = edit.sections.to_h { |section| [ section.key, { choice: "standard", digest: section.digest } ] }
 
         expect(mistakes_in(edit, :publish)).to be_empty
       end
