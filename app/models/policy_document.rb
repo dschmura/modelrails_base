@@ -3,13 +3,26 @@ class PolicyDocument
   # The template's file, then the fork's.
   PATHS = %w[config/policies.yml config/policies.local.yml].map { |path| Rails.root.join(path) }.freeze
   LIST_TAGS = { "list" => "ul", "numbered" => "ol" }.freeze
+  WORDS = [ "heading", "paragraphs", *LIST_TAGS.keys ].freeze
+  # What a section may say besides its words, and the values each takes.
+  OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ] }.freeze
 
-  Section = Data.define(:key, :parts) do
+  Section = Data.define(:key, :parts, :setting, :promise) do
+    def self.described(key, description)
+      description.except(*WORDS).each do |name, value|
+        raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless OPTIONS[name]&.include?(value)
+      end
+      new(key: key, parts: description.except(*OPTIONS.keys), setting: description["setting"], promise: description.fetch("promise", false))
+    end
+
+    def promise? = promise
+
     def heading = word(parts.fetch("heading"))
 
     def choice = "standard"
 
-    def shown? = true
+    # Asked only while nothing is published: nobody has made the promise yet.
+    def shown? = !promise?
 
     # HTML that still holds {app_name} and {operator_contact}, and is not yet cleaned.
     def source
@@ -61,7 +74,9 @@ class PolicyDocument
     @key = key
     @description = description
     @asks_for_agreement = description.fetch("agreement", false)
-    @sections = description.fetch("sections").map { |name, parts| Section.new(key: name, parts: parts) }
+    @sections = description.fetch("sections").map { |name, parts| Section.described(name, parts) }
+  rescue ArgumentError => error
+    raise ArgumentError, "#{key}, #{error.message}"
   end
 
   def to_param = key.dasherize

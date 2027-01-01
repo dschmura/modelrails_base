@@ -210,6 +210,68 @@ RSpec.describe PolicyDocument do
     end
   end
 
+  describe "what a section says about itself" do
+    def privacy_with(section) = document_from("privacy: { sections: { kept: { heading: spec_words.kept, paragraphs: [spec_words.gone]#{section} } } }", key: "privacy")
+
+    it "is a setting it carries, or that it is a promise, and is neither unless it says so" do
+      sections = [ "", ", setting: deleted_after", ", promise: true", ", promise: false" ].map { privacy_with(it).sections.sole }
+
+      expect(sections.map(&:setting)).to eq([ nil, "deleted_after", nil, nil ])
+      expect(sections.map(&:promise?)).to eq([ false, false, true, false ])
+    end
+
+    it "never reaches its words" do
+      with_words(:en, spec_words: { kept: "Kept", gone: "Gone." }) do
+        section = privacy_with(", setting: deleted_after, promise: true").sections.sole
+
+        expect([ section.heading, section.source ]).to eq([ "Kept", "<p>Gone.</p>" ])
+      end
+    end
+
+    it "is refused when the app doesn't know it, naming the policy and the section" do
+      [ "colour: red", "setting: theme", "promise: maybe", "setting: " ].each do |unknown|
+        expect { privacy_with(", #{unknown}") }.to raise_error(ArgumentError, /privacy.*kept.*#{unknown[/\w+/]}/), unknown
+      end
+    end
+
+    it "is taken from an app's own list too" do
+      document = document_with_own("code_of_conduct: { sections: { kitchen: { heading: code_of_conduct.expected.heading, promise: true } } }")
+
+      expect(document.sections.sole).to be_promise
+    end
+  end
+
+  describe "a promise" do
+    def with_a_promise
+      document = document_from(<<~YAML, key: "privacy")
+        privacy:
+          title: spec_words.title
+          sections:
+            kept: { heading: spec_words.kept, paragraphs: [spec_words.gone] }
+            sold: { heading: spec_words.sold, paragraphs: [spec_words.never], promise: true }
+      YAML
+      words = { title: "Privacy", kept: "Kept", gone: "Gone.", sold: "Sold", never: "%{app_name} never sells it." }
+      with_words(I18n.default_locale, spec_words: words) { yield document }
+    end
+
+    it "isn't shown while nothing is published, nor are its facts mentioned" do
+      with_a_promise do |document|
+        version = document.standard_version
+
+        expect(version.shown_sections.pluck("heading")).to eq([ "Kept" ])
+        expect(version.facts).to be_empty
+      end
+    end
+
+    it "is offered to the operator, and shown once they publish it" do
+      with_a_promise do |document|
+        version = PolicyEdit.start(document).to_version
+
+        expect(version.shown_sections.pluck("heading")).to eq([ "Kept", "Sold" ])
+      end
+    end
+  end
+
   describe "#available?" do
     it "follows the setting for the code of conduct" do
       require_code_of_conduct(false)
