@@ -312,4 +312,169 @@ RSpec.describe "Operations policies", type: :request do
       expect(response).to have_http_status(:not_found)
     end
   end
+
+  describe "publishing" do
+    def open_form = open_page(new_operations_policy_version_path("code-of-conduct"))
+
+    # Everything a browser would send, by the names the page gave it. A later field replaces an earlier one.
+    def fields_in(page)
+      sent = page.find("form[id^=policy_edit]").all("input[name], textarea[name], lexxy-editor[name]", visible: :all).reject do |field|
+        field[:type].in?(%w[radio checkbox]) && !field.checked?
+      end
+      sent.to_h { |field| [ field[:name], field.tag_name == "textarea" ? field.value : field[:value] ] }.except("commit")
+    end
+
+    # `about:` is our own words for that section.
+    def fill(page, about: nil, **answers)
+      values = answers.transform_keys { |name| "[#{name}]" }
+      values.update("[about][choice]" => "own", "[about][own_text]" => about) if about
+      name_ending = ->(ending) { page.first("[name$='#{ending}']", visible: :all)[:name] }
+      fields_in(page).merge(values.transform_keys(&name_ending))
+    end
+
+    def send_form(fields)
+      post operations_policy_versions_path("code-of-conduct"), params: fields
+      Capybara.string(response.body)
+    end
+
+    def mistakes_on(page) = page.find("[data-slot='error-summary']").all("li").map { |item| item.text.squish }
+
+    it "changes the public page, its date, the history and the log" do
+      travel_to Time.zone.local(2027, 3, 9, 12)
+      operator = sign_in_agreed_operator
+      publish(1, published_at: 2.months.ago)
+
+      send_form(fill(open_form, about: "<p>Be kind in {app_name}.</p>", note: "A kinder start", agreement: "nobody"))
+
+      expect(response).to redirect_to(operations_policies_path)
+      expect(flash[:notice]).to eq(I18n.t("operations.policies.versions.create.success", number: 2))
+      public_page = open_page(code_of_conduct_path)
+      expect(public_page).to have_css("p", exact_text: "Be kind in #{I18n.t("application.name")}.")
+      expect(public_page).to have_css("time[datetime='2027-03-09']")
+      history = open_page(policy_versions_path("code-of-conduct"))
+      expect(history).to have_css("ol > li", count: 2)
+      expect(history.first("ol > li")).to have_text("A kinder start")
+      version = PolicyVersion.current("code_of_conduct")
+      expect(version).to have_attributes(number: 2, publisher: operator)
+      expect(ActivityLog.where(action: "policy.published").sole).to have_attributes(actor: operator, trackable: version)
+    end
+
+    it "says what is missing and keeps every other field" do
+      sign_in_agreed_operator
+      publish(1)
+      fields = fill(open_form, about: "", note: "A kinder start", agreement: "nobody")
+
+      page = send_form(fields)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      heading = PolicyDocument.find("code_of_conduct").sections.first.heading
+      expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.empty", heading: heading) ])
+      expect(fields_in(page)).to eq(fields)
+      expect(PolicyVersion.count).to eq(1)
+    end
+
+    it "counts the mistakes in the tab" do
+      sign_in_agreed_operator
+
+      page = send_form(fields_in(open_form))
+
+      title = I18n.t("operations.area.page_title", name: PolicyDocument.find("code_of_conduct").title)
+      expect(page).to have_title(I18n.t("errors.page_title_prefix", count: 1, title: title), exact: true)
+    end
+
+    it "warns when someone else published meanwhile, keeps every word, and then publishes over it" do
+      sign_in_agreed_operator
+      publish(1)
+      fields = fill(open_form, about: "<p>Be kind.</p>", note: "A kinder start", agreement: "nobody")
+      newer = publish(2, publisher: create(:user, first_name: "Ben", last_name: "Okoro"), published_at: Time.zone.local(2026, 3, 9, 12))
+
+      page = send_form(fields)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      date = I18n.l(Date.new(2026, 3, 9), format: :long)
+      warning = I18n.t("policy_documents.policy_edit.published_since", name: "Ben Okoro", number: 2, date: date)
+      expect(mistakes_on(page)).to match([ start_with(warning) ])
+      expect(page).to have_css("a[target=_blank][href='#{operations_policy_version_path("code-of-conduct", newer)}']")
+      expect(fields_in(page)).to eq(fields.merge("policy_edit[based_on]" => "2"))
+      expect(PolicyVersion.count).to eq(2)
+
+      send_form(fields_in(page))
+
+      expect(response).to redirect_to(operations_policies_path)
+      expect(PolicyVersion.current("code_of_conduct")).to have_attributes(number: 3, note: "A kinder start")
+    end
+
+    it "asks the operator to agree too, when they ask everyone" do
+      sign_in_agreed_operator
+
+      send_form(fill(open_form, about: "<p>Be kind.</p>", agreement: "everyone"))
+      follow_redirect!
+
+      expect(response).to redirect_to(code_of_conduct_path)
+      expect(open_page(code_of_conduct_path)).to have_css("p", exact_text: "Be kind.")
+        .and have_button(I18n.t("code_of_conducts.show.agree"))
+    end
+
+    it "saves only clean HTML, whatever is sent" do
+      sign_in_agreed_operator
+      sent = '<p onclick="steal()">Be kind.<script>steal()</script><img src="x" onerror="steal()"> <a href="javascript:steal()">Now</a></p>'
+
+      send_form(fill(open_form, about: sent, agreement: "nobody"))
+
+      expect(PolicyVersion.sole.sections.first["html"]).to eq("<p>Be kind. Now</p>")
+      public_page = open_page(code_of_conduct_path)
+      expect(public_page).to have_css("p", exact_text: "Be kind. Now")
+      expect(public_page.native.to_html).not_to match(/steal/)
+    end
+
+    it "ignores a section that doesn't exist" do
+      sign_in_agreed_operator
+      made_up = { "policy_edit[sections_attributes][made_up][choice]" => "own", "policy_edit[sections_attributes][made_up][own_text]" => "Hi" }
+
+      send_form(fill(open_form, agreement: "nobody").merge(made_up))
+
+      expect(response).to redirect_to(operations_policies_path)
+      expect(PolicyVersion.sole.sections.pluck("key")).to eq(PolicyDocument.find("code_of_conduct").sections.map(&:key))
+    end
+
+    it "refuses a request the form can't send" do
+      sign_in_agreed_operator
+      fields = fill(open_form, agreement: "nobody")
+
+      [
+        {},
+        fields.except("policy_edit[based_on]"),
+        fields.merge("policy_edit[based_on]" => ""),
+        fields.merge("policy_edit[based_on]" => "first"),
+        fields.merge("policy_edit[agreement]" => "somebody"),
+        fields.merge("policy_edit[sections_attributes][about][choice]" => "made up")
+      ].each do |sent|
+        send_form(sent)
+        expect(response).to have_http_status(:bad_request), "got #{response.status} for #{sent.inspect}"
+      end
+      expect(PolicyVersion.count).to eq(0)
+    end
+
+    it "sends an operator to confirm who they are once that has run out, and saves nothing" do
+      operator = sign_in_agreed_operator
+      fields = fill(open_form, agreement: "nobody")
+      operator.sessions.update_all(reauthenticated_at: nil)
+
+      send_form(fields)
+
+      expect(response).to redirect_to(new_settings_reauthentication_path)
+      expect(PolicyVersion.count).to eq(0)
+    end
+
+    it "is not found by someone who isn't an operator, and saves nothing" do
+      sign_in_agreed_operator
+      fields = fill(open_form, agreement: "nobody")
+      sign_in(create(:user, code_of_conduct_accepted_at: Time.current))
+
+      send_form(fields)
+
+      expect(response).to have_http_status(:not_found)
+      expect(PolicyVersion.count).to eq(0)
+    end
+  end
 end

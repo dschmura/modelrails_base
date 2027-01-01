@@ -275,6 +275,9 @@ en:
         stays: "Once you publish, anyone can read this version. You can't change or delete it, and it stays readable after you publish a newer one."
         read_newer: "Read version %{number}"
         publish: "Publish"
+      versions:
+        create:
+          success: "Version %{number} is published."
   # First app-level override of a humanized attribute name — must match
   # workspaces.new.owner_email above, or the error summary names a field the
   # form doesn't. See i18n.md (ignore_unused caveat) for why.
