@@ -1,5 +1,6 @@
 class User < ApplicationRecord
-  # A user's picture: an upload, their initials, or Gravatar when one exists.
+  # A user's picture: an upload, their initials, or their Gravatar. Nothing asks gravatar.com
+  # until Gravatar is chosen: the question itself hands over a hash of the address.
   module Avatar
     extend ActiveSupport::Concern
 
@@ -8,8 +9,7 @@ class User < ApplicationRecord
       has_one_attached :avatar_original
 
       before_update :forget_gravatar_answer, if: :will_save_change_to_email_address?
-      after_create_commit :check_gravatar_later
-      after_update_commit :recheck_gravatar_later, if: :saved_change_to_email_address?
+      after_update_commit :check_gravatar_later, if: :gravatar_question_raised?
 
       validates :avatar_source, inclusion: { in: %w[upload gravatar initials] }
       # ApplicationRecord's constant: lexical lookup from inside this module sees User's own
@@ -31,9 +31,7 @@ class User < ApplicationRecord
     end
 
     def available_avatar_sources
-      sources = %w[upload initials]
-      sources << "gravatar" if has_gravatar?
-      sources
+      %w[upload gravatar initials]
     end
 
     private
@@ -45,7 +43,9 @@ class User < ApplicationRecord
     def check_gravatar_later
       CheckGravatarJob.perform_later(self)
     end
-    # Its own name: Rails keeps one commit callback per method name, so a shared name drops one.
-    alias_method :recheck_gravatar_later, :check_gravatar_later
+
+    def gravatar_question_raised?
+      avatar_source == "gravatar" && (saved_change_to_avatar_source? || saved_change_to_email_address?)
+    end
   end
 end
