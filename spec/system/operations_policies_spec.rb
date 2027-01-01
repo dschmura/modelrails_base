@@ -8,6 +8,9 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     operator.tap { sign_in_via_cookie(operator) }
   end
 
+  # Nobody is asked to agree again.
+  def publish_quietly(number, **attributes) = create(:policy_version, number: number, agreement_since: 1.day.ago, **attributes)
+
   def editor_path = new_operations_policy_version_path("code-of-conduct")
 
   def form_words(key) = I18n.t("operations.policies.form.#{key}")
@@ -25,6 +28,8 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
 
   def publish_it = click_button(form_words("publish"))
 
+  def have_mistake(text) = have_css("[data-slot='error-summary'] li", text: text)
+
   def focused_id = page.evaluate_script("document.activeElement.id")
 
   def press(*keys) = page.driver.browser.keyboard.type(*keys)
@@ -35,6 +40,24 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
       press(:Tab)
     end
     raise "Tab never reached #{what}"
+  end
+
+  # The editor's toolbar takes a moment to fold its buttons away after the page gets narrower.
+  def expect_no_sideways_scrolling
+    page.document.synchronize do
+      extra = page.evaluate_script("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+      raise Capybara::ExpectationNotMet, "#{page.current_path} scrolls sideways by #{extra}px" if extra.positive?
+    end
+  end
+
+  def expect_good_on_desktop_and_phone(path = nil)
+    visit path if path
+    yield if block_given?
+    expect_aaa_in_both_themes
+    with_viewport(ResponsiveViewport::PHONE) do
+      expect_no_sideways_scrolling
+      expect_aaa_in_both_themes
+    end
   end
 
   it "can be done with the keyboard alone, and shows a mistake where the focus is" do
@@ -71,5 +94,22 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     expect(label_top).to be >= header_bottom
     # The accessibility check after each example counts buttons half under the header as too small.
     page.execute_script("window.scrollTo(0, 0)")
+  end
+
+  it "reads well on every page, in both themes and on a phone" do
+    sign_in_policy_operator
+    publish_quietly(1)
+    version = publish_quietly(2, note: "Shorter")
+
+    expect_good_on_desktop_and_phone(operations_policies_path) { expect(page).to have_css("h1", text: I18n.t("operations.policies.index.title")) }
+    expect_good_on_desktop_and_phone(operations_policy_versions_path("code-of-conduct")) { expect(page).to have_text("Shorter") }
+    expect_good_on_desktop_and_phone(policy_version_path("code-of-conduct", version)) { expect(page).to have_css("h1") }
+    expect_good_on_desktop_and_phone(editor_path) { expect(page).to have_button(form_words("publish")) }
+    expect_good_on_desktop_and_phone do
+      choose_own_words
+      type_words("{city} ")
+      publish_it
+      expect(page).to have_mistake("{city}")
+    end
   end
 end
