@@ -195,6 +195,28 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     expect(PolicyVersion.count).to eq(2)
   end
 
+  it "publishes a recovered draft with the standard wording on the page, not the one it was written beside" do
+    sign_in_policy_operator
+    visit editor_path
+    choose_own_words
+    type_words("Kept words. ")
+    wait_out_draft_autosave_window
+    wait_for_draft("policy_edit_code_of_conduct")
+    visit operations_policies_path
+    reword(second_section, "Reworded meanwhile.")
+
+    visit editor_path
+    expect(page).to have_css("#policy_edit_#{second_section.key}_section", text: "Reworded meanwhile.")
+    click_button I18n.t("form_draft.recover")
+    status = find("[data-form-draft-target=status]", text: /\d/, visible: :all)
+    expect(status.text(:all)).to eq(I18n.t("form_draft.restored_other").sub("%{count}", status.text(:all)[/\d+/]))
+    choose form_words("agreement.nobody")
+    publish_it
+
+    expect(page).to have_current_path(operations_policies_path)
+    expect(PolicyVersion.sole.sections.second["html"]).to include("Reworded meanwhile.")
+  end
+
   it "offers no draft to someone who only looked" do
     operator = sign_in_policy_operator
     visit editor_path
