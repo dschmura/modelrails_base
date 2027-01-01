@@ -1,12 +1,14 @@
 require "rails_helper"
 
 RSpec.describe "The form for editing a policy", type: :view do
+  include PrivacyPolicyDocument
+
   def words(key, **values) = I18n.t("operations.policies.form.#{key}", **values)
 
   def mistake(key, **values) = I18n.t("policy_documents.policy_edit.#{key}", **values)
 
-  def edit_with(**attributes)
-    PolicyEdit.start(PolicyDocument.find("code_of_conduct")).tap { |edit| edit.assign_attributes(attributes) }
+  def edit_with(policy: "code_of_conduct", **attributes)
+    PolicyEdit.start(PolicyDocument.find(policy)).tap { |edit| edit.assign_attributes(attributes) }
   end
 
   # What the form sends for a section left on the standard wording.
@@ -123,6 +125,16 @@ RSpec.describe "The form for editing a policy", type: :view do
       page = show(edit_with(agreement: "nobody"))
 
       expect(page.find("#{field("[agreement]")}[checked]").value).to eq("nobody")
+    end
+
+    it "asks nothing about agreeing for a policy nobody has to agree to" do
+      add_privacy_policy
+
+      page = show(edit_with(policy: "privacy"))
+
+      expect(page).to have_css("fieldset legend h2", text: I18n.t("privacy_policy.deleted.heading"))
+      expect(page).to have_no_css("[name*=agreement], [id*=agreement]", visible: :all)
+      expect(page).to have_no_text(/agree/i)
     end
 
     it "asks what changed only when there is something to compare with" do
