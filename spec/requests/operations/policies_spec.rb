@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Operations policies", type: :request do
+  include PrivacyPolicyDocument
+
   def sign_in_agreed_operator
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
     sign_in_new_operator(code_of_conduct_accepted_at: Time.current)
@@ -379,14 +381,14 @@ RSpec.describe "Operations policies", type: :request do
   end
 
   describe "publishing" do
-    def open_form = open_page(new_operations_policy_version_path("code-of-conduct"))
+    def open_form(policy = "code-of-conduct") = open_page(new_operations_policy_version_path(policy))
 
     # Everything a browser would send, by the names the page gave it. A later field replaces an earlier one.
     def fields_in(page)
-      sent = page.find("form[id^=policy_edit]").all("input[name], textarea[name], lexxy-editor[name]", visible: :all).reject do |field|
+      sent = page.find("form[id^=policy_edit]").all("input[name], select[name], textarea[name], lexxy-editor[name]", visible: :all).reject do |field|
         field[:type].in?(%w[radio checkbox]) && !field.checked?
       end
-      sent.to_h { |field| [ field[:name], field.tag_name == "textarea" ? field.value : field[:value] ] }.except("commit")
+      sent.to_h { |field| [ field[:name], field.tag_name.in?(%w[textarea select]) ? field.value : field[:value] ] }.except("commit")
     end
 
     # `own:` is our own words for the first section.
@@ -620,6 +622,71 @@ RSpec.describe "Operations policies", type: :request do
 
       expect(response).to have_http_status(:not_found)
       expect(PolicyVersion.count).to eq(0)
+    end
+
+    describe "how long deleted things are kept" do
+      def choose_time(time, **answers)
+        fields_in(open_form("privacy")).merge("policy_edit[deleted_after]" => time).merge(answers.transform_keys { |name| "policy_edit[#{name}]" })
+      end
+
+      def chosen_on(page) = page.find("select[name='policy_edit[deleted_after]']").value
+
+      def no_time = I18n.t("policy_documents.policy_edit.no_time")
+
+      it "starts on the time in force and publishes the one chosen, which then counts" do
+        sign_in_agreed_operator
+        add_privacy_policy
+        deploy_keeping("45")
+        expect(chosen_on(open_form("privacy"))).to eq("45")
+
+        send_form(choose_time("60"), to: operations_policy_versions_path("privacy"))
+
+        expect(response).to redirect_to(operations_policies_path)
+        expect(PolicyVersion.current("privacy").settings).to eq("deleted_after" => { "days" => 60, "before" => 45 })
+        expect(DeletedRetention.in_force).to eq(60)
+        expect(chosen_on(open_form("privacy"))).to eq("60")
+      end
+
+      it "keeps the choice, one the form doesn't list too, when something else is missing" do
+        sign_in_agreed_operator
+        add_privacy_policy
+        create(:policy_version, policy: "privacy")
+
+        pages = %w[90 400].map { send_form(choose_time(it), to: operations_policy_versions_path("privacy")) }
+
+        expect(pages.map { mistakes_on(it) }).to all(eq([ I18n.t("policy_documents.policy_edit.no_note") ]))
+        expect(pages.map { chosen_on(it) }).to eq(%w[90 400])
+      end
+
+      it "chooses nothing for the operator while the time in force can't be read, and says so at the field" do
+        sign_in_agreed_operator
+        add_privacy_policy
+        deploy_keeping("soon")
+
+        page = send_form(choose_time(chosen_on(open_form("privacy"))), to: operations_policy_versions_path("privacy"))
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(mistakes_on(page)).to eq([ no_time ])
+        field = page.find(page.find_link(no_time)[:href])
+        expect(field[:name]).to eq("policy_edit[deleted_after]")
+        expect(page.find("##{field["aria-describedby"].split.first}")).to have_text(no_time)
+      end
+
+      it "shows the words for the chosen time in the preview" do
+        sign_in_agreed_operator
+        add_privacy_policy
+
+        page = send_form(choose_time("90"), to: operations_policy_preview_path("privacy"))
+
+        expect(page).to have_css("p", text: I18n.t("policy_documents.facts.days", count: 90))
+        expect(PolicyVersion.count).to eq(0)
+      end
+
+      it "isn't asked in a policy with no such section" do
+        sign_in_agreed_operator
+
+        expect(open_form).to have_no_css("select")
+      end
     end
 
     describe "the preview" do

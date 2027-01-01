@@ -278,6 +278,14 @@ en:
         becomes: "You can write %{marker}, which now becomes “%{phrase}”."
         left_out: "You can write %{marker}, but it is empty now, so any paragraph or list item that mentions it is left out."
         included: "Include this section"
+        kept:
+          label: "When deleted things are removed for good"
+          choose: "Choose a time"
+          after:
+            one: "After %{count} day"
+            other: "After %{count} days"
+          never: "Never"
+          hint: "A longer time also counts for what is already deleted. A shorter time counts only for what is deleted after you publish. What is inside a deleted %{project} or %{workspace} goes when that does. The standard wording follows your choice, and the preview shows it."
         agreement:
           heading: "Do people have to agree again?"
           everyone: "Ask everyone to agree again"

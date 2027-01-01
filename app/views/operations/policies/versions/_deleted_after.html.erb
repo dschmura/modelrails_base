@@ -1,0 +1,10 @@
+<%# locals: (edit:) -%>
+<% mistakes = edit.errors.select { |error| error.options[:field] == "deleted_after" }.map(&:message) %>
+<% times = edit.times_offered.map do |time|
+     [ time, time == PolicyVersion::FOREVER ? t("operations.policies.form.kept.never") : t("operations.policies.form.kept.after", count: time) ]
+   end %>
+<% times.unshift([ "", t("operations.policies.form.kept.choose") ]) unless edit.time %>
+<%= ui :form_field, id: "policy_edit_deleted_after", label: t("operations.policies.form.kept.label"),
+      hint: t("operations.policies.form.kept.hint"), error: mistakes.join(" ").presence, required: true do |field| %>
+  <%= ui :select, name: "policy_edit[deleted_after]", options: times, selected: edit.time, class: "scroll-mt-28 sm:w-auto", **field.input_attrs %>
+<% end %>
