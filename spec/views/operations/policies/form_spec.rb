@@ -96,6 +96,7 @@ RSpec.describe "The form for editing a policy", type: :view do
 
     it "says what the app fills in, and what each becomes now" do
       allow(Operator).to receive(:contact).and_return("help@example.com")
+      allow(DatabaseBackup).to receive(:destination).and_return(DatabaseBackup::Folder.new("/backups"))
 
       page = show
 
