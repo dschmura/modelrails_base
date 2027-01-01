@@ -70,6 +70,25 @@ RSpec.describe "Form draft submit lifecycle", type: :system do
     expect(page.evaluate_script("localStorage.getItem(#{draft_storage_key(user, 'harness-main').to_json}) === null")).to be(true)
   end
 
+  it "offers the words back when the session had ended before they were sent" do
+    user = create(:user)
+    project = create(:project, workspace: user.personal_workspace, created_by: user)
+    description = I18n.t("workspaces.projects.edit.description_label")
+    sign_in_via_cookie(user)
+    visit edit_workspace_project_path(user.personal_workspace, project)
+    fill_in description, with: "An hour of writing"
+    wait_for_draft("edit_project_#{project.id}")
+
+    user.sessions.delete_all
+    click_button I18n.t("workspaces.projects.edit.submit")
+    expect(page).to have_current_path(new_session_path)
+    sign_in_via_cookie(user)
+    visit edit_workspace_project_path(user.personal_workspace, project)
+    click_button I18n.t("form_draft.recover")
+
+    expect(page).to have_field(description, with: "An hour of writing")
+  end
+
   it "keeps the draft on 422 but suppresses the redundant notice on the re-render" do
     user = create(:user)
     sign_in_via_cookie(user)
