@@ -7,7 +7,8 @@ keywords: how do i common tasks faq start here push refused pre-push failed red 
 # Common Tasks
 
 Each line gives the short answer and links to the section that covers it.
-If your question isn't here, the [docs index](/docs) lists every page.
+If your question isn't here, the [docs index](/docs) lists every page. To see
+what the template already handles, read [What's Covered](/docs/developer/whats-covered).
 
 ## I want to…
 
