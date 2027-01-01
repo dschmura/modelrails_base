@@ -15,7 +15,7 @@ RSpec.describe "How operators see a policy in their list", type: :view do
 
     def changed(names) = words("policy.changed", names: names)
 
-    def warning_on(page) = page.all("p").map { |line| line.text.squish }.grep(/#{Regexp.escape(changed(""))}/)
+    def warning_on(page) = page.all("p").map { |line| line.text.squish }.grep(/#{Regexp.escape(changed("").strip)}/)
 
     it "says which version is current, when it was published and by whom" do
       publisher = create(:user, first_name: "Ana", last_name: "Ruiz")
