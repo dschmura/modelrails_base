@@ -8,7 +8,7 @@
 
 ### Added
 
-- Public pages for a policy's published versions, at `/policies/code-of-conduct/versions`. They return 404 while the code of conduct is off and until a version is published, and there is no screen for publishing yet. Their routes are named `policy_versions` and `policy_version`. If your app already uses those names, yours win, and the links to these pages go to your routes.
+- Public pages for a policy's published versions, at `/policies/code-of-conduct/versions`. They return 404 while the code of conduct is off and until a version is published. Their routes are named `policy_versions` and `policy_version`. If your app already uses those names, yours win, and the links to these pages go to your routes.
 - Once a version of the code of conduct is published, that version decides who is asked to agree again. Until then `revised_on` decides, by the day, as before.
 - Someone who presses "I agree" after a newer version came out is told the words changed and asked to read them again. Nothing is recorded until they agree to the newer words.
 
