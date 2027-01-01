@@ -906,6 +906,40 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "refuses a time while any stored version's time can't be read, says which one, and publishes once it is repaired" do
+      with_privacy_words do
+        publish_retention(0, before: 30, at: 1.day.ago, policy: "code_of_conduct")
+        broken = PolicyVersion.sole
+        title = PolicyDocument.find("code_of_conduct").title
+
+        edit = privacy_edit(deleted_after: "30")
+
+        expect(edit.publish(by: create(:user))).to be_nil
+        expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("broken_version", number: broken.number, name: title), nil ] ])
+        expect(mistakes_in(privacy_edit(deleted_after: "30"))).to be_empty
+        PolicyVersion.update_all(settings: { "deleted_after" => { "days" => 90, "before" => 30 } })
+        expect(publish_time(30)).to be_persisted
+      end
+    end
+
+    it "names a broken version by its key when the app no longer has that policy" do
+      with_privacy_words do
+        publish_retention("x", before: 30, at: 1.day.ago, policy: "old_rules")
+
+        expect(mistakes_in(privacy_edit(deleted_after: "30"), :publish).first[1]).to include("old_rules")
+      end
+    end
+
+    it "lets a policy without a time be published beside a broken version" do
+      in_the_club do
+        publish_retention(0, before: 30, at: 1.day.ago, policy: "privacy")
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+
+        expect(edit.publish(by: create(:user))).to be_persisted
+      end
+    end
+
     describe "our own words that are still the standard ones" do
       def own_words_mistakes(time, text, context = :publish, included: "1")
         edit = privacy_edit(deleted_after: time, keep_forever: "1")

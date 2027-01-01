@@ -78,11 +78,13 @@ module DeletedRetention
 
   def last_published_at = stored.last&.published_at
 
-  def problem(env = ENV)
-    versions = stored
-    return deployed_problem(env) if versions.empty?
+  # The first version whose time can't be read, with its policy and number.
+  def unreadable_version = stored.find { |version| !version.readable? }
 
-    unreadable = versions.find { |version| !version.readable? } or return
+  def problem(env = ENV)
+    return deployed_problem(env) if stored.empty?
+
+    unreadable = unreadable_version or return
     "How long deleted things are kept can't be read in version #{unreadable.number} of #{unreadable.policy}, " \
       "so nothing deleted is removed. It holds #{unreadable.settings.inspect}."
   end

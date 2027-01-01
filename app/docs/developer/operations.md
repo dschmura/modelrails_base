@@ -336,6 +336,35 @@ held just before it, so that promise is kept. These are lost: the time of the
 last version, the time before the first one, and, when several in a row were
 removed, all their times but the last.
 
+### Repairing a time the app can't read
+
+A version's `settings` hold how long deleted things are kept. If someone changed
+them by hand and the app can't read them, nothing deleted is removed, the purge
+reports it every day, and no time can be published. Repair it in a console on
+the server (`bin/kamal console`):
+
+1. Ask which version it is and what it holds:
+
+   ```ruby
+   DeletedRetention.problem
+   ```
+
+2. Write both times again, here for version 3 of the privacy policy. `days` is
+   how long that version told people deleted things are kept, and `before` is
+   how long they were kept until then. Each is a whole number of days or
+   `"forever"`:
+
+   ```ruby
+   PolicyVersion.of("privacy").where(number: 3)
+     .update_all(settings: { "deleted_after" => { "days" => 90, "before" => 30 } })
+   ```
+
+   Read `days` from the version's own page, and `before` from the version
+   published before it. If you can't find one out, write `"forever"`: a time
+   that is too short deletes things people were told would be kept.
+3. Ask for the problem again. When the answer is `nil`, the purge starts again
+   at its next run, and an operator can publish.
+
 ## The operator becomes the owner
 
 Creating a workspace for an email with no account doesn't leave that

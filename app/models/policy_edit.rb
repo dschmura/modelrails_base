@@ -72,7 +72,7 @@ class PolicyEdit
   attr_accessor :document, :sections, :from_earlier
 
   validate :some_section_is_shown, :time_is_chosen, :own_texts_can_be_used
-  validate :every_section_was_sent, :standard_wording_was_shown, :own_texts_match_the_time, :forever_has_a_reason, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
+  validate :every_section_was_sent, :standard_wording_was_shown, :own_texts_match_the_time, :forever_has_a_reason, :note_says_what_changed, :agreement_is_chosen, :stored_times_can_be_read, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
@@ -285,6 +285,14 @@ class PolicyEdit
     return if !sets_time? || time
 
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_time"), field: "deleted_after")
+  end
+
+  # Nothing is removed until it is repaired, so a page with a new time would not be true.
+  def stored_times_can_be_read
+    broken = (DeletedRetention.unreadable_version if sets_time?) or return
+
+    name = PolicyDocument.all.find { |document| document.key == broken.policy }&.title || broken.policy
+    errors.add(:base, I18n.t("policy_documents.policy_edit.broken_version", number: broken.number, name: name))
   end
 
   def forever_has_a_reason
