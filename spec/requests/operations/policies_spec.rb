@@ -701,6 +701,22 @@ RSpec.describe "Operations policies", type: :request do
         expect(PolicyVersion.count).to eq(0)
       end
 
+      [ [ "isn't sent", {} ], [ "is sent as a list", { "policy_edit[deleted_after][]" => "90" } ],
+        [ "is sent as a group", { "policy_edit[deleted_after][days]" => "90" } ] ].each do |what, sent|
+        it "publishes nothing, and chooses nothing, when the time #{what}" do
+          sign_in_agreed_operator
+          add_privacy_policy
+          fields = fields_in(open_form("privacy")).except("policy_edit[deleted_after]").merge(sent)
+
+          page = send_form(fields, to: operations_policy_versions_path("privacy"))
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(mistakes_on(page)).to eq([ no_time ])
+          expect(chosen_on(page)).to eq("")
+          expect(PolicyVersion.count).to eq(0)
+        end
+      end
+
       it "isn't asked in a policy with no such section" do
         sign_in_agreed_operator
 
