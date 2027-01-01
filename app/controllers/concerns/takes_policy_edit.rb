@@ -1,0 +1,30 @@
+# For the pages that receive what an operator wrote in a policy's editor.
+module TakesPolicyEdit
+  extend ActiveSupport::Concern
+
+  included do
+    before_action :set_document
+    rescue_from ActiveRecord::RecordNotFound, with: -> { head :not_found }
+  end
+
+  private
+
+  def set_document
+    @document = PolicyDocument.find(params[:policy_key])
+  end
+
+  def sent_edit
+    fields = sent_fields.to_h.reverse_merge(sections_attributes: {})
+    raise ActionController::BadRequest unless fields[:based_on].to_s.match?(/\A\d+\z/)
+    raise ActionController::BadRequest unless [ nil, *PolicyEdit::AGREEMENTS ].include?(fields[:agreement])
+
+    PolicyEdit.start(@document).tap { |edit| edit.assign_attributes(fields) }
+  rescue ArgumentError # A section's choice that the form doesn't have.
+    raise ActionController::BadRequest
+  end
+
+  def sent_fields
+    sections = @document.sections.to_h { |section| [ section.key, %i[choice own_text included] ] }
+    params.expect(policy_edit: [ :based_on, :note, :agreement, sections_attributes: sections ])
+  end
+end
