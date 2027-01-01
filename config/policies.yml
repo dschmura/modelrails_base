@@ -1,5 +1,5 @@
-# Words by locale key; `numbered:` is like `list:`. `promise: true` waits until an operator publishes. `setting: deleted_after` lets them choose it.
-# `needs: operator_contact` leaves the section out of the page and the editor while that name in PolicyFacts has no value.
+# Words by locale key; `deleted_after: key` has its own under that key for days, forever, unreadable and limited. `numbered:` is like `list:`.
+# `promise: true` waits for publishing, `setting: deleted_after` lets an operator choose it, `needs: backups_kept` drops the section without it.
 code_of_conduct:
   title: code_of_conducts.show.title
   agreement: true
