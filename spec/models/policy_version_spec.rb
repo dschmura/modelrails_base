@@ -21,6 +21,24 @@ RSpec.describe PolicyVersion do
     expect { version.destroy! }.to raise_error(ActiveRecord::ReadOnlyRecord)
   end
 
+  it "can't be removed with delete, which Rails lets past readonly?" do
+    version = create(:policy_version)
+
+    expect { version.delete }.to raise_error(ActiveRecord::ReadOnlyRecord)
+  end
+
+  it "can't have a counter raised with increment!" do
+    version = create(:policy_version)
+
+    expect { version.increment!(:number) }.to raise_error(ActiveRecord::ReadOnlyRecord)
+  end
+
+  it "can't have a counter lowered with decrement!" do
+    version = create(:policy_version)
+
+    expect { version.decrement!(:number) }.to raise_error(ActiveRecord::ReadOnlyRecord)
+  end
+
   it "still says who published it after that person is gone" do
     publisher = create(:user, first_name: "Ana", last_name: "Ruiz")
     version = create(:policy_version, publisher: publisher)

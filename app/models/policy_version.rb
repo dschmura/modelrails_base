@@ -20,6 +20,11 @@ class PolicyVersion < ApplicationRecord
 
   def readonly? = persisted?
 
+  # Rails doesn't ask readonly? in these two; decrement! goes through increment!.
+  def delete = readonly? ? raise(ActiveRecord::ReadOnlyRecord) : super
+
+  def increment!(...) = readonly? ? raise(ActiveRecord::ReadOnlyRecord) : super
+
   def document = PolicyDocument.find(policy)
 
   def previous = self.class.of(policy).where(number: ...number).newest_first.first
