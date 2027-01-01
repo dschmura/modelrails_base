@@ -92,7 +92,7 @@ RSpec.describe "Members table", type: :system do
       add_alice_and_bob(workspace)
 
       visit workspace_members_path(workspace)
-      expect(page).to have_text(I18n.t("workspaces.members.index.edit_role"))
+      expect(page).to have_link(I18n.t("workspaces.members.index.edit_role_aria", name: "Alice Anderson"))
       expect(page).to have_button(I18n.t("workspaces.members.index.deactivate"))
     end
 
@@ -156,7 +156,7 @@ RSpec.describe "Members table", type: :system do
 
       visit workspace_members_path(owner.workspace)
       within "##{ActionView::RecordIdentifier.dom_id(owner)}" do
-        click_link I18n.t("workspaces.members.index.edit_role")
+        click_link I18n.t("workspaces.members.index.edit_role_aria", name: owner.user.full_name)
         select "Admin", from: I18n.t("workspaces.members.edit.role_label")
         click_button I18n.t("workspaces.members.edit.submit")
       end

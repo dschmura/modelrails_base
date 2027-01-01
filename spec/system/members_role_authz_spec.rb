@@ -23,7 +23,7 @@ RSpec.describe "Members role authorization (admin actor)", type: :system do
 
     visit workspace_members_path(workspace)
     within "##{ActionView::RecordIdentifier.dom_id(workspace.memberships.find_by(user: owner))}" do
-      expect(page).not_to have_link(I18n.t("workspaces.members.index.edit_role"))
+      expect(page).not_to have_link(I18n.t("workspaces.members.index.edit_role_aria", name: owner.full_name))
     end
     page.execute_script("document.querySelectorAll('[data-controller=\"toast-pill\"], [data-controller=\"toast-card\"]').forEach(el => el.remove())")
     expect_aaa_in_both_themes(axe_options)

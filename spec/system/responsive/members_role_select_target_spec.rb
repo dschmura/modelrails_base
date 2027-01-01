@@ -19,7 +19,7 @@ RSpec.describe "Inline role select target size", type: :system do
       visit workspace_members_path(owner_membership.workspace)
 
       within "##{ActionView::RecordIdentifier.dom_id(owner_membership)}" do
-        click_link I18n.t("workspaces.members.index.edit_role")
+        click_link I18n.t("workspaces.members.index.edit_role_aria", name: owner_membership.user.full_name)
         expect(page).to have_css("#membership_role_id")
       end
 
