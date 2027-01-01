@@ -219,6 +219,32 @@ RSpec.describe "Pages", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
+    [ "/privacy.json", "/about.json" ].each do |address|
+      it "refuses #{address}, which doesn't ask for a page" do
+        sign_in_owing_agreement
+
+        get address
+
+        expect(response).to have_http_status(:forbidden)
+      end
+    end
+
+    it "sends them from /privacy.turbo_stream, which has no page to show, to the code of conduct" do
+      sign_in_owing_agreement
+
+      get "/privacy.turbo_stream"
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "opens the privacy page for Turbo, which asks for a stream or a page" do
+      sign_in_owing_agreement
+
+      get page_path(:privacy), headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
+
+      expect(response).to have_http_status(:ok)
+    end
+
     it "sends them from another page to the code of conduct" do
       sign_in_owing_agreement
 

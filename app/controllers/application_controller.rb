@@ -61,7 +61,7 @@ class ApplicationController < ActionController::Base
   end
 
   # Here because PagesController belongs to the fork.
-  def privacy_page? = controller_path == "pages" && params[:id] == "privacy"
+  def privacy_page? = request.formats.include?(:html) && controller_path == "pages" && params[:id] == "privacy"
 
   def signups_open_for?(email)
     signups_open? || SignupPolicy.allows_signup?(email: email)
