@@ -1,9 +1,31 @@
 require "rails_helper"
 
 RSpec.describe DeletedRetention do
+  include RetentionPromises
+
   def days_for(value) = described_class.days({ "DELETED_RETENTION_DAYS" => value }.compact)
 
   def problem_with(value) = described_class.problem({ "DELETED_RETENTION_DAYS" => value }.compact)
+
+  def due?(project, at:)
+    travel_to(at) { Project.where(described_class.due(Project.arel_table[:discarded_at])).exists?(project.id) }
+  end
+
+  # The whole days a thing deleted at that time is kept, neither a second less nor more.
+  def days_kept(deleted_at)
+    project = create(:project).tap { it.update_columns(discarded_at: deleted_at) }
+    return "forever" unless due?(project, at: deleted_at + 200.years)
+
+    (1..100).find { |days| due?(project, at: deleted_at + days.days + 1.second) }
+      .tap { |days| expect(due?(project, at: deleted_at + days.days)).to be(false) }
+  end
+
+  def first_of_march = Time.utc(2027, 3, 1, 12)
+
+  # The smallest step the database stores.
+  def one_tick = Rational(1, 1_000_000)
+
+  def second_of_march = Time.utc(2027, 3, 2, 12)
 
   it "keeps deleted things 30 days unless an app says otherwise" do
     expect([ nil, "", " " ].map { days_for(it) }).to eq([ 30, 30, 30 ])
@@ -30,5 +52,170 @@ RSpec.describe DeletedRetention do
       expect(described_class.cutoff({ "DELETED_RETENTION_DAYS" => "7" })).to eq(7.days.ago)
       expect(described_class.cutoff({ "DELETED_RETENTION_DAYS" => "never" })).to be_nil
     end
+  end
+
+  it "makes the one promise the deploy setting holds while nothing is published" do
+    create(:policy_version, settings: {})
+
+    promises = [ nil, "90", "never", "30d" ].map { described_class.promises({ "DELETED_RETENTION_DAYS" => it }.compact) }
+
+    expect(promises).to eq([ 30, 90, nil, nil ].map { [ described_class::Promise.new(days: it, ended_at: nil) ] })
+  end
+
+  it "lists every time it has promised, oldest first, starting with the one before the first publishing" do
+    publish_retention(30, before: "forever", at: first_of_march)
+    publish_retention(90, before: 30, at: second_of_march)
+
+    promises = described_class.promises
+
+    expect(promises.map(&:to_h)).to eq([
+      { days: nil, ended_at: first_of_march }, { days: 30, ended_at: second_of_march }, { days: 90, ended_at: nil }
+    ])
+  end
+
+  it "takes the order of publishing from the time, then from which came first" do
+    publish_retention(60, before: 30, at: second_of_march)
+    publish_retention(90, before: 60, at: second_of_march)
+    publish_retention(45, before: 14, at: first_of_march)
+
+    expect(described_class.promises.map(&:days)).to eq([ 14, 45, 60, 90 ])
+  end
+
+  it "counts a setting whatever policy holds it, and passes over versions without one" do
+    publish_retention(60, before: 30, at: first_of_march, policy: "privacy")
+    create(:policy_version, number: 7, published_at: first_of_march + 1.hour, settings: {})
+    publish_retention(90, before: 60, at: second_of_march, policy: "another")
+
+    promises = described_class.promises
+
+    expect(promises.map(&:to_h)).to eq([
+      { days: 30, ended_at: first_of_march }, { days: 60, ended_at: second_of_march }, { days: 90, ended_at: nil }
+    ])
+  end
+
+  it "answers the time in force to those who ask for one" do
+    publish_retention(90, before: 30, at: first_of_march)
+    after_ninety = described_class.days
+    publish_retention("forever", before: 90, at: second_of_march)
+
+    expect([ after_ninety, described_class.days ]).to eq([ 90, nil ])
+  end
+
+  it "keeps 90 days what was deleted before a change from 90 to 30, and 30 what came after" do
+    publish_retention_changes(90, [ 30, first_of_march ])
+
+    expect([ days_kept(first_of_march - 1.day), days_kept(first_of_march + 1.day) ]).to eq([ 90, 30 ])
+  end
+
+  it "keeps everything 90 days after a change from 30 to 90" do
+    publish_retention_changes(30, [ 90, first_of_march ])
+
+    expect([ days_kept(first_of_march - 1.day), days_kept(first_of_march + 1.day) ]).to eq([ 90, 90 ])
+  end
+
+  it "never lets go of what was deleted under forever, and keeps 30 days what came after" do
+    publish_retention_changes("forever", [ 30, first_of_march ])
+
+    expect([ days_kept(first_of_march - 1.day), days_kept(first_of_march + 1.day) ]).to eq([ "forever", 30 ])
+  end
+
+  it "loses nothing when 90 becomes 30 and then 90 again the same day" do
+    publish_retention_changes(90, [ 30, first_of_march ], [ 90, first_of_march + 2.hours ])
+
+    kept = [ -1.hour, 1.hour, 3.hours ].map { days_kept(first_of_march + it) }
+
+    expect(kept).to eq([ 90, 90, 90 ])
+  end
+
+  it "remembers a longer time that came and went, for what was deleted before it ended" do
+    publish_retention_changes(30, [ 90, first_of_march ], [ 30, first_of_march + 10.days ], [ 60, first_of_march + 20.days ])
+
+    kept = [ -1, 5, 15, 25 ].map { days_kept(first_of_march + it.days) }
+
+    expect(kept).to eq([ 90, 90, 60, 60 ])
+  end
+
+  it "gives a thing deleted at the very moment of a change the longer time" do
+    change = first_of_march + Rational(123_456, 1_000_000)
+    publish_retention_changes(90, [ 30, change ])
+
+    expect([ days_kept(change), days_kept(change + one_tick) ]).to eq([ 90, 30 ])
+  end
+
+  it "counts every one of several changes at the same moment" do
+    publish_retention_changes(30, [ "forever", first_of_march ], [ 60, first_of_march ], [ 30, first_of_march ])
+
+    expect([ days_kept(first_of_march), days_kept(first_of_march + one_tick) ]).to eq([ "forever", 30 ])
+  end
+
+  it "counts whole days on the app's clock when the hour changes, and the exact moment of a change in any zone" do
+    publish_retention_changes(90, [ 30, first_of_march ])
+
+    kept = Time.use_zone("America/New_York") do
+      [ first_of_march, first_of_march + one_tick ].map { days_kept(it.in_time_zone) }
+    end
+
+    expect(kept).to eq([ 90, 30 ])
+  end
+
+  it "no longer looks at the deploy setting once a time is published" do
+    publish_retention_changes(90, [ 30, first_of_march ])
+    unset = described_class.promises({})
+
+    others = [ "7", "never", "30d" ].map { { "DELETED_RETENTION_DAYS" => it } }
+
+    expect(others.map { described_class.promises(it) }).to all(eq(unset))
+    expect(others.map { described_class.problem(it) }).to all(be_nil)
+    expect(unset.first.days).to eq(90)
+  end
+
+  it "says nothing is wrong when forever is published" do
+    publish_retention("forever", before: 30, at: first_of_march)
+
+    expect(described_class.problem).to be_nil
+  end
+
+  it "lets nothing go when any stored time can't be read, and says where it is" do
+    project = create(:project).tap { it.update_columns(discarded_at: first_of_march) }
+    publish_retention(30, before: "a while", at: first_of_march, policy: "privacy")
+    publish_retention(30, before: 30, at: second_of_march, policy: "privacy")
+
+    expect(described_class.promises).to eq([ described_class::Promise.new(days: nil, ended_at: nil) ])
+    expect(due?(project, at: first_of_march + 50.years)).to be(false)
+    expect(described_class.problem).to include("version 1 of privacy", '"a while"')
+  end
+
+  it "can't read settings that are broken, a missing time, or no time at all" do
+    version = create(:policy_version, settings: {})
+    broken = [ "{", "null", "[]", '"deleted_after"', '{"deleted_after":null}', '{"deleted_after":{}}', '{"deleted_after":{"days":30}}',
+      '{"deleted_after":{"days":0,"before":30}}', '{"deleted_after":{"days":"30","before":30}}' ]
+
+    unnoticed = broken.reject do |settings|
+      PolicyVersion.where(id: version.id).update_all([ "settings = ?", settings ])
+      described_class.promises.map(&:to_h) == [ { days: nil, ended_at: nil } ] && described_class.problem
+    end
+
+    expect(unnoticed).to be_empty
+  end
+
+  it "makes nothing due when there are no promises at all" do
+    project = create(:project).tap { it.update_columns(discarded_at: 1.year.ago) }
+
+    due = Project.where(described_class.due(Project.arel_table[:discarded_at], []))
+
+    expect(due).not_to include(project)
+  end
+
+  it "reads the stored times from the database every time, and never the text of a policy" do
+    publish_retention(90, before: 30, at: first_of_march)
+    reads = []
+    record = ->(*, payload) { reads << payload[:sql] if payload[:sql].include?("policy_versions") && !payload[:cached] }
+
+    PolicyVersion.cache do
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") { 2.times { described_class.promises } }
+    end
+
+    expect(reads.size).to eq(2)
+    expect(reads.join).not_to match(/\*|sections|facts|note/)
   end
 end
