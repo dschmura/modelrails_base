@@ -25,6 +25,24 @@
 
   <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.advice") %>
 
+  <% differs = edit.app_changes %>
+  <% if differs.values.any?(&:any?) %>
+    <%= ui :alert, tone: :warning, role: :note, title: t("operations.policies.form.differs.title") do |alert| %>
+      <% alert.with_alert_description do %>
+        <p><%= t("operations.policies.form.differs.since", number: based_on) %></p>
+        <ul class="my-2 list-disc space-y-1 pl-4">
+          <% differs.each do |kind, headings| %>
+            <% headings.each do |heading| %>
+              <li><%= t("operations.policies.form.differs.#{kind}", heading: heading) %></li>
+            <% end %>
+          <% end %>
+        </ul>
+        <%= ui :link, t("operations.policies.form.read_newer", number: based_on), external: true,
+              href: operations_policy_version_path(edit.document, based_on) %>
+      <% end %>
+    <% end %>
+  <% end %>
+
   <% edit.sections.each do |section| %>
     <%= render "operations/policies/versions/section", section: section,
           error: mistakes_in.("#{section.key}_section"), text_error: mistakes_in.("#{section.key}_own_text") %>

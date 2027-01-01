@@ -148,6 +148,35 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
   end
 
+  describe "what the app changed since the current version" do
+    def publish_sections(sections) = create(:policy_version, number: 4, sections: sections)
+
+    def standard_sections = PolicyDocument.find("code_of_conduct").standard_version.sections
+
+    it "names each section that changed, before the sections, with a link to the version" do
+      _, second, *rest = standard_sections
+      photos = second.merge("key" => "photos", "heading" => "Photos")
+      version = publish_sections([ second.merge("html" => "<p>Old words.</p>"), *rest, photos ])
+
+      note = show.find("[role=note]:has(~ div fieldset)", text: words("differs.title"))
+
+      expect(note).to have_text(words("differs.since", number: 4))
+      expect(note.all("li").map(&:text)).to eq([
+        words("differs.reworded", heading: second_section.heading),
+        words("differs.added", heading: first_section.heading),
+        words("differs.removed", heading: "Photos")
+      ])
+      expect(note).to have_css("a[target=_blank][href='#{operations_policy_version_path(version.document, version)}']",
+        text: words("read_newer", number: 4))
+    end
+
+    it "says nothing when the app changed nothing" do
+      publish_sections(standard_sections)
+
+      expect(show).to have_no_text(words("differs.title"))
+    end
+  end
+
   describe "a draft kept in the browser" do
     it "is kept for the policy, and while someone types in an editor" do
       form = show.find("form")

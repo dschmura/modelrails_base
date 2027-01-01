@@ -355,7 +355,11 @@ RSpec.describe "Operations policies", type: :request do
       plain = open_editor
 
       expect(earlier).to have_css("[role=note]", text: I18n.t("operations.policies.versions.new.from", number: 1))
-      [ current, plain ].each { |page| expect(page).to have_css("[role=note]", count: 1) }
+      [ current, plain ].each do |page|
+        expect(page).to have_no_text(I18n.t("operations.policies.versions.new.from", number: 2))
+        expect(page).to have_css("[role=note]", text: I18n.t("operations.policies.form.differs.title"))
+      end
+      expect(earlier).to have_no_text(I18n.t("operations.policies.form.differs.title"))
     end
 
     it "is not found for a policy or a version that doesn't exist, or by someone who isn't an operator" do
@@ -432,6 +436,22 @@ RSpec.describe "Operations policies", type: :request do
       expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.empty", heading: heading) ])
       expect(fields_in(page)).to eq(fields)
       expect(PolicyVersion.count).to eq(1)
+    end
+
+    it "still says what the app changed after a refusal, and leaves out what the operator changed" do
+      sign_in_agreed_operator
+      reworded, typed, *rest = PolicyDocument.find("code_of_conduct").standard_version.sections
+      publish(1, sections: [ reworded.merge("html" => "<p>Old words.</p>"), typed, *rest ])
+      fields = fields_in(open_form).merge(
+        "policy_edit[sections_attributes][#{typed["key"]}][choice]" => "own",
+        "policy_edit[sections_attributes][#{typed["key"]}][own_text]" => "<p>Typed.</p>"
+      )
+
+      page = send_form(fields)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      note = page.find("[role=note]", text: I18n.t("operations.policies.form.differs.title"))
+      expect(note.all("li").map(&:text)).to eq([ I18n.t("operations.policies.form.differs.reworded", heading: reworded["heading"]) ])
     end
 
     it "counts the mistakes in the tab" do
