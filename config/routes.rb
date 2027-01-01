@@ -244,6 +244,9 @@ Rails.application.routes.draw do
     end
   end
 
+  # Before the app's own routes, whose pages used to hold this address.
+  get "privacy", to: "policies#show", as: :privacy_policy, defaults: { key: "privacy" }
+
   # Fork seam: product routes (root, marketing pages, your features) live in
   # the fork-owned config/routes/app.rb. See /docs/developer/forking.
   draw(:app)
