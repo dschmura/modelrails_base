@@ -63,6 +63,11 @@ function blank(field, value) {
   return body.textContent.trim() === "" && !body.querySelector("action-text-attachment, img, hr")
 }
 
+// Sent to sign in, or to another page that had to come first: the redirect succeeded, and nothing was saved.
+function refused({ fetchResponse }) {
+  return fetchResponse?.header("X-Form-Refused") === "1"
+}
+
 export function validDraftShape(draft) {
   if (typeof draft !== "object" || draft === null) return false
   if (typeof draft.savedAt !== "number") return false
@@ -266,6 +271,7 @@ export default class extends Controller {
 
   submitEnd(event) {
     if (event.target !== this.element) return
+    if (refused(event.detail)) return
     if (event.detail.success) {
       this.dropDraft()
       // The form may stay on the page, and what is typed next needs a draft again.

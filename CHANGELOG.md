@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.01-4
+
+### Fixed
+
+- Words typed in a form with a draft are no longer lost when the session has ended by the time it is sent. They are offered back after signing in.
+
 ## v2027.01.01-3
 
 ### Fixed
