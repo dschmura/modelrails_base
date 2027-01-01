@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe Purgeable do
-  def cutoff = 30.days.ago
+  include RetentionPromises
 
   def workspace_of(record)
     case record
@@ -21,27 +21,48 @@ RSpec.describe Purgeable do
 
   [ Resource, Project, Workspace ].each do |model|
     describe model.name do
-      it "finds only what was deleted before the cutoff" do
+      it "finds only what was deleted longer ago than promised" do
         factory = model.model_name.singular.to_sym
         old = deleted(factory, 31.days)
         deleted(factory, 29.days)
         create(factory)
 
-        expect(model.purgeable(cutoff)).to contain_exactly(old)
+        expect(model.purgeable).to contain_exactly(old)
       end
 
       it "destroys it" do
         record = deleted(model.model_name.singular.to_sym, 31.days)
 
-        expect(record.purge!(before: cutoff)).to be(true)
+        expect(record.purge!).to be(true)
         expect(model.exists?(record.id)).to be(false)
+      end
+
+      it "keeps one that a longer time, published after it was found, still protects" do
+        record = deleted(model.model_name.singular.to_sym, 31.days)
+        publish_retention(90, before: 30, at: 1.minute.ago)
+
+        expect(record.purge!).to be(false)
+        expect(model.exists?(record.id)).to be(true)
+      end
+
+      it "finds what every promise has run out for, in one query on the records" do
+        factory = model.model_name.singular.to_sym
+        _protected_still, over, later = [ 80, 91, 31 ].map { deleted(factory, it.days) }
+        publish_retention(30, before: 90, at: 40.days.ago)
+        statements = []
+        record = ->(*, payload) { statements << payload[:sql] if payload[:sql].include?(%(FROM "#{model.table_name}")) }
+
+        found = ActiveSupport::Notifications.subscribed(record, "sql.active_record") { model.purgeable.to_a }
+
+        expect(found).to contain_exactly(over, later)
+        expect(statements.size).to eq(1)
       end
 
       it "keeps one brought back after it was found" do
         record = deleted(model.model_name.singular.to_sym, 31.days)
         model.find(record.id).undiscard!
 
-        expect(record.purge!(before: cutoff)).to be(false)
+        expect(record.purge!).to be(false)
         expect(model.exists?(record.id)).to be(true)
       end
 
@@ -49,7 +70,7 @@ RSpec.describe Purgeable do
         record = deleted(model.model_name.singular.to_sym, 31.days)
         Workspace.find(workspace_of(record).id).suspend!
 
-        expect(record.purge!(before: cutoff)).to be(false)
+        expect(record.purge!).to be(false)
         expect(model.exists?(record.id)).to be(true)
       end
 
@@ -57,7 +78,7 @@ RSpec.describe Purgeable do
         record = deleted(model.model_name.singular.to_sym, 31.days)
         model.find(record.id).destroy!
 
-        expect(record.purge!(before: cutoff)).to be(false)
+        expect(record.purge!).to be(false)
       end
     end
   end
@@ -66,7 +87,7 @@ RSpec.describe Purgeable do
     workspace = deleted(:workspace, 31.days)
     allow_any_instance_of(Workspace).to receive(:home?).and_return(true)
 
-    expect(workspace.purge!(before: cutoff)).to be(false)
+    expect(workspace.purge!).to be(false)
   end
 
   it "takes a project's documents each in a write of its own, so the first stays gone when the second fails" do
@@ -78,10 +99,50 @@ RSpec.describe Purgeable do
       destroy.call
     end
 
-    expect { project.purge!(before: cutoff) }.to raise_error(ActiveRecord::RecordNotDestroyed)
+    expect { project.purge! }.to raise_error(ActiveRecord::RecordNotDestroyed)
 
     expect(Resource.where(project_id: project.id)).to contain_exactly(second)
     expect(Resource.exists?(first.id)).to be(false)
+  end
+
+  it "finds nothing when handed no promises" do
+    deleted(:project, 1.year)
+
+    expect(Project.purgeable([])).to be_empty
+  end
+
+  it "keeps to the records it is asked about" do
+    project = deleted(:project, 31.days)
+    deleted(:project, 31.days)
+
+    expect(project.workspace.projects.purgeable).to contain_exactly(project)
+  end
+
+  it "reads the promises again once its transaction is open, past the copy a job keeps" do
+    project = deleted(:project, 31.days)
+    seen = []
+    record = ->(*, payload) { seen << payload.values_at(:sql, :cached) }
+
+    PolicyVersion.cache do
+      DeletedRetention.promises
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") { project.purge! }
+    end
+
+    opened = seen.index { |sql, _cached| sql.start_with?("SAVEPOINT") }
+    expect(seen[opened + 1]).to match([ /\ASELECT .*FROM "policy_versions"/, be_falsey ])
+    expect(seen[opened + 2].first).to match(/\ASELECT .*FROM "projects"/)
+  end
+
+  it "keeps the documents it hasn't reached when a longer time is published halfway" do
+    project = deleted(:project, 31.days)
+    first, second = Array.new(2) { create(:resource, project:) }
+    allow_any_instance_of(Resource).to receive(:destroy!).and_wrap_original do |destroy|
+      destroy.call.tap { publish_retention(90, before: 30, at: Time.current) }
+    end
+
+    expect(project.purge!).to be(false)
+
+    expect([ first, second, project ].map { it.class.exists?(it.id) }).to eq([ false, true, true ])
   end
 
   it "keeps the documents of a project brought back after it was found" do
@@ -89,7 +150,7 @@ RSpec.describe Purgeable do
     resource = create(:resource, project:)
     Project.find(project.id).undiscard!
 
-    project.purge!(before: cutoff)
+    project.purge!
 
     expect(Resource.exists?(resource.id)).to be(true)
   end

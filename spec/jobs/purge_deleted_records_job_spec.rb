@@ -3,6 +3,7 @@ require "rails_helper"
 RSpec.describe PurgeDeletedRecordsJob do
   include ActiveJob::TestHelper
   include StoredFileFixtures
+  include RetentionPromises
 
   def delete_long_ago(record) = record.tap { it.update_columns(discarded_at: 1.year.ago) }
 
@@ -10,6 +11,18 @@ RSpec.describe PurgeDeletedRecordsJob do
     resource = create(:resource, project:, **attributes)
     [ resource, ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: resource.resourceable) ]
   end
+
+  def deleted_at(time, factory = :project) = create(factory).tap { it.update_columns(discarded_at: time) }
+
+  # Which of them are still there once the daily job has run that many days after each was deleted.
+  def left_after(days, *records)
+    records.select do |record|
+      travel_to(record.discarded_at + days.days) { described_class.perform_now }
+      record.class.exists?(record.id)
+    end
+  end
+
+  def change = Time.utc(2027, 3, 1, 12)
 
   def set_retention(value) = stub_const("ENV", ENV.to_h.merge("DELETED_RETENTION_DAYS" => value))
 
@@ -99,6 +112,131 @@ RSpec.describe PurgeDeletedRecordsJob do
   it "removes nothing when the setting can't be read, and reports it" do
     project = delete_long_ago(create(:project))
     set_retention("30d")
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    expect(Project.exists?(project.id)).to be(true)
+    expect(Rails.error).to have_received(:report).with(an_instance_of(DeletedRetention::Unreadable), hash_including(handled: true)).once
+  end
+
+  [ :resource, :project, :workspace ].each do |factory|
+    it "keeps a #{factory} deleted the day before 90 days became 30 for its 90 days, and one deleted the day after for 30" do
+      publish_retention_changes(90, [ 30, change ])
+      before, after = [ change - 1.day, change + 1.day ].map { deleted_at(it, factory) }
+
+      expect(left_after(30, after)).to eq([ after ])
+      expect(left_after(31, after)).to be_empty
+      expect(left_after(89, before)).to eq([ before ])
+      expect(left_after(90, before)).to eq([ before ])
+      expect(left_after(91, before)).to be_empty
+    end
+  end
+
+  it "gives everything 90 days once 30 days became 90" do
+    publish_retention_changes(30, [ 90, change ])
+    records = [ change - 1.day, change + 1.day ].map { deleted_at(it) }
+
+    expect(left_after(90, *records)).to eq(records)
+    expect(left_after(91, *records)).to be_empty
+  end
+
+  it "never removes what was deleted under forever, and removes what came after in 30 days" do
+    publish_retention_changes("forever", [ 30, change ])
+    before, after = [ change - 1.day, change + 1.day ].map { deleted_at(it) }
+
+    expect(left_after(31, after)).to be_empty
+    expect(left_after(20_000, before)).to eq([ before ])
+  end
+
+  it "loses nothing when 90 days became 30 and then 90 again the same day" do
+    publish_retention_changes(90, [ 30, change ], [ 90, change + 2.hours ])
+    records = [ -1, 1, 3 ].map { deleted_at(change + it.hours) }
+
+    expect(left_after(90, *records)).to eq(records)
+    expect(left_after(91, *records)).to be_empty
+  end
+
+  it "remembers a longer time that came and went" do
+    publish_retention_changes(30, [ 90, change ], [ 30, change + 10.days ], [ 60, change + 20.days ])
+    ninety = [ -1, 5 ].map { deleted_at(change + it.days) }
+    sixty = [ 15, 25 ].map { deleted_at(change + it.days) }
+
+    expect(left_after(60, *sixty)).to eq(sixty)
+    expect(left_after(61, *sixty)).to be_empty
+    expect(left_after(90, *ninety)).to eq(ninety)
+    expect(left_after(91, *ninety)).to be_empty
+  end
+
+  it "counts every one of several changes within a second, and the longer time at the moment of each" do
+    tick = Rational(1, 1_000_000)
+    publish_retention_changes(30, [ 90, change ], [ 60, change + tick ], [ 30, change + (2 * tick) ])
+    ninety, sixty, thirty = [ 1, 2, 3 ].map { deleted_at(change + (it * tick)) }
+
+    expect(left_after(31, thirty)).to be_empty
+    expect(left_after(60, sixty)).to eq([ sixty ])
+    expect(left_after(61, sixty)).to be_empty
+    expect(left_after(90, ninety)).to eq([ ninety ])
+  end
+
+  it "keeps its promises across a change of the clocks, in the app's own zone" do
+    Time.use_zone("America/New_York") do
+      publish_retention_changes(90, [ 30, change ])
+      before, after = [ change - 1.hour, change + 1.hour ].map { deleted_at(it) }
+
+      expect(left_after(30, after)).to eq([ after ])
+      expect(left_after(31, after)).to be_empty
+      expect(left_after(90, before)).to eq([ before ])
+      expect(left_after(91, before)).to be_empty
+    end
+  end
+
+  it "saves what it hasn't reached when a longer time is published while it runs" do
+    first, second = Array.new(2) { delete_long_ago(create(:project)) }
+    allow_any_instance_of(Project).to receive(:destroy!).and_wrap_original do |destroy|
+      destroy.call.tap { publish_retention("forever", before: 30, at: Time.current) }
+    end
+
+    described_class.perform_now
+
+    expect(Project.where(id: [ first.id, second.id ])).to contain_exactly(second)
+  end
+
+  it "takes a document deleted earlier along with its project, even one promised longer" do
+    publish_retention_changes("forever", [ 30, change ])
+    project = deleted_at(change + 1.day)
+    document = create(:resource, project:).tap { it.update_columns(discarded_at: change - 1.day) }
+
+    expect(left_after(30, project)).to eq([ project ])
+    expect(Resource.exists?(document.id)).to be(true)
+    expect(left_after(31, project)).to be_empty
+    expect(Resource.exists?(document.id)).to be(false)
+  end
+
+  it "keeps an earlier promise after the deploy setting is removed" do
+    set_retention("")
+    publish_retention_changes(90, [ 30, change ])
+    project = deleted_at(change - 1.day)
+
+    expect(left_after(90, project)).to eq([ project ])
+  end
+
+  it "removes nothing and reports nothing once forever is published, whatever the deploy setting says" do
+    project = delete_long_ago(create(:project))
+    set_retention("30d")
+    publish_retention("forever", before: 30, at: 1.day.ago)
+    allow(Rails.error).to receive(:report)
+
+    described_class.perform_now
+
+    expect(Project.exists?(project.id)).to be(true)
+    expect(Rails.error).not_to have_received(:report)
+  end
+
+  it "removes nothing when a published time can't be read, and reports it" do
+    project = delete_long_ago(create(:project))
+    publish_retention("soon", before: 30, at: 2.years.ago)
+    publish_retention(30, before: 30, at: 1.year.ago - 1.day)
     allow(Rails.error).to receive(:report)
 
     described_class.perform_now
