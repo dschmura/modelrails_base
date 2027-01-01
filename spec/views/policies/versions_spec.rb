@@ -138,7 +138,7 @@ RSpec.describe "How a policy version and its history look", type: :view do
     it "has an h2, to sit under the page's own title" do
       show([ publish(1) ])
 
-      expect(page).to have_css("h2", exact_text: words("history.heading_html", title: document.title), normalize_ws: true)
+      expect(page).to have_css("h2", exact_text: words("history.heading"), normalize_ws: true)
       expect(page).to have_css("h1, h2, h3, h4, h5, h6", count: 1)
     end
 

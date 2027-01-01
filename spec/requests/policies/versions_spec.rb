@@ -98,13 +98,37 @@ RSpec.describe "Reading a policy's published versions", type: :request do
       expect(page).to have_no_text(I18n.t("policy_documents.version.superseded"))
     end
 
-    it "says which version it is in the tab" do
+    it "says which version it is, in the tab and on the page" do
       document = code_of_conduct
       first = publish(1)
 
       page = read(policy_version_path(document, first))
 
       expect(page).to have_title("#{document.title} · #{number_of(first)}", exact: true)
+      expect(page).to have_css("main p", exact_text: number_of(first))
+    end
+
+    it "links an earlier one to the list and to the current one" do
+      document = code_of_conduct
+      first = publish(1)
+      publish(2)
+      third = publish(3)
+
+      page = read(policy_version_path(document, first))
+
+      expect(page).to have_link(I18n.t("policy_documents.version.all"), href: policy_versions_path(document))
+      expect(page).to have_link(I18n.t("policy_documents.version.current"), href: policy_version_path(document, third))
+    end
+
+    it "links the current one to the list, and not to itself" do
+      document = code_of_conduct
+      publish(1)
+      second = publish(2)
+
+      page = read(policy_version_path(document, second))
+
+      expect(page).to have_link(I18n.t("policy_documents.version.all"), href: policy_versions_path(document))
+      expect(page).to have_no_link(href: policy_version_path(document, second))
     end
 
     it "never names the publisher" do
@@ -116,6 +140,14 @@ RSpec.describe "Reading a policy's published versions", type: :request do
 
       expect(page).to have_text("Words 1")
       expect(response.body).not_to match(/Zebedee|Quill/)
+    end
+
+    it "is not found while nothing is published" do
+      document = code_of_conduct
+
+      get policy_version_path(document, 1)
+
+      expect(response).to have_http_status(:not_found)
     end
 
     it "is not found under a number nobody published" do
@@ -206,15 +238,24 @@ RSpec.describe "Reading a policy's published versions", type: :request do
 
     it "lets someone who hasn't finished onboarding read both" do
       document = code_of_conduct
-      allow(TenancyConfig).to receive(:none?).and_return(true)
       first = publish(1)
-      sign_in(create(:user, onboarded_at: nil, code_of_conduct_accepted_at: Time.current))
+      member = create(:user, onboarded_at: nil, code_of_conduct_accepted_at: Time.current)
+      sign_in(member)
+      # The check lets through anyone whose session isn't loaded yet, so it is loaded here.
+      allow(TenancyConfig).to receive(:none?) { Current.session ||= member.sessions.sole }
 
       get policy_versions_path(document)
       expect(response).to have_http_status(:ok)
 
       get policy_version_path(document, first)
       expect(response).to have_http_status(:ok)
+    end
+
+    it "leaves an address under /policies to an app that draws its own" do
+      names = Rails.application.routes.routes.map(&:name)
+
+      # The app draws root in its own file, which has to come before the template's policies.
+      expect(names.index("root")).to be < names.index("policy_versions")
     end
   end
 end

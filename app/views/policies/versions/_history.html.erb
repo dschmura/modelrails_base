@@ -2,9 +2,7 @@
 <%# Public pages render this, so it never names the publisher; a page for operators can, in the block. %>
 <% newest_first = versions.sort_by(&:number).reverse %>
 
-<h2 class="text-2xl font-semibold text-text-heading">
-  <%= t("policy_documents.history.heading_html", title: tag.span(document.title, lang: I18n.default_locale)) %>
-</h2>
+<h2 class="text-2xl font-semibold text-text-heading"><%= t("policy_documents.history.heading") %></h2>
 
 <% if newest_first.any? %>
   <ol role="list" class="mt-4 divide-y divide-border">
