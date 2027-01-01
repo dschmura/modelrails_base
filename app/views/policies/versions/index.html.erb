@@ -1,0 +1,11 @@
+<% content_for(:title) { t("policy_documents.history.heading_html", title: @document.title) } %>
+
+<section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <% if agreement_owed? %>
+    <%= link_to t("policy_documents.agreement.read"), code_of_conduct_path,
+          class: "mb-6 inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+  <% end %>
+
+  <%= tag.h1 @document.title, lang: I18n.default_locale, class: "mb-10 text-4xl font-bold text-text-heading" %>
+  <%= render "policies/versions/history", versions: @versions, path: ->(version) { policy_version_path(@document, version) } %>
+</section>

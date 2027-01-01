@@ -243,6 +243,12 @@ Rails.application.routes.draw do
   # the fork-owned config/routes/app.rb. See /docs/developer/forking.
   draw(:app)
 
+  # After the fork's routes, so an app's own /policies page comes first.
+  resources :policies, param: :key, only: [] do
+    resources :versions, only: %i[index show], module: :policies,
+      param: :number, constraints: { number: /[1-9]\d*/ }, format: false
+  end
+
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "health#show", as: :rails_health_check

@@ -501,6 +501,25 @@ RSpec.describe PolicyEdit do
       expect(version.agreement_since).to eq(User.code_of_conduct_revised_on.in_time_zone)
     end
 
+    it "keeps today's date when a first version asks nobody on the day the standard wording is dated" do
+      freeze_time
+      allow(User).to receive(:code_of_conduct_revised_on).and_return(Date.current)
+      edit = publishable_edit(agreement: "nobody")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version.agreement_since).to eq(Time.current.beginning_of_day)
+    end
+
+    it "counts every agreement when a first version asks nobody and the standard wording is dated ahead" do
+      allow(User).to receive(:code_of_conduct_revised_on).and_return(Date.tomorrow)
+      edit = publishable_edit(agreement: "nobody")
+
+      version = edit.publish(by: create(:user))
+
+      expect(version.agreement_since).to eq(Time.zone.at(0))
+    end
+
     it "counts from publishing when a first version asks nobody and the standard wording has no date" do
       allow(User).to receive(:code_of_conduct_revised_on).and_return(nil)
       edit = publishable_edit(agreement: "nobody")
@@ -600,7 +619,7 @@ RSpec.describe PolicyEdit do
       row = ActivityLog.find_by!(action: "policy.published")
       expect(row).to have_attributes(
         actor: operator, actor_name: "Ana Ruiz", trackable: version, visibility: "admin", workspace_id: nil,
-        metadata: { "changes" => { I18n.t("policy_documents.code_of_conduct.title") => [ 1, 2 ] } }
+        metadata: { "changes" => { I18n.t("code_of_conducts.show.title") => [ 1, 2 ] } }
       )
       expect(ActivityLog.for_operations_feed).to include(row)
       expect(ActivityLog.for_workspace_feed(workspace, projects: Project.all)).not_to include(row)
