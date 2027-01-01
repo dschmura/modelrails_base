@@ -9,9 +9,9 @@ require "rails_helper"
 RSpec.describe "Code smell: every locale interpolation token is supplied" do
   caller_supplied = %w[
     accepter action added_user_name address app_name cap caption contact count current date days
-    decliner_email device duration email file_type first_name from hours_remaining initials
-    invitee_email inviter kind limit link max member metric minutes mode name
-    names new_email new_role nickname os percent period phrase place project_name
+    decliner_email device duration email file_type first_name from heading hours_remaining initials
+    invitee_email inviter kind limit link marker max member metric minutes mode name
+    names new_email new_role nickname number os percent period phrase place project_name
     provider query relative role sender sent shown size skipped summary time title to
     used user_name workspace_name zone
   ] # caption: the PDF card's link in app/views/stored_files/_stored_file.html.erb

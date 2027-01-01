@@ -3,3 +3,13 @@ en:
     code_of_conduct:
       title: "Code of conduct"
       about: "About this code"
+    policy_edit:
+      no_sections: "Keep at least one section."
+      empty: "%{heading} is empty. Write something, or switch the section off."
+      unknown_word: "%{heading} mentions %{marker}, which the app doesn't know."
+      unreadable: "%{heading} can't be read. Paste it again as plain text."
+      too_long: "%{heading} is too long. Make it shorter."
+      no_note: "Say what changed. Everyone can read this."
+      no_agreement: "Choose whether people are asked to agree again."
+      published_since: "%{name} published version %{number} on %{date}. Publishing now replaces it."
+      someone: "Someone"
