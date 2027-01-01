@@ -110,7 +110,6 @@ en:
         active: "Active"
         deactivated: "Deactivated"
         actions: "Actions"
-        edit_role: "Edit role"
         edit_role_aria: "Edit role for %{name}"
         deactivate: "Deactivate"
         deactivate_aria: "Deactivate %{name}"
