@@ -349,19 +349,33 @@ the server (`bin/kamal console`):
    DeletedRetention.problem
    ```
 
-2. Write both times again, here for version 3 of the privacy policy. `days` is
-   how long that version told people deleted things are kept, and `before` is
-   how long they were kept until then. Each is a whole number of days or
-   `"forever"`:
+2. Look at what every version holds. `days` is how long that version told people
+   deleted things are kept, and `before` is how long they were kept until then.
+   Each is a whole number of days or `"forever"`:
+
+   ```ruby
+   PolicyVersion.of("privacy").order(:number).pluck(:number, :settings)
+   ```
+
+   Keep whichever of the two you can still read in the broken version, and
+   replace only the other. When a version in between was removed, the broken
+   version's own `before` is the only record of what that one promised.
+
+   - **`days`:** use the `before` of the version just after it, if that can be
+     read and no number is missing between them. Otherwise use what the
+     version's own page says.
+   - **`before`:** use the `days` of the version just before it, if that can be
+     read and no number is missing between them.
+   - **Neither:** write `"forever"`. A time that is too short deletes things
+     people were told would be kept.
+
+   Here version 2 was removed, and version 3 still had its `before` of 90:
 
    ```ruby
    PolicyVersion.of("privacy").where(number: 3)
-     .update_all(settings: { "deleted_after" => { "days" => 90, "before" => 30 } })
+     .update_all(settings: { "deleted_after" => { "days" => 30, "before" => 90 } })
    ```
 
-   Read `days` from the version's own page, and `before` from the version
-   published before it. If you can't find one out, write `"forever"`: a time
-   that is too short deletes things people were told would be kept.
 3. Ask for the problem again. When the answer is `nil`, the purge starts again
    at its next run, and an operator can publish.
 
