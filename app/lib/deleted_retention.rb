@@ -18,9 +18,10 @@ module DeletedRetention
   end
 
   Stored = Data.define(:policy, :number, :settings, :published_at) do
-    def time? = !settings.is_a?(Hash) || settings.key?("deleted_after")
+    # Any setting counts, so one under a misspelled name is found and can't be read.
+    def time? = settings != {}
 
-    def readable? = settings.is_a?(Hash) && PolicyVersion.deleted_after?(settings["deleted_after"])
+    def readable? = settings.is_a?(Hash) && settings.keys == %w[deleted_after] && PolicyVersion.deleted_after?(settings["deleted_after"])
 
     def days = in_days("days")
 
