@@ -131,6 +131,18 @@ RSpec.describe "Reading a policy's published versions", type: :request do
       expect(page).to have_no_link(href: policy_version_path(document, second))
     end
 
+    it "reads the current one once, however many came before" do
+      document = code_of_conduct
+      first = publish(1)
+      publish(2)
+      publish(3)
+
+      queries = count_queries_touching("policy_versions") { read(policy_version_path(document, first)) }
+
+      expect(response).to have_http_status(:ok)
+      expect(queries).to eq(2)
+    end
+
     it "never names the publisher" do
       document = code_of_conduct
       first = publish(1, publisher: create(:user, first_name: "Zebedee", last_name: "Quill"))
@@ -206,6 +218,33 @@ RSpec.describe "Reading a policy's published versions", type: :request do
         expect(response).to have_http_status(:ok)
         expect(page).to have_css("h1", exact_text: document.title)
         expect(page).to have_no_button(I18n.t("navigation.sign_out"), exact: true)
+      end
+    end
+
+    it "gives someone who still has to agree a way back to the page where they can" do
+      document = code_of_conduct
+      first = publish(1)
+      sign_in(create(:user))
+
+      [ policy_versions_path(document), policy_version_path(document, first) ].each do |path|
+        page = read(path)
+
+        expect(page.find("main")).to have_link(I18n.t("code_of_conducts.show.title"), href: code_of_conduct_path)
+      end
+    end
+
+    it "leaves that link out for a visitor and for someone who has agreed" do
+      document = code_of_conduct
+      first = publish(1)
+      paths = [ policy_versions_path(document), policy_version_path(document, first) ]
+
+      as_visitor = paths.map { |path| read(path) }
+      sign_in(create(:user, code_of_conduct_accepted_at: Time.current))
+      as_member = paths.map { |path| read(path) }
+
+      (as_visitor + as_member).each do |page|
+        expect(page).to have_css("h1", exact_text: document.title)
+        expect(page.find("main")).to have_no_link(href: code_of_conduct_path)
       end
     end
 

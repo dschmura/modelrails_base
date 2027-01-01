@@ -16,7 +16,8 @@ module Policies
 
     def show
       @version = published.find_by!(number: params[:number])
-      @superseded = @version.number < published.maximum(:number)
+      @current = PolicyVersion.current(@document.key)
+      @superseded = @version.number < @current.number
     end
 
     private
