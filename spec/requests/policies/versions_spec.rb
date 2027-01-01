@@ -187,6 +187,23 @@ RSpec.describe "Reading a policy's published versions", type: :request do
       expect(page).to have_button(I18n.t("navigation.sign_out"), exact: true)
     end
 
+    it "keeps it, and their theme, on a policy of another kind while nobody is asked to agree" do
+      code_of_conduct(required: false)
+      another = PolicyDocument.new("another", { "sections" => {} })
+      allow(another).to receive(:title).and_return("Another policy")
+      allow(PolicyDocument).to receive(:find).with("another").and_return(another)
+      publish(1, policy: "another")
+      member = create(:user)
+      member.preferences!.update!(theme: "dark")
+      sign_in(member)
+
+      page = read(policy_versions_path("another"))
+
+      expect(page).to have_css("h1", exact_text: "Another policy")
+      expect(page).to have_button(I18n.t("navigation.sign_out"), exact: true)
+      expect(page).to have_css("html[data-theme-theme-value=dark]")
+    end
+
     it "lets someone who hasn't finished onboarding read both" do
       document = code_of_conduct
       allow(TenancyConfig).to receive(:none?).and_return(true)
