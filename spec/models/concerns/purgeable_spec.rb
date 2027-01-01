@@ -154,4 +154,34 @@ RSpec.describe Purgeable do
 
     expect(Resource.exists?(resource.id)).to be(true)
   end
+
+  describe "what is kept forever" do
+    def kept_forever(*records) = Project.kept_forever.where(id: records.map(&:id))
+
+    it "is nothing while every time was a number of days" do
+      project = deleted(:project, 10.days)
+      publish_retention(30, before: 90, at: 1.day.ago)
+
+      expect(kept_forever(project)).to be_empty
+    end
+
+    it "is everything deleted while forever is in force, and nothing that isn't deleted" do
+      project = deleted(:project, 10.days)
+      publish_retention("forever", before: 30, at: 1.day.ago)
+
+      expect(kept_forever(project, create(:project))).to contain_exactly(project)
+    end
+
+    it "is what was deleted before forever last ended, and agrees with what is never due" do
+      publish_retention("forever", before: 30, at: 30.days.ago)
+      publish_retention(30, before: "forever", at: 20.days.ago)
+      publish_retention(7, before: 30, at: 5.days.ago)
+      projects = [ 40, 25, 19, 1 ].map { deleted(:project, it.days) }
+
+      found = kept_forever(*projects)
+
+      expect(found).to match_array(projects.first(2))
+      travel_to(200.years.from_now) { expect(Project.purgeable).to match_array(projects.last(2)) }
+    end
+  end
 end

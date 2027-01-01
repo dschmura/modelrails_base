@@ -5,6 +5,7 @@ module Purgeable
 
   included do
     scope :purgeable, ->(promises = DeletedRetention.promises) { discarded.where(DeletedRetention.due(arel_table[:discarded_at], promises)) }
+    scope :kept_forever, -> { discarded.where(DeletedRetention.kept_forever(arel_table[:discarded_at])) }
   end
 
   # Whether it was destroyed.

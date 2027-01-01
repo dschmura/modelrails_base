@@ -293,4 +293,31 @@ RSpec.describe DeletedRetention do
     expect(reads.size).to eq(2)
     expect(reads.join).not_to match(/\*|sections|facts|note/)
   end
+
+  describe "the deploy setting once a version holds a time" do
+    def unused(value) = described_class.unused_setting({ "DELETED_RETENTION_DAYS" => value }.compact)
+
+    it "is in use while nothing is published" do
+      expect([ nil, "45", "never", "soon" ].map { unused(it) }).to all(be_nil)
+    end
+
+    it "is named when it says something else, or can't be read" do
+      publish_retention(60, before: 30, at: 1.day.ago)
+
+      expect([ nil, " ", "60", " 60 " ].map { unused(it) }).to all(be_nil)
+      expect([ "45", "never", "soon" ].map { unused(it) }).to eq([ "45", "never", "soon" ])
+    end
+
+    it "tells forever from a value it can't read" do
+      publish_retention("forever", before: 30, at: 1.day.ago)
+
+      expect([ unused("never"), unused("soon"), unused("30") ]).to eq([ nil, "soon", "30" ])
+    end
+
+    it "is named while the published time can't be read either" do
+      publish_retention("x", before: 30, at: 1.day.ago)
+
+      expect([ unused("soon"), unused("30") ]).to eq([ "soon", "30" ])
+    end
+  end
 end
