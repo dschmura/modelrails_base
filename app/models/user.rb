@@ -149,9 +149,14 @@ class User < ApplicationRecord
     I18n.t("code_of_conduct.revised_on").to_date
   end
 
-  # Asked again once the words are revised; see config/locales/en/code_of_conduct.en.yml.
+  # While nothing is published, the date in config/locales/en/code_of_conduct.en.yml decides, by the day.
   def accepted_code_of_conduct?
-    code_of_conduct_accepted_at.present? && code_of_conduct_accepted_at.to_date >= self.class.code_of_conduct_revised_on
+    return false unless code_of_conduct_accepted_at
+
+    _number, since = PolicyVersion.agreement_in_force("code_of_conduct")
+    return code_of_conduct_accepted_at >= since if since
+
+    code_of_conduct_accepted_at.to_date >= self.class.code_of_conduct_revised_on
   end
 
   def accept_code_of_conduct!

@@ -86,4 +86,100 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("0")
     end
   end
+
+  describe "who is asked to agree" do
+    def open_settings(required: true)
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(required)
+      get edit_settings_profile_path
+    end
+
+    def noon_on_the_day_it_was_revised = User.code_of_conduct_revised_on.in_time_zone + 12.hours
+
+    def publish_asking(agreement)
+      edit = PolicyEdit.start(PolicyDocument.find("code_of_conduct"))
+      edit.assign_attributes(agreement: agreement, note: "Clearer words")
+      edit.publish(by: create(:user)) || raise(edit.errors.full_messages.to_sentence)
+    end
+
+    def member_who_just_agreed = create(:user, code_of_conduct_accepted_at: Time.current)
+
+    def reads_of_versions
+      reads = []
+      record = ->(event) { reads << event.payload[:sql] if event.payload[:sql].include?("policy_versions") && !event.payload[:cached] }
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") { yield }
+      reads
+    end
+
+    it "stops someone who had agreed when everyone is asked, until they agree again" do
+      travel_to noon_on_the_day_it_was_revised
+      sign_in(member_who_just_agreed)
+      travel 1.hour
+      publish_asking("everyone")
+
+      open_settings
+      expect(response).to redirect_to(code_of_conduct_path)
+
+      patch code_of_conduct_path
+      open_settings
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "asks twice when everyone is asked twice in one day" do
+      travel_to noon_on_the_day_it_was_revised
+      sign_in(create(:user))
+      publish_asking("everyone")
+      open_settings
+      patch code_of_conduct_path
+      travel 1.hour
+      publish_asking("everyone")
+
+      open_settings
+      expect(response).to redirect_to(code_of_conduct_path)
+
+      patch code_of_conduct_path
+      open_settings
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "lets someone who had agreed carry on when nobody is asked" do
+      travel_to noon_on_the_day_it_was_revised
+      sign_in(member_who_just_agreed)
+      travel 1.hour
+      publish_asking("nobody")
+
+      open_settings
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "still asks someone who never agreed, though the version asks nobody" do
+      sign_in(create(:user))
+      publish_asking("nobody")
+
+      open_settings
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "reads the versions once for a page, and not their words" do
+      publish_asking("everyone")
+      sign_in(member_who_just_agreed)
+
+      reads = reads_of_versions { open_settings }
+
+      expect(response).to have_http_status(:ok)
+      expect(reads.size).to eq(1)
+      expect(reads.first).not_to match(/sections|\*/)
+    end
+
+    it "reads no versions while the setting is off" do
+      publish_with_opening("Be kind.", number: 1)
+      sign_in(member_who_just_agreed)
+
+      reads = reads_of_versions { open_settings(required: false) }
+
+      expect(response).to have_http_status(:ok)
+      expect(reads).to be_empty
+    end
+  end
 end
