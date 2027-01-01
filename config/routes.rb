@@ -237,6 +237,7 @@ Rails.application.routes.draw do
         resource :decline,   only: :create
       end
     end
+    resources :policies, param: :key, only: :index
   end
 
   # Fork seam: product routes (root, marketing pages, your features) live in
