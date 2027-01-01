@@ -217,6 +217,15 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "asks for plain text when the parser could still read the HTML but cleaning it would be slow" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        submit(edit, "help", choice: "own", own_text: "#{"<i>" * 31}Deep")
+
+        expect(mistakes_in(edit)).to eq([ [ :base, message("unreadable", heading: "Help"), "help_own_text" ] ])
+      end
+    end
+
     it "asks for plain text in a switched-off section too, because its text is kept" do
       in_the_club do
         edit = described_class.start(club_document)

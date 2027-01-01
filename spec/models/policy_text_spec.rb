@@ -279,6 +279,37 @@ RSpec.describe PolicyText do
     end
   end
 
+  describe "text nested inside itself" do
+    def nested(levels, tag = "i") = "#{"<#{tag}>" * levels}Deep#{"</#{tag}>" * levels}"
+
+    it "is read up to 30 levels deep" do
+      expect(html_of(nested(30, "em"))).to eq(nested(30, "em"))
+    end
+
+    it "is refused any deeper, before the slow cleaning" do
+      allow(described_class::Scrubber).to receive(:new).and_call_original
+
+      %i[to_html blank? unknown_markers facts_used].each do |question|
+        expect { text_of("<p>First</p>#{nested(31)}").public_send(question) }.to raise_error(ArgumentError, /30 levels/)
+      end
+
+      expect(described_class::Scrubber).not_to have_received(:new)
+    end
+
+    it "is refused inside what would be removed anyway" do
+      expect { html_of("<svg>#{nested(30, "g")}</svg>") }.to raise_error(ArgumentError)
+    end
+
+    it "is far from the limit in a list five levels deep, as word processors paste it" do
+      source = "<b>#{"<ul><li><p><span>One</span></p>" * 5}#{"</li></ul>" * 5}</b>"
+
+      html = html_of(source)
+
+      expect(html.scan("<ul>").size).to eq(5)
+      expect(html).to include("<p>One</p>")
+    end
+  end
+
   describe "#blank?" do
     [ nil, "", " \n ", "<p><br></p>", "<p>&nbsp;</p>", "<p>\u200B\u200D\u2060\uFEFF</p>", "<ul><li></li></ul>",
       "<script>alert(1)</script>", '<p><img src="x"></p>' ].each do |source|

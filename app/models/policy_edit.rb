@@ -156,7 +156,7 @@ class PolicyEdit
     text = PolicyText.new(section.source)
     empty = text.blank?
     unknown = text.unknown_markers
-  rescue ArgumentError # The parser refuses very deep nesting and hundreds of attributes.
+  rescue ArgumentError # PolicyText refuses deep nesting, and its parser refuses hundreds of attributes.
     add_to_section(section, I18n.t("policy_documents.policy_edit.unreadable", heading: section.heading))
   else
     return unless section.shown?
