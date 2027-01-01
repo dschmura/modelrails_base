@@ -9,7 +9,7 @@
       <%= link_to t("policy_documents.version.current"), policy_version_path(@document, @current), class: link_style %>
     <% end %>
     <% if agreement_owed? %>
-      <%= link_to t("code_of_conducts.show.title"), code_of_conduct_path, class: link_style %>
+      <%= link_to t("policy_documents.agreement.read"), code_of_conduct_path, class: link_style %>
     <% end %>
   </div>
 
