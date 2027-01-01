@@ -59,11 +59,12 @@
     <p class="text-text-body">
       <%= edit.document.available? ? t("operations.policies.form.stays") : t("operations.policies.policy.hidden") %>
     </p>
+    <%# Enter in a field presses the first button, and a published version can't be taken back. %>
     <div class="flex flex-wrap gap-3">
-      <%= form.submit t("operations.policies.form.publish") %>
       <%= button_tag formaction: operations_policy_preview_path(edit.document), formtarget: "_blank", name: nil, class: "btn-secondary" do %>
         <%= t("operations.policies.form.preview") %> <%= t("modelrails_ui.link.new_tab") %>
       <% end %>
+      <%= form.submit t("operations.policies.form.publish") %>
     </div>
   </div>
 <% end %>

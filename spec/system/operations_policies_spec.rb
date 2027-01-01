@@ -224,6 +224,33 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     expect(saved.call).to eq(before)
   end
 
+  it "opens a preview when Enter is pressed in a complete form, and publishes only when Publish is pressed" do
+    sign_in_policy_operator
+    visit editor_path
+    choose_own_words
+    type_words("Ready to go. ")
+    wait_out_draft_autosave_window
+    wait_for_draft("policy_edit_code_of_conduct")
+    choose form_words("agreement.nobody")
+
+    answer = find_field(form_words("agreement.nobody"))
+    wording = find("#policy_edit_about_section input[type=radio][value=own]")
+    included = find("#policy_edit_about_section [role=switch]")
+    [ answer, wording, included ].each do |field|
+      preview = window_opened_by { field.send_keys(:enter) }
+      within_window(preview) { expect(page).to have_css("p", text: "Ready to go.") }
+      preview.close
+    end
+    expect(PolicyVersion.count).to eq(0)
+
+    visit editor_path
+    click_button I18n.t("form_draft.recover")
+    expect(typing_area).to have_text("Ready to go.")
+    publish_it
+    expect(page).to have_current_path(operations_policies_path)
+    expect(PolicyVersion.count).to eq(1)
+  end
+
   it "reads well on every page, in both themes and on a phone" do
     sign_in_policy_operator
     publish_quietly(1)
