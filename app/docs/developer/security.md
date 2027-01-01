@@ -531,6 +531,7 @@ product decision, not a migration.
 | `users.pending_email`, `first_name`, `last_name` | non-deterministic | never looked up |
 | `authentications.email` | non-deterministic | never looked up |
 | `activity_logs.actor_name` | non-deterministic | the actor's name snapshot; never looked up |
+| `policy_versions.publisher_name` | non-deterministic | the publisher's name snapshot; never looked up |
 
 `workspaces.name` stays plaintext deliberately: the slug is the name,
 parameterized, and sits in every URL. Two properties worth knowing: the

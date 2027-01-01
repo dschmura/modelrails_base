@@ -1,0 +1,86 @@
+# One publishing of a policy, kept as it read that day.
+class PolicyVersion < ApplicationRecord
+  COMPARED = %w[heading html included].freeze
+
+  belongs_to :publisher, class_name: "User", optional: true
+  encrypts :publisher_name
+
+  before_create :snapshot_publisher_name
+
+  scope :newest_first, -> { order(number: :desc) }
+
+  def self.of(policy_key) = where(policy: policy_key.to_s)
+
+  def self.current(policy_key) = of(policy_key).newest_first.first
+
+  def self.agreement_in_force(policy_key)
+    number, since = of(policy_key).newest_first.pick(:number, :agreement_since)
+    [ number, since ] if since
+  end
+
+  # Unsaved. Each section answers key, heading, choice, shown? and source.
+  def self.from_sections(sections, **attributes)
+    facts = PolicyFacts.current
+    texts = sections.map { |section| PolicyText.new(section.source, facts: facts) }
+    shown = sections.zip(texts).filter_map { |section, text| text if section.shown? }
+
+    new(
+      **attributes,
+      sections: sections.zip(texts).map { |section, text| entry(section, text) },
+      facts: shown.map(&:facts_used).reduce({}, :merge)
+    )
+  end
+
+  def self.entry(section, text)
+    {
+      "key" => section.key, "heading" => section.heading, "choice" => section.choice, "included" => section.shown?,
+      "source" => section.source, "html" => text.to_html
+    }
+  end
+  private_class_method :entry
+
+  def readonly? = persisted?
+
+  # Rails doesn't ask readonly? in these two; decrement! goes through increment!.
+  def delete = readonly? ? raise(ActiveRecord::ReadOnlyRecord) : super
+
+  def increment!(...) = readonly? ? raise(ActiveRecord::ReadOnlyRecord) : super
+
+  def document = PolicyDocument.find(policy)
+
+  def previous = self.class.of(policy).where(number: ...number).newest_first.first
+
+  def to_param = number.to_s
+
+  def shown_sections
+    sections.select { |section| section["included"] }.map { |section| section.slice("key", "heading", "html") }
+  end
+
+  def changed_headings
+    earlier = previous
+    return shown_sections.pluck("heading") unless earlier
+
+    headings_changed_from(earlier) + headings_removed_since(earlier)
+  end
+
+  private
+
+  def headings_changed_from(earlier)
+    was = earlier.sections.index_by { |section| section["key"] }
+    sections.filter_map do |section|
+      old = was[section["key"]]
+      next unless section["included"] || old&.fetch("included")
+
+      section["heading"] if old&.values_at(*COMPARED) != section.values_at(*COMPARED)
+    end
+  end
+
+  def headings_removed_since(earlier)
+    kept = sections.pluck("key")
+    earlier.shown_sections.reject { |section| kept.include?(section["key"]) }.pluck("heading")
+  end
+
+  def snapshot_publisher_name
+    self.publisher_name = publisher.full_name if publisher
+  end
+end
