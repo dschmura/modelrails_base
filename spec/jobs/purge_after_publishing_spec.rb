@@ -6,7 +6,7 @@ RSpec.describe PurgeDeletedRecordsJob, "after an operator publishes another time
   def publish(time, by:)
     edit = PolicyEdit.start(PolicyDocument.find("privacy"))
     edit.sections_attributes = edit.sections.to_h { |section| [ section.key, { choice: "standard", digest: section.digest } ] }
-    edit.assign_attributes(deleted_after: time.to_s, note: "Changed")
+    edit.assign_attributes(deleted_after: time.to_s, keep_forever: "1", note: "Changed")
     edit.publish(by: by) || raise(edit.errors.full_messages.to_sentence)
   end
 

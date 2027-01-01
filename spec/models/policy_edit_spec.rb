@@ -843,7 +843,7 @@ RSpec.describe PolicyEdit do
       described_class.start(privacy_document).tap { |edit| edit.assign_attributes(note: "Changed", **attributes) }
     end
 
-    def publish_time(time) = privacy_edit(deleted_after: time.to_s).publish(by: create(:user))
+    def publish_time(time) = privacy_edit(deleted_after: time.to_s, keep_forever: "1").publish(by: create(:user))
 
     def kept_in(version) = version.settings.fetch("deleted_after").values_at("days", "before")
 
@@ -889,6 +889,30 @@ RSpec.describe PolicyEdit do
         expect(plain).to eq([ *usual, "forever" ])
         expect(privacy_edit(deleted_after: "400").times_offered).to eq([ 7, 14, 30, 45, 60, 90, 180, 365, 400, "forever" ])
         expect(privacy_edit(deleted_after: "soon").times_offered).to eq([ 7, 14, 30, 45, 60, 90, 180, 365, "forever" ])
+      end
+    end
+
+    it "takes forever only with a confirmed reason when it isn't in force, and never stores the tick" do
+      with_privacy_words do
+        refused = [ "", "90", "soon" ].map do |deployed|
+          deployed_with(deployed)
+          [ nil, "0" ].map { mistakes_in(privacy_edit(deleted_after: "forever", keep_forever: it), :publish) }
+        end
+        confirmed = privacy_edit(deleted_after: "forever", keep_forever: "1").publish(by: create(:user))
+
+        expect(refused.flatten(1)).to all(eq([ [ :base, message("no_reason"), "keep_forever" ] ]))
+        expect(confirmed.attributes.to_json).not_to include("keep_forever")
+      end
+    end
+
+    it "asks for no reason for a preview, for forever once in force, or for a number after it" do
+      with_privacy_words do
+        expect(mistakes_in(privacy_edit(deleted_after: "forever"))).to be_empty
+        deployed_with("never")
+        expect(mistakes_in(privacy_edit(deleted_after: "forever"), :publish)).to be_empty
+        publish_time("forever")
+
+        expect(%w[forever 30].map { mistakes_in(privacy_edit(deleted_after: it), :publish) }).to all(be_empty)
       end
     end
 

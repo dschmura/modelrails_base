@@ -672,6 +672,25 @@ RSpec.describe "Operations policies", type: :request do
         expect(page.find("##{field["aria-describedby"].split.first}")).to have_text(no_time)
       end
 
+      it "refuses never until the box is ticked, leads to the box, and keeps the choice and the tick" do
+        sign_in_agreed_operator
+        add_privacy_policy
+        create(:policy_version, policy: "privacy")
+        no_reason = I18n.t("policy_documents.policy_edit.no_reason")
+
+        refused = send_form(choose_time("forever", note: "Kept"), to: operations_policy_versions_path("privacy"))
+        ticked = send_form(choose_time("forever", keep_forever: "1"), to: operations_policy_versions_path("privacy"))
+
+        expect(mistakes_on(refused)).to eq([ no_reason ])
+        box = refused.find("input[type=checkbox][name='policy_edit[keep_forever]'][aria-invalid=true]:not([checked])")
+        expect(refused.find_link(no_reason)[:href]).to eq("##{box[:id]}")
+        expect(refused.find("##{box["aria-describedby"].split.first}").text).to eq(no_reason)
+        expect([ chosen_on(refused), refused.find("#policy_edit_note").value.strip ]).to eq([ "forever", "Kept" ])
+        expect(mistakes_on(ticked)).to eq([ I18n.t("policy_documents.policy_edit.no_note") ])
+        expect(ticked.find("#policy_edit_keep_forever")).to be_checked
+        expect(PolicyVersion.count).to eq(1)
+      end
+
       it "shows the words for the chosen time in the preview" do
         sign_in_agreed_operator
         add_privacy_policy

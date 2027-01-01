@@ -61,7 +61,7 @@ class PolicyEdit
   attr_accessor :document, :sections, :from_earlier
 
   validate :some_section_is_shown, :time_is_chosen, :own_texts_can_be_used
-  validate :every_section_was_sent, :standard_wording_was_shown, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
+  validate :every_section_was_sent, :standard_wording_was_shown, :forever_has_a_reason, :note_says_what_changed, :agreement_is_chosen, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
     current = PolicyVersion.current(document.key)
@@ -262,6 +262,12 @@ class PolicyEdit
     return if !sets_time? || time
 
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_time"), field: "deleted_after")
+  end
+
+  def forever_has_a_reason
+    return unless sets_time? && time == PolicyVersion::FOREVER && !keep_forever && forever_needs_reason?
+
+    errors.add(:base, I18n.t("policy_documents.policy_edit.no_reason"), field: "keep_forever")
   end
 
   def agreement_is_chosen
