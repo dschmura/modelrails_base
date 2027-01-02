@@ -7,6 +7,9 @@ en:
       days:
         one: "%{count} day"
         other: "%{count} days"
+      months:
+        one: "%{count} month"
+        other: "%{count} months"
       forever: "the life of this app"
       limited: "a limited time"
     agreement:

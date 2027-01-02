@@ -112,6 +112,15 @@ RSpec.describe PolicyFacts do
     end
   end
 
+  it "has how long the record of changes is kept, as the job that clears it says, in months" do
+    said = [ 12.months, 1.month, 365.days ].map do |window|
+      stub_const("ActivityLogRetentionSweepJob::RETENTION_WINDOW", window)
+      described_class.current["changes_kept"]
+    end
+
+    expect(said).to eq([ 12, 1, 12 ].map { words("months", count: it) })
+  end
+
   it "takes any other value as its own state, and refuses a name it doesn't have" do
     allow(Rails.configuration.x.operator).to receive(:contact).and_return("conduct@example.org")
 

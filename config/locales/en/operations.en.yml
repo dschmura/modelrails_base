@@ -260,6 +260,7 @@ en:
           operator_contact: "the contact for reports"
           deleted_after: "how long deleted things are kept"
           backups_kept: "how long backups are kept"
+          changes_kept: "how long the record of changes is kept"
       form:
         advice: "For each section, keep the standard wording or write your own. The standard wording is a starting point, not legal advice."
         # What the app would change even if the operator typed nothing.
