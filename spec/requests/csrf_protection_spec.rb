@@ -34,6 +34,8 @@ RSpec.describe "CSRF protection by Sec-Fetch-Site", type: :request do
   end
 
   it "rejects a POST with no Sec-Fetch-Site header over HTTPS even when it carries a valid token" do
+    # The cookie banner is the one place a page carries a token.
+    list_optional_cookie
     user = create(:user)
     https!
     get new_session_path

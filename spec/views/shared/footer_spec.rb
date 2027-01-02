@@ -103,6 +103,8 @@ RSpec.describe "shared/_footer", type: :view do
     end
 
     it "contains a Cookie settings button wired to footer#reopenCookies" do
+      list_optional_cookie
+
       render "shared/footer"
 
       expect(rendered).to have_css(
@@ -112,6 +114,8 @@ RSpec.describe "shared/_footer", type: :view do
     end
 
     it "gives the Cookie settings button an accessible label and does not promise a dialog" do
+      list_optional_cookie
+
       render "shared/footer"
 
       expect(rendered).to have_css(
@@ -124,6 +128,8 @@ RSpec.describe "shared/_footer", type: :view do
     end
 
     it "meets AAA target-size by applying --form-input-height to interactive elements" do
+      list_optional_cookie
+
       render "shared/footer"
 
       # min-h-input is the one spelling (#1105).
