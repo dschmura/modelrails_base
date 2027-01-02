@@ -117,6 +117,35 @@ RSpec.describe "A draft nobody comes back to", type: :system do
     expect(drafts).to include(/\Adraft:v1:.*harness-main\z/)
   end
 
+  it "counts from the words typed since, once the offer has run out and is taken" do
+    write_draft("Half a story")
+    turn_clock_forward_by(47.hours)
+    visit "/draft_harness"
+    expect(page).to have_button(I18n.t("form_draft.recover"))
+    fill_in "Title", with: "Something else"
+    2.times { wait_out_draft_autosave_window }
+
+    turn_clock_forward_by(49.hours)
+    click_button I18n.t("form_draft.recover")
+    2.times { wait_out_draft_autosave_window }
+    open_the_app
+    expect(drafts).to include(/\Adraft:v1:.*harness-main\z/)
+
+    visit "/draft_harness"
+    click_button I18n.t("form_draft.recover")
+    expect(page).to have_field("Title", with: "Something else")
+  end
+
+  it "has an end of its own when the page is left before the draft is written" do
+    sign_in_via_cookie(create(:user))
+    visit "/draft_harness"
+    fill_in "Title", with: "Half a story"
+    page.execute_script("Turbo.visit(arguments[0])", new_session_path)
+    wait_for_draft("harness-main")
+
+    expect(drafts).to include(/\Adraft-ends:draft:v1:.*harness-main\z/)
+  end
+
   it "stays for a week when it was written before the app kept its end" do
     write_draft("Half a story")
     page.execute_script("Object.keys(localStorage).filter((key) => key.startsWith('draft-ends:')).forEach((key) => localStorage.removeItem(key))")
