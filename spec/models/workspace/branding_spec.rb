@@ -20,15 +20,16 @@ RSpec.describe Workspace, type: :model do
   describe "logo attachment" do
     # HEIC/HEIF included: the iPhone camera default. Safe under Vips.block_untrusted
     # (CVE-2026-66066, see the active_storage initializer).
-    %w[image/png image/jpeg image/gif image/webp image/heic image/heif].each do |content_type|
-      it "accepts #{content_type}" do
-        workspace = create(:workspace)
-        workspace.logo.attach(io: StringIO.new("fake"), filename: "test.png", content_type: content_type)
+    it "takes every image type, and keeps each as a clean PNG or JPEG" do
+      workspace = create(:workspace)
 
-        workspace.valid?
-
-        expect(workspace.errors[:logo]).to be_empty
+      kept = %w[png jpg gif webp heic heif avif].reject do |extension|
+        workspace.logo.attach(io: file_fixture("hotcell/sample.#{extension}").open, filename: "sample.#{extension}")
+        logo = workspace.reload.logo
+        StoredFile::Cleaning.metadata_free?(logo.download, logo.content_type)
       end
+
+      expect(kept).to eq([])
     end
 
     it "rejects non-image content types" do

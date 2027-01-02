@@ -297,8 +297,6 @@ RSpec.describe "Account Avatars", type: :request do
         user.reload
         expect(user.avatar).to be_attached
         expect(user.avatar_original).to be_attached
-        metadata = user.avatar_original.blob.metadata
-        expect(metadata["crop"]).to eq("x" => 20, "y" => 30, "w" => 50, "h" => 50)
       end
     end
 

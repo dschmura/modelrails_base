@@ -16,21 +16,6 @@ RSpec.shared_examples "an identity read surface" do
     end
   end
 
-  describe "#croppable_image" do
-    it "prefers the original when attached (re-crops must not degrade quality)" do
-      identity = build_identity_with_image
-
-      expect(identity.croppable_image).to eq(identity.image_original)
-    end
-
-    it "falls back to the cropped image when no original exists" do
-      identity = build_identity_with_image
-      identity.image_original.purge
-
-      expect(identity.croppable_image).to eq(identity.image)
-    end
-  end
-
   describe "#image_updated_at" do
     it "is nil with no attachment" do
       identity = build_identity

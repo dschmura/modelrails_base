@@ -211,15 +211,15 @@ RSpec.describe "Account profile — identity picker", type: :system do
   end
 
   describe "re-crop existing photo" do
-    it "loads avatar_original for re-crop and saves a new blob" do
+    it "loads the current avatar, never an original not moved yet, and saves a new blob" do
       user = sign_in_and_open_profile(create_user_with_avatar)
 
-      original_signed_id = user.avatar_original.blob.signed_id
+      current_signed_id = user.avatar.blob.signed_id
       prior_avatar_key = user.avatar.blob.key
 
       open_identity_picker
       enter_crop_view
-      expect(crop_view_image_src).to include(original_signed_id)
+      expect(crop_view_image_src).to include(current_signed_id)
 
       simulate_crop_adjustment
       save_crop_and_return_to_hub
