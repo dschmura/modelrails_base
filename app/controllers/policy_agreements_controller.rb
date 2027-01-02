@@ -9,6 +9,7 @@ class PolicyAgreementsController < ApplicationController
     return redirect_to after_authentication_url if policies_owed.empty?
 
     @versions = policies_owed.map { |key| PolicyVersion.current(key) || PolicyDocument.find(key).standard_version }
+    @changed = changed_from(flash[:numbers_read]) if flash[:numbers_read]
   end
 
   def create
@@ -20,6 +21,10 @@ class PolicyAgreementsController < ApplicationController
   end
 
   private
+
+  def changed_from(read)
+    @versions.select { |version| read.key?(version.policy) && read[version.policy] != version.number }
+  end
 
   # A policy's key and the number of the version the page showed, or nil for anything that isn't a short number.
   def numbers_read

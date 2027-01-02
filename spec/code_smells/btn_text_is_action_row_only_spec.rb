@@ -87,6 +87,7 @@ RSpec.describe "btn-text is action-row-only" do
         invitation_blocks/show
         magic_link_callbacks/confirm
         onboarding/teams/new
+        policy_agreements/show
         settings/connected_account_verifications/show
         shared/_pending_join_banner
       ]

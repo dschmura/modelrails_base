@@ -79,6 +79,34 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       expect(page.all("main h3").map(&:text)).to eq(PolicyDocument.find("code_of_conduct").sections.map(&:heading))
     end
 
+    it "has one button, which sends the number of each version shown, and a way out" do
+      conduct_required
+      add_content_policy
+      publish("content", number: 1)
+      publish("content", number: 2)
+      sign_in_someone
+
+      page = read_page_to_agree
+
+      form = page.find_button(I18n.t("policy_agreements.show.agree"), count: 1).ancestor("form")
+      numbers = form.all("input[name^=versions]", visible: :all).to_h { |input| [ input[:name], input[:value] ] }
+      expect([ form[:action], form[:method] ]).to eq([ "/policies/agreement", "post" ])
+      expect(numbers).to eq("versions[code_of_conduct]" => "0", "versions[content]" => "2")
+      expect(page).to have_button(I18n.t("policy_agreements.show.sign_out"), exact: true)
+    end
+
+    it "says nothing of a change to someone who only opens it" do
+      both_asked
+      publish("content", number: 2, note: "Added photos")
+      sign_in_someone
+
+      page = read_page_to_agree
+
+      expect(page).to have_no_text(I18n.t("policy_documents.agreement.changed"))
+      expect(page).to have_no_text("Added photos")
+      expect(page).to have_no_css("[autofocus]")
+    end
+
     it "leads to the published versions of each, named for its policy" do
       both_asked
       sign_in_someone
@@ -223,6 +251,50 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       post policy_agreement_path, params: { versions: { code_of_conduct: "standard" } }
 
       expect(dates_agreed_by(member)).to eq([ nil, nil ])
+    end
+
+    def follow_to_message
+      follow_redirect!
+      Capybara.string(response.body).find("main [role=group][tabindex='-1'][autofocus]")
+    end
+
+    def description_of(message)
+      Capybara.string(response.body).find("##{message["aria-describedby"]}").all("p").map(&:text)
+    end
+
+    it "says the words changed, in a message that takes focus, and names each policy that did with its note" do
+      both_asked
+      sign_in_someone
+      publish("code_of_conduct", number: 2, note: "Clearer words")
+      publish("content", number: 2, note: nil)
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      message = follow_to_message
+      label = Capybara.string(response.body).find("##{message["aria-labelledby"]}")
+      conduct, content = titles("code_of_conduct", "content")
+      expect(label).to have_text(I18n.t("policy_documents.agreement.changed"), exact: true)
+      expect(description_of(message)).to eq([ "#{conduct}: Clearer words", content ])
+      expect(Capybara.string(response.body)).to have_css("p", exact_text: "code_of_conduct 2").and have_css("p", exact_text: "content 2")
+    end
+
+    it "names only the policy that changed" do
+      both_asked
+      sign_in_someone
+      publish("content", number: 2, note: "Added photos")
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      expect(description_of(follow_to_message)).to eq([ "#{titles("content").sole}: Added photos" ])
+    end
+
+    it "names none when it was sent no numbers" do
+      both_asked
+      sign_in_someone
+
+      post policy_agreement_path
+
+      expect(follow_to_message["aria-describedby"]).to be_nil
     end
   end
 end

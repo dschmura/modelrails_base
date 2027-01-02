@@ -1,6 +1,25 @@
 <% content_for(:title) { t(".title") } %>
 
 <section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <% if @changed %>
+    <%# The layout without navigation shows no toasts, so the message is here and takes focus. %>
+    <%= tag.div role: "group", tabindex: -1, autofocus: true, class: "mb-8 rounded-lg focus-ring",
+          aria: { labelledby: "words-changed", describedby: ("words-changed-in" if @changed.any?) } do %>
+      <%= render UI::AlertComponent.new(tone: :warning, role: :note) do |alert| %>
+        <% alert.with_alert_description do %>
+          <p id="words-changed"><%= t("policy_documents.agreement.changed") %></p>
+          <% if @changed.any? %>
+            <div id="words-changed-in">
+              <% @changed.each do |version| %>
+                <%= tag.p [ version.document.title, version.note.presence ].compact.join(": "), lang: version.locale %>
+              <% end %>
+            </div>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+
   <h1 class="text-4xl font-bold text-text-heading"><%= t(".title") %></h1>
   <% if @versions.many? %>
     <p class="mt-4 text-text-body"><%= t(".several", count: @versions.size) %></p>
@@ -18,4 +37,10 @@
       <% end %>
     </div>
   <% end %>
+
+  <div class="mt-12 flex flex-wrap items-center gap-4 border-t border-border pt-10">
+    <% shown = @versions.to_h { |version| [ version.policy, version.number ] } %>
+    <%= button_to t(".agree"), policy_agreement_path, params: { versions: shown }, class: "btn-primary" %>
+    <%= button_to t(".sign_out"), session_path, method: :delete, class: "btn-text" %>
+  </div>
 </section>
