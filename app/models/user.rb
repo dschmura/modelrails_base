@@ -7,6 +7,7 @@ class User < ApplicationRecord
   include KnownDevices
   include Suspension
   include HoldsFiles
+  include AgreesToPolicies
 
   # Raised by Authenticatable's sign-in funnel when a suspended user attempts
   # to start a session; rescued centrally in ApplicationController. Declared
@@ -142,34 +143,6 @@ class User < ApplicationRecord
 
   def passkey_prompt_eligible?
     passkey_prompt_seen_at.nil? && webauthn_credentials.kept.none?
-  end
-
-  # to_date takes the date quoted or not, since YAML reads an unquoted one as a Date.
-  def self.code_of_conduct_revised_on
-    I18n.t("code_of_conduct.revised_on").to_date
-  end
-
-  # While nothing is published, the date in config/locales/en/code_of_conduct.en.yml decides, by the day.
-  # A date still ahead asks nobody who has agreed until it comes.
-  def accepted_code_of_conduct?
-    return false unless code_of_conduct_accepted_at
-
-    _number, since = PolicyVersion.agreement_in_force("code_of_conduct")
-    return code_of_conduct_accepted_at >= since if since
-
-    revised_on = self.class.code_of_conduct_revised_on
-    revised_on.future? || code_of_conduct_accepted_at.to_date >= revised_on
-  end
-
-  # False, with nothing saved, when version_number isn't the current one; 0 is the standard wording.
-  # The uncached read takes the write lock, so no version can come out between it and the save.
-  def accept_code_of_conduct!(version_number: nil)
-    transaction do
-      current = PolicyVersion.uncached { PolicyVersion.of("code_of_conduct").maximum(:number) }.to_i
-      next false if version_number && version_number != current
-
-      update!(code_of_conduct_accepted_at: Time.current)
-    end
   end
 
   # Opaque, stable WebAuthn user handle — never the integer PK (FIDO guidance).

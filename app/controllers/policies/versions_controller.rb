@@ -5,7 +5,7 @@ module Policies
 
     allow_unauthenticated_access
     skip_onboarding_requirement
-    skip_before_action :require_code_of_conduct
+    skip_agreement_requirement
     before_action :set_document
     rescue_from ActiveRecord::RecordNotFound, with: :not_found
 

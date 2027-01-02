@@ -25,6 +25,22 @@ RSpec.describe "How a policy version and its history look", type: :view do
       expect(page.all(".lexxy-content p").map(&:text)).to eq([ "about words", "photos words" ])
     end
 
+    it "starts one level down under a page's own title, headings inside the words too" do
+      version = create(:policy_version, sections: [ section("about", html: "<h3>Photos</h3><p>Ask first.</p>") ])
+
+      show(version, level: 2)
+
+      expect(headings).to eq([ [ "h2", version.document.title ], [ "h3", "About" ], [ "h4", "Photos" ] ])
+    end
+
+    it "keeps a heading inside the words under its section's" do
+      version = create(:policy_version, sections: [ section("about", html: "<h3>Photos</h3><p>Ask first.</p>") ])
+
+      show(version)
+
+      expect(headings).to eq([ [ "h1", version.document.title ], [ "h2", "About" ], [ "h3", "Photos" ] ])
+    end
+
     it "leaves out a section that is switched off" do
       version = create(:policy_version, sections: [ section("about"), section("photos", included: false) ])
 

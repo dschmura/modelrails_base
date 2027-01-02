@@ -8,12 +8,13 @@ RSpec.describe "Agreeing to the code of conduct", type: :system do
     visit magic_link_callback_path(token: MagicLinkToken.create_for_email(member.email_address))
     click_button I18n.t("magic_link_callbacks.confirm.sign_in_button")
 
-    expect(page).to have_selector(:element, "h1", text: I18n.t("code_of_conducts.show.title"))
+    expect(page).to have_selector(:element, "h1", text: I18n.t("policy_agreements.show.title"))
+    expect(page).to have_selector(:element, "h2", text: I18n.t("code_of_conducts.show.title"))
     expect_aaa_in_both_themes
 
-    click_button I18n.t("code_of_conducts.show.agree")
+    click_button I18n.t("policy_agreements.show.agree")
 
-    expect(page).to have_text(I18n.t("code_of_conducts.update.agreed"))
+    expect(page).to have_text(I18n.t("policy_agreements.create.agreed"))
     expect(member.reload.accepted_code_of_conduct?).to be(true)
   end
 

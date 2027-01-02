@@ -310,6 +310,18 @@ RSpec.describe PolicyText do
     end
   end
 
+  describe "#to_text" do
+    it "is the words alone, filled in, with a space between blocks and lines" do
+      source = "<p>Ask <b>{app_name}</b>,<br>always.</p>\n<ul><li>One &lt;b&gt;</li><li> Two </li></ul><script>x()</script>"
+
+      expect(text_of(source, app_name: "Salt").to_text).to eq("Ask Salt, always. One <b> Two")
+    end
+
+    it "leaves out a block about something that is missing" do
+      expect(text_of("<p>One.</p><p>Write to {operator_contact}.</p>", operator_contact: nil).to_text).to eq("One.")
+    end
+  end
+
   describe "#blank?" do
     [ nil, "", " \n ", "<p><br></p>", "<p>&nbsp;</p>", "<p>\u200B\u200D\u2060\uFEFF</p>", "<ul><li></li></ul>",
       "<script>alert(1)</script>", '<p><img src="x"></p>' ].each do |source|

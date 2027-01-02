@@ -1,5 +1,5 @@
-# Words by locale key; `deleted_after: key` has its own under that key for days, forever, unreadable and limited. `numbered:` is like `list:`.
-# `promise: true` waits for publishing, `setting: deleted_after` lets an operator choose it. `needs: backups_kept` drops a section, or one `words:`, without it.
+# Each policy and its sections, with their words by locale key. What `needs:`, `wordings:`, `pick:`, `note:` and the rest do is in
+# app/docs/developer/forking.md. `hidden_until_published: true` keeps a whole policy from everyone but operators until a version is published.
 code_of_conduct:
   title: code_of_conducts.show.title
   agreement: true
@@ -100,3 +100,47 @@ cookies:
       paragraphs:
         - cookie_policy.choices.browser
         - { needs: optional_cookies, words: cookie_policy.choices.change }
+content:
+  title: content_policy.title
+  agreement: true
+  hidden_until_published: true
+  sections:
+    ownership:
+      heading: content_policy.ownership.heading
+      paragraphs: [content_policy.ownership.body]
+    use:
+      heading: content_policy.use.heading
+      wordings:
+        app_only: { label: content_policy.use.app_only.label, paragraphs: [content_policy.use.app_only.body] }
+        ask: { label: content_policy.use.ask.label, paragraphs: [content_policy.use.ask.body] }
+    members:
+      heading: content_policy.members.heading
+      wordings:
+        look: { label: content_policy.members.look.label, paragraphs: [content_policy.members.look.body] }
+        inside: { label: content_policy.members.inside.label, paragraphs: [content_policy.members.inside.body] }
+        free: { label: content_policy.members.free.label, paragraphs: [content_policy.members.free.body] }
+    leaving:
+      heading: content_policy.leaving.heading
+      note: { needs: no_operator_contact, words: content_policy.leaving.no_contact }
+      paragraphs:
+        - content_policy.leaving.stays
+        - { needs: operator_contact, words: content_policy.leaving.delete_or_write }
+        - { needs: no_operator_contact, words: content_policy.leaving.delete }
+    training:
+      heading: content_policy.training.heading
+      wordings:
+        never: { label: content_policy.training.never.label, paragraphs: [content_policy.training.never.body] }
+        if_agreed: { label: content_policy.training.if_agreed.label, paragraphs: [content_policy.training.if_agreed.body] }
+    age:
+      heading: content_policy.age.heading
+      note: content_policy.age.note
+      pick: true
+      wordings:
+        thirteen: { label: content_policy.age.thirteen.label, paragraphs: [content_policy.age.thirteen.body] }
+        sixteen: { label: content_policy.age.sixteen.label, paragraphs: [content_policy.age.sixteen.body] }
+        eighteen: { label: content_policy.age.eighteen.label, paragraphs: [content_policy.age.eighteen.body] }
+    reporting:
+      heading: content_policy.reporting.heading
+      needs: operator_contact
+      note: content_policy.reporting.note
+      paragraphs: [content_policy.reporting.body]

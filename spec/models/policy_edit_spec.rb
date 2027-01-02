@@ -436,6 +436,163 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "a section with several wordings" do
+    def wordings_edit(**from) = described_class.start(PolicyDocument.find("cookies"), **from)
+
+    def publish_wordings(*sections, number: 1) = create(:policy_version, policy: "cookies", number: number, sections: sections)
+
+    # What the form sends. An operator who picks nothing sends no choice at all.
+    def send_wordings(edit, **fields)
+      sent = { use: { choice: "app_only" }, age: {}, leaving: { choice: "standard" } }.merge(fields)
+      edit.sections_attributes = sent.to_h { |key, values| [ key.to_s, { digest: section_in(edit, key.to_s).digest, **values } ] }
+      edit
+    end
+
+    def no_choice = [ :base, message("no_choice", heading: wordings_words("age")), "age_section" ]
+
+    it "starts on the first wording, or on none when one has to be picked" do
+      add_policy_with_wordings
+
+      sections = wordings_edit.sections
+
+      expect(sections.map(&:choice)).to eq([ "app_only", nil, "standard" ])
+      expect(sections.map(&:choices)).to eq([ %w[app_only ask own], %w[thirteen sixteen own], %w[standard own] ])
+      expect(sections.map(&:own_text)).to eq([
+        "<p>We store what you post.</p><ul><li>Nothing else.</li></ul>", "<p>Be at least 13 to use {app_name}.</p>", "<p>What you posted stays.</p>"
+      ])
+      expect(section_in(wordings_edit, "use").standard_source("ask")).to eq("<p>{app_name} asks you first.</p>")
+    end
+
+    it "stores the wording that was picked with its words, and picks it again the next time" do
+      add_policy_with_wordings
+      publisher = create(:user)
+
+      version = send_wordings(wordings_edit, use: { choice: "ask" }, age: { choice: "sixteen" }).publish(by: publisher)
+      again = wordings_edit.sections
+
+      name_in_html = Nokogiri::HTML5.fragment(ERB::Util.html_escape(I18n.t("application.name"))).to_html
+      expect(version.sections.map { it.values_at("choice", "html") }).to eq([
+        [ "ask", "<p>#{name_in_html} asks you first.</p>" ], [ "sixteen", "<p>Be at least 16 to use #{name_in_html}.</p>" ], [ "standard", "<p>What you posted stays.</p>" ]
+      ])
+      expect(again.map(&:choice)).to eq(%w[ask sixteen standard])
+      expect(again.first.own_text).to eq("<p>{app_name} asks you first.</p>")
+    end
+
+    it "picks an earlier version's wording, and today's words for it" do
+      add_policy_with_wordings
+      earlier = publish_wordings(entry("use", source: "<p>Old words.</p>", choice: "ask"))
+      publish_wordings(entry("use", source: "<p>Other words.</p>", choice: "app_only"), number: 2)
+
+      section = section_in(wordings_edit(from: earlier), "use")
+
+      expect(section).to have_attributes(choice: "ask", source: "<p>{app_name} asks you first.</p>")
+    end
+
+    it "opens a wording the app no longer has as our own words, and changes nothing people read" do
+      add_policy_with_wordings
+      stored = [ [ "use", "retired" ], [ "age", "standard" ], [ "leaving", "ask" ] ]
+      publish_wordings(*stored.map { |key, choice| entry(key, source: "<p>Kept.</p>", choice: choice).merge("heading" => wordings_words(key)) })
+
+      edit = wordings_edit
+
+      expect(edit.sections.map { [ it.choice, it.source ] }).to eq([ [ "own", "<p>Kept.</p>" ] ] * 3)
+      expect(edit.app_changes.values.flatten).to be_empty
+    end
+
+    it "has to be picked before it is previewed or published, and only that is said" do
+      add_policy_with_wordings
+      edit = send_wordings(wordings_edit)
+
+      expect([ nil, :publish ].map { mistakes_in(edit, it) }).to eq([ [ no_choice ], [ no_choice ] ])
+    end
+
+    it "isn't picked by what someone else published meanwhile" do
+      add_policy_with_wordings
+      publish_wordings(entry("age", source: "<p>18</p>", choice: "sixteen"))
+
+      edit = send_wordings(wordings_edit)
+
+      expect(section_in(edit, "age").choice).to be_nil
+      expect(mistakes_in(edit)).to eq([ no_choice ])
+    end
+
+    it "is still said to be new when the form never showed it" do
+      add_policy_with_wordings
+      edit = send_wordings(wordings_edit)
+      edit.sections_attributes = { "use" => { "choice" => "ask", "digest" => section_in(edit, "use").digest } }
+
+      fields = mistakes_in(edit, :publish).filter_map { |_, text, field| field if text == message("not_seen", heading: wordings_words(field.delete_suffix("_section"))) }
+
+      expect(fields).to eq(%w[age_section leaving_section])
+    end
+
+    it "has to be picked again when the form sent none, even where the first is picked to start with" do
+      add_policy_with_wordings
+
+      edit = send_wordings(wordings_edit, use: {}, age: { choice: "sixteen" })
+
+      expect(section_in(edit, "use").choice).to be_nil
+      expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("no_choice", heading: wordings_words("use")), "use_section" ] ])
+    end
+
+    it "is the only kind that can be left without a choice: one wording sent without it still counts as new" do
+      add_policy_with_wordings
+
+      edit = send_wordings(wordings_edit, age: { choice: "sixteen" }, leaving: {})
+
+      expect(section_in(edit, "leaving").choice).to eq("standard")
+      expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("not_seen", heading: wordings_words("leaving")), "leaving_section" ] ])
+    end
+
+    it "needs no pick while it is switched off, and opens without one again" do
+      add_policy_with_wordings
+
+      version = send_wordings(wordings_edit, age: { included: "0" }).publish(by: create(:user))
+
+      expect(version.sections.second).to include("included" => false)
+      expect(version.sections.second).not_to have_key("choice")
+      expect(section_in(wordings_edit, "age")).to have_attributes(choice: nil, included: false)
+    end
+
+    it "can have our own words instead" do
+      add_policy_with_wordings
+
+      edit = send_wordings(wordings_edit, age: { choice: "own", own_text: "<p>Any age.</p>" })
+
+      expect(mistakes_in(edit, :publish)).to be_empty
+      expect(edit.to_version.sections.second).to include("choice" => "own", "html" => "<p>Any age.</p>")
+    end
+
+    it "refuses a choice that is another section's, and none where there is only one wording" do
+      add_policy_with_wordings
+      use, age, leaving = wordings_edit.sections
+
+      [ [ use, "sixteen" ], [ use, "standard" ], [ age, "" ], [ leaving, "ask" ], [ leaving, nil ] ].each do |section, choice|
+        expect { section.choice = choice }.to raise_error(ArgumentError), "#{section.key} took #{choice.inspect}"
+      end
+    end
+
+    it "has another digest when any of its wordings changes" do
+      add_policy_with_wordings
+      digests = -> { wordings_edit.sections.map(&:digest) }
+      before = digests.call
+
+      reword_wording(:ask_text, "We ask.")
+
+      expect(digests.call.zip(before).map { |now, was| now == was }).to eq([ false, true, true ])
+    end
+
+    it "offers how long something is kept when only a later wording mentions it" do
+      add_policy_with_wordings
+      offered = -> { wordings_edit.offered_facts.keys }
+      before = offered.call
+
+      reword_wording(:ask_text, "Kept for %{changes_kept}.")
+
+      expect(offered.call - before).to eq(%w[changes_kept])
+    end
+  end
+
   describe "standard wording that changed while the form was open" do
     def edit_reworded_meanwhile
       digest = section_in(described_class.start(club_document), "welcome").digest
@@ -785,6 +942,30 @@ RSpec.describe PolicyEdit do
       version = edit.publish(by: create(:user))
 
       expect(version.agreement_since).to eq(version.published_at)
+    end
+
+    def publish_content(agreement)
+      edit = described_class.start(PolicyDocument.find("content"))
+      edit.assign_attributes(agreement: agreement, note: "Clearer words")
+      edit.publish(by: create(:user))
+    end
+
+    it "asks nobody while a policy with no standard date of its own has never asked anyone" do
+      add_content_policy
+
+      versions = Array.new(2) { publish_content("nobody") }
+
+      expect(versions).to all(be_persisted.and(have_attributes(agreement_since: nil)))
+    end
+
+    it "asks from the moment such a policy first asks everyone, and keeps that date when a later version asks nobody" do
+      add_content_policy
+      publish_content("nobody")
+
+      asking = publish_content("everyone")
+      later = publish_content("nobody")
+
+      expect([ asking, later ].map(&:agreement_since)).to eq([ asking.published_at, asking.published_at ])
     end
 
     it "numbers a version after the one in the database, not after the number the form sent" do

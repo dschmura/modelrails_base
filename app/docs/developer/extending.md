@@ -68,6 +68,24 @@ end
 
 Every routed action is `index`, `show`, `new`, `create`, `edit`, `update`, or `destroy`, with no cited exceptions. A `member do ... end` block with a verb in it is a resource that has not been named yet: archive and unarchive are `create` and `destroy` on a nested singular `archival`; resending an invitation is `create` on a nested `resend`; a two-step ceremony is two creates on two nouns (a passkey's `challenge`, then its `credential`); a static page is `show` on `pages`, keyed by name. The trade is one more small controller for a URL that names the domain, and base took it everywhere (its own `bin/rails routes`, filtered to non-REST actions, prints nothing). The `ModelRails/RestfulActions` cop (`lib/rubocop`) fails a public controller method with any other name on commit, so a helper that belongs below `private` fails too.
 
+#### Pages that stay open before someone agrees
+
+A signed-in person who owes [an
+agreement](/docs/developer/users-and-workspaces#code-of-conduct) is stopped on
+every page that goes through `ApplicationController`, also one visitors can read. A
+controller whose pages must stay open to them says so:
+
+```ruby
+# app/controllers/status_pages_controller.rb
+class StatusPagesController < ApplicationController
+  allow_unauthenticated_access
+  skip_agreement_requirement only: :show   # only: and except: work as they do for a callback
+end
+```
+
+`skip_onboarding_requirement` does the same for someone who hasn't finished
+[onboarding](/docs/developer/onboarding).
+
 ### 4. Authorize with a Pundit policy
 
 Every controller action calls `authorize`. Add a policy that extends `ApplicationPolicy`, which provides `membership` (the current user's membership in `Current.workspace`) and `can?("permission")` (reads that member's role-permission flags):

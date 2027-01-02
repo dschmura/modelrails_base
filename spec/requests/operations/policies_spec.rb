@@ -5,7 +5,7 @@ RSpec.describe "Operations policies", type: :request do
 
   def sign_in_agreed_operator
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
-    sign_in_new_operator(code_of_conduct_accepted_at: Time.current)
+    sign_in_new_operator(code_of_conduct_accepted_at: Time.current, content_policy_accepted_at: Time.current)
   end
 
   def open_page(path)
@@ -553,9 +553,9 @@ RSpec.describe "Operations policies", type: :request do
       send_form(fill(open_form, own: "<p>Be kind.</p>", agreement: "everyone"))
       follow_redirect!
 
-      expect(response).to redirect_to(code_of_conduct_path)
-      expect(open_page(code_of_conduct_path)).to have_css("p", exact_text: "Be kind.")
-        .and have_button(I18n.t("code_of_conducts.show.agree"))
+      expect(response).to redirect_to(agreement_page)
+      expect(open_page(agreement_page)).to have_css("p", exact_text: "Be kind.")
+        .and have_button(I18n.t("policy_agreements.show.agree"))
     end
 
     it "saves only clean HTML, whatever is sent" do
@@ -609,6 +609,67 @@ RSpec.describe "Operations policies", type: :request do
       requests_the_form_cannot_send(fill(open_form, agreement: "nobody")).each do |sent|
         send_form(sent)
         expect(response).to have_http_status(:bad_request), "got #{response.status} for #{sent.inspect}"
+      end
+      expect(PolicyVersion.count).to eq(0)
+    end
+
+    def fill_wordings(page, **choices)
+      names = choices.transform_keys { |key| "policy_edit[sections_attributes][#{key}][choice]" }
+      fields_in(page).merge(names)
+    end
+
+    it "asks for a pick in a preview and when publishing, then publishes the wording that was picked" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      mistake = I18n.t("policy_documents.policy_edit.no_choice", heading: wordings_words(:age))
+
+      preview = send_form(fill_wordings(open_form("cookies")), to: operations_policy_preview_path("cookies"))
+      expect(preview).to have_css("li", exact_text: mistake)
+      page = send_form(fill_wordings(open_form("cookies"), use: "ask"), to: operations_policy_versions_path("cookies"))
+      expect(mistakes_on(page)).to eq([ mistake ])
+      expect(page).to have_css(page.find_link(mistake)[:href], text: wordings_words(:age))
+      send_form(fill_wordings(page, age: "sixteen"), to: operations_policy_versions_path("cookies"))
+
+      expect(response).to redirect_to(operations_policies_path)
+      expect(PolicyVersion.sole.sections.pluck("choice")).to eq(%w[ask sixteen standard])
+    end
+
+    it "leaves every wording unpicked when none was sent, as after recovering a draft whose wording is gone" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      sent = fill_wordings(open_form("cookies"), age: "sixteen").except("policy_edit[sections_attributes][use][choice]")
+
+      page = send_form(sent, to: operations_policy_versions_path("cookies"))
+
+      expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.no_choice", heading: wordings_words(:use)) ])
+      expect(page).to have_css("#policy_edit_use_section input[type=radio]:not([checked])", count: 3)
+      expect(PolicyVersion.count).to eq(0)
+    end
+
+    it "doesn't publish a wording that changed while the form was open, and shows its new words beside it" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      sent = fill_wordings(open_form("cookies"), use: "ask", age: "sixteen")
+      reword_wording(:ask_text, "We write to you first.")
+
+      page = send_form(sent, to: operations_policy_versions_path("cookies"))
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.reworded", heading: wordings_words(:use)) ])
+      picked = page.find("#policy_edit_use_section input[type=radio][checked]")
+      expect(picked.value).to eq("ask")
+      expect(page.find("##{picked["aria-describedby"]}")).to have_text("We write to you first.", exact: true)
+      expect(PolicyVersion.count).to eq(0)
+    end
+
+    it "refuses a wording the section doesn't have" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      page = open_form("cookies")
+
+      %w[standard thirteen].each do |choice|
+        send_form(fill_wordings(page, use: choice, age: "sixteen"), to: operations_policy_versions_path("cookies"))
+        expect(response).to have_http_status(:bad_request), choice
       end
       expect(PolicyVersion.count).to eq(0)
     end

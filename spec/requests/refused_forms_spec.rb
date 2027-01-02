@@ -28,14 +28,14 @@ RSpec.describe "A form the app refused", type: :request do
     expect(refused?).to be(true)
   end
 
-  it "says so on the code of conduct someone has to agree to first" do
+  it "says so on the page where someone has to agree first" do
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
     sign_in(create(:user))
 
     patch settings_profile_path, params: { user: { first_name: "Ana" } }
     follow_redirect!
 
-    expect(request.path).to eq(code_of_conduct_path)
+    expect(request.path).to eq(agreement_page)
     expect(refused?).to be(true)
   end
 

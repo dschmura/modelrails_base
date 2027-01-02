@@ -229,7 +229,7 @@ RSpec.describe "Reading a policy's published versions", type: :request do
       [ policy_versions_path(document), policy_version_path(document, first) ].each do |path|
         page = read(path)
 
-        expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: code_of_conduct_path, exact: true)
+        expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: policy_agreement_path, exact: true)
       end
     end
 
@@ -244,7 +244,7 @@ RSpec.describe "Reading a policy's published versions", type: :request do
 
       (as_visitor + as_member).each do |page|
         expect(page).to have_css("h1", exact_text: document.title)
-        expect(page.find("main")).to have_no_link(href: code_of_conduct_path)
+        expect(page.find("main")).to have_no_link(href: policy_agreement_path)
       end
     end
 
