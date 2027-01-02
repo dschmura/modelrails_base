@@ -222,6 +222,11 @@ app does what the line says, or leaves it to you, and no test checks it.
   it](/docs/developer/files-pdfs#cleaning-pdfs).** Readers get a copy
   without their names and dates. What the page shows stays.
   Test: `spec/models/stored_file/pdf_cleaning_spec.rb`
+- **[A photo in a PDF that says where it was
+  taken](/docs/developer/files-pdfs#cleaning-pdfs).** Its place, date and
+  camera are blanked, and its picture is untouched. A photo drawn straight
+  into a page keeps its own.
+  Test: `spec/models/stored_file/pdf_photos_spec.rb`
 - **[Opening a file from another
   workspace](/docs/developer/files-security#the-record-and-who-may-see-a-file).**
   The address alone opens nothing. The record that holds the file decides who
