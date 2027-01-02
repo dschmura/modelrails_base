@@ -18,6 +18,8 @@ class PolicyDocument
         known = name == "needs" ? value.is_a?(String) && value.present? : OPTIONS[name]&.include?(value)
         raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless known
       end
+      raise ArgumentError, "#{key}: a section with a table can't be a promise" if description["table"] && description["promise"]
+
       new(
         key: key, parts: description.except("needs", *OPTIONS.keys), setting: description["setting"],
         promise: description.fetch("promise", false), needs: description["needs"], table: description["table"]

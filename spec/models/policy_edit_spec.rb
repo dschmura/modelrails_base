@@ -419,6 +419,13 @@ RSpec.describe PolicyEdit do
       expect(mistakes_in(edit)).to eq([ [ :base, unknown, "list_own_text" ] ])
     end
 
+    it "is named when the version people read was published without the table" do
+      add_cookies_policy
+      publish_cookies(1, PolicyDocument.find("cookies").standard_version.sections.map { it.except("rows") })
+
+      expect(cookies_edit.app_changes).to eq(reworded: [ I18n.t("cookies_policy_words.list") ], added: [], removed: [])
+    end
+
     it "needn't be read again when only the cookies changed" do
       add_cookies_policy
       publish_cookies(1)

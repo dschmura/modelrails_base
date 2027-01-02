@@ -93,9 +93,9 @@ class PolicyVersion < ApplicationRecord
     headings_changed_from(since) + headings_removed_since(since)
   end
 
-  # Headings, for the words readers see: a section switched off counts as not there, and other rows aren't other words.
+  # Headings, for what readers see: a section switched off counts as not there. A table gained or lost counts, other rows in it don't.
   def changes_since(earlier)
-    was, now = [ earlier, self ].map { |version| version.shown_sections.map { it.except("rows") }.index_by { |section| section["key"] } }
+    was, now = [ earlier, self ].map { |version| version.shown_sections.map { it.merge("rows" => it["rows"].present?) }.index_by { |section| section["key"] } }
     {
       reworded: now.filter_map { |key, section| section["heading"] if was.key?(key) && was[key] != section },
       added: now.except(*was.keys).values.pluck("heading"),

@@ -262,6 +262,13 @@ RSpec.describe PolicyDocument do
       end
     end
 
+    it "can't also be a promise, which would hide the table until someone publishes it" do
+      yaml = ->(promise) { "cookies: { sections: { list: { heading: spec_words.list, table: cookies, promise: #{promise} } } }" }
+
+      expect { document_from(yaml.(true), key: "cookies") }.to raise_error(ArgumentError, /cookies, list: .*table.*promise/)
+      expect(document_from(yaml.(false), key: "cookies").sections.sole.table).to eq("cookies")
+    end
+
     it "holds the app's cookies while nothing is published, and no other section does" do
       with_cookie_words do |document|
         about, list = document.standard_version.sections

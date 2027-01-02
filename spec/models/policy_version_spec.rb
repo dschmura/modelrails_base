@@ -262,6 +262,13 @@ RSpec.describe PolicyVersion do
     expect([ other_rows, other_words ].map { it.changes_since(earlier)[:reworded] }).to eq([ [], [ "List" ] ])
   end
 
+  it "counts a table gained or lost as a change for readers" do
+    without = version_with(1, section("about"), section("list"))
+    with = version_with(2, section("about"), listing("theme"))
+
+    expect([ with.changes_since(without), without.changes_since(with) ]).to all(eq(reworded: [ "List" ], added: [], removed: []))
+  end
+
   it "reads the agreement in force from the newest version of that policy" do
     since = Time.zone.local(2026, 3, 1, 12)
     create(:policy_version, number: 1)
