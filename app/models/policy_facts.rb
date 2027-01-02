@@ -16,13 +16,13 @@ module PolicyFacts
     end
 
     # Which of its wordings a sentence about it takes. Nil when the app doesn't have it.
-    def state(name, deleted_after: DeletedRetention.in_force)
+    def state(name, **chosen)
       case name
-      when "deleted_after" then deleted_state(deleted_after)
+      when "deleted_after" then deleted_state(chosen.fetch(:deleted_after) { DeletedRetention.in_force })
       when "backups_kept" then backups_state
       when "passwords" then User.passwords_enabled?
       when "backup_bucket" then backups_in_bucket?
-      else current(deleted_after: deleted_after).fetch(name)
+      else current(**chosen).fetch(name)
       end
     end
 

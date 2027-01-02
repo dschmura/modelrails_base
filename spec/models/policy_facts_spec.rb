@@ -55,6 +55,16 @@ RSpec.describe PolicyFacts do
       expect([ deployed, both("deleted_after") ]).to eq([ [ words("days", count: 1), "days" ], [ words("days", count: 90), "days" ] ])
     end
 
+    it "is looked up only for what depends on it" do
+      asked = ->(&block) { count_queries_touching("policy_versions", &block) }
+
+      others = %w[passwords backups_kept backup_bucket].sum { |name| asked.call { described_class.state(name) } }
+      given = asked.call { described_class.state("deleted_after", deleted_after: 30) }
+
+      expect([ others, given ]).to eq([ 0, 0 ])
+      expect(asked.call { described_class.state("deleted_after") }).to be_positive
+    end
+
     it "is a time someone has chosen but not published, when given one" do
       deployed_with
 
