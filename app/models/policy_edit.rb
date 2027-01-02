@@ -19,7 +19,7 @@ class PolicyEdit
     attribute :included, :boolean, default: true
 
     attr_accessor :described, :edit, :left_out, :reworded, :published
-    delegate :key, :heading, :setting, :promise?, to: :described
+    delegate :key, :heading, :setting, :table, :promise?, to: :described
 
     # What the current version switched off stays off, so an older one doesn't bring its promise back unseen.
     def self.start(described, earlier, current)
@@ -42,7 +42,8 @@ class PolicyEdit
 
     def own? = choice == "own"
 
-    def shown? = included == true
+    # A table says what the app does, so nobody can switch it off.
+    def shown? = included == true || table.present?
 
     def too_long? = source.length > LONGEST_TEXT
 
@@ -246,7 +247,7 @@ class PolicyEdit
   else
     return unless section.shown?
 
-    add_to_section(section, I18n.t("policy_documents.policy_edit.empty", heading: section.heading)) if empty
+    add_to_section(section, I18n.t("policy_documents.policy_edit.empty", heading: section.heading)) if empty && !section.table
     unknown.each do |marker|
       add_to_section(section, I18n.t("policy_documents.policy_edit.unknown_word", heading: section.heading, marker: marker))
     end

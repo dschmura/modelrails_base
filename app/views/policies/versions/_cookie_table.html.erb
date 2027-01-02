@@ -1,0 +1,22 @@
+<%# locals: (rows:, locale:, earlier: false) -%>
+<% I18n.with_locale(locale) do %>
+  <% caption = earlier ? t("policy_documents.version.cookies.earlier_caption") : t("policy_documents.version.cookies.caption") %>
+  <%= ui :table, caption: caption, caption_visible: earlier, scroll: :horizontal, lang: locale, class: "mt-4" do |table| %>
+    <% table.with_header do %>
+      <%= tag.th t("policy_documents.version.cookies.name"), scope: "col", class: UI::TableComponent::TH %>
+      <%= tag.th t("policy_documents.version.cookies.purpose"), scope: "col", class: UI::TableComponent::TH %>
+      <%= tag.th t("policy_documents.version.cookies.lasts"), scope: "col", class: UI::TableComponent::TH %>
+      <%= tag.th t("policy_documents.version.cookies.refusal"), scope: "col", class: UI::TableComponent::TH %>
+    <% end %>
+    <% table.with_body do %>
+      <% rows.each do |row| %>
+        <tr class="border-t border-border align-top text-text-body">
+          <th scope="row" class="px-4 py-3 text-left font-normal"><code><%= row["name"] %></code></th>
+          <td class="min-w-40 px-4 py-3"><%= row["purpose"] %></td>
+          <td class="px-4 py-3"><%= row["lasts"] %></td>
+          <td class="px-4 py-3"><%= row["refusal"] %></td>
+        </tr>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

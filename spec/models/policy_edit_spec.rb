@@ -384,6 +384,58 @@ RSpec.describe PolicyEdit do
     end
   end
 
+  describe "a section with a table" do
+    def cookies_edit = described_class.start(PolicyDocument.find("cookies"))
+
+    def publish_cookies(number, sections = PolicyDocument.find("cookies").standard_version.sections)
+      create(:policy_version, policy: "cookies", number: number, sections: sections)
+    end
+
+    it "stays shown, whatever a form sends or an earlier version says" do
+      add_cookies_policy
+      sent = cookies_edit
+      submit(sent, "list", choice: "standard", included: "0")
+      publish_cookies(1, [ entry("list", source: "<p>Hidden.</p>", included: false) ])
+
+      versions = [ sent, cookies_edit ].map(&:to_version)
+
+      expect(versions.map { it.shown_sections.last }).to all(include("key" => "list", "rows" => CookieList.rows))
+    end
+
+    it "can have no words of our own, which any other section needs" do
+      add_cookies_policy
+      edit = cookies_edit
+      %w[about list].each { |key| submit(edit, key, choice: "own", own_text: "<p> <br></p>") }
+
+      expect(mistakes_in(edit)).to eq([ [ :base, message("empty", heading: I18n.t("cookies_policy_words.about")), "about_own_text" ] ])
+    end
+
+    it "is still refused words the app doesn't know" do
+      add_cookies_policy
+      edit = cookies_edit
+      submit(edit, "list", choice: "own", own_text: "<p>{city}</p>")
+
+      unknown = message("unknown_word", heading: I18n.t("cookies_policy_words.list"), marker: "{city}")
+      expect(mistakes_in(edit)).to eq([ [ :base, unknown, "list_own_text" ] ])
+    end
+
+    it "is named when the version people read was published without the table" do
+      add_cookies_policy
+      publish_cookies(1, PolicyDocument.find("cookies").standard_version.sections.map { it.except("rows") })
+
+      expect(cookies_edit.app_changes).to eq(reworded: [ I18n.t("cookies_policy_words.list") ], added: [], removed: [])
+    end
+
+    it "needn't be read again when only the cookies changed" do
+      add_cookies_policy
+      publish_cookies(1)
+      list_optional_cookie
+
+      expect(CookieList.rows).not_to eq(PolicyVersion.current("cookies").sections.last["rows"])
+      expect(cookies_edit.app_changes.values.flatten).to be_empty
+    end
+  end
+
   describe "standard wording that changed while the form was open" do
     def edit_reworded_meanwhile
       digest = section_in(described_class.start(club_document), "welcome").digest

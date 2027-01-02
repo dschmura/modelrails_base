@@ -23,6 +23,11 @@ class PolicyText
     end
   end
 
+  # Not held to DEEPEST: a fact filled in as a link can nest published words one level deeper than their source.
+  def self.empty?(html) = !visible?(Nokogiri::HTML5.fragment(html.to_s))
+
+  def self.visible?(node) = node.text.match?(VISIBLE)
+
   def initialize(source, facts: PolicyFacts.current)
     @source = source.to_s
     @facts = facts
@@ -74,7 +79,7 @@ class PolicyText
 
   def block_around(text) = text.ancestors.find { |node| BLOCKS.include?(node.name) }
 
-  def visible?(node) = node.text.match?(VISIBLE)
+  def visible?(node) = self.class.visible?(node)
 
   def leave_out_unanswered(fragment)
     unanswered = texts_in(fragment).select do |text|

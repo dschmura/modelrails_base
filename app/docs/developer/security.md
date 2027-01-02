@@ -407,7 +407,7 @@ Content Security Policy lives in `content_security_policy.rb` (enforced in devel
 
 Rails 8.2 verifies every write by the browser's `Sec-Fetch-Site` header rather than by an authenticity token (`load_defaults 8.2`, strategy `:header_only`). It first compares the request's `Origin` with the app's own URL. Then a request the header marks `same-origin` or `same-site` is allowed, and anything else is rejected with `ActionController::InvalidCrossOriginRequest`, a 422. A request with no header at all is allowed only over plain HTTP with SSL not forced, which in this app means development, and refused everywhere `force_ssl` is on. An authenticity token no longer rescues a request without the header.
 
-Every browser that `allow_browser versions: :modern` admits sends the header, so a form or a `fetch` call needs no token. Under `:header_only`, Rails renders no token in forms, `button_to` or `csrf_meta_tags`, so the layout's `csrf_meta_tags` outputs nothing and a Stimulus controller that looks for the meta tag finds none and sends no token. The cookie banner still calls `form_authenticity_token` for its own endpoint. No provider is listed in `protect_from_forgery trusted_origins:`, because the Google and GitHub callbacks are GET requests and the OmniAuth request phase is a same-origin POST. A fork whose provider posts its callback cross-site lists that provider's origin there.
+Every browser that `allow_browser versions: :modern` admits sends the header, so a form or a `fetch` call needs no token. Under `:header_only`, Rails renders no token in forms, `button_to` or `csrf_meta_tags`, so the layout's `csrf_meta_tags` outputs nothing and a Stimulus controller that looks for the meta tag finds none and sends no token. The cookie banner still calls `form_authenticity_token` for its own endpoint, but it is on the page only while the app lists a cookie people can refuse. No provider is listed in `protect_from_forgery trusted_origins:`, because the Google and GitHub callbacks are GET requests and the OmniAuth request phase is a same-origin POST. A fork whose provider posts its callback cross-site lists that provider's origin there.
 
 `spec/requests/csrf_protection_spec.rb` is the one file that runs with forgery protection on. Codespaces turns off the Origin comparison only; see [Codespaces](codespaces).
 
@@ -431,12 +431,22 @@ validates — a per-request nonce invalidates every cached page's scripts on
 restore. Cost accepted: a nonce leaked from one response is valid for the rest
 of that session, a marginal loss since the session cookie it derives from is
 the larger secret. Revisit only with a concrete injection vector that a
-per-request nonce would have stopped. One subtlety: a visitor's *first*
-request has no session yet, so the generator falls back to a random nonce —
-emitting the invalid blank `'nonce-'` would be ignored by browsers, blocking
-every inline script (the importmap bootstrap and `import "application"`) and
-leaving Stimulus never booting for first-time visitors. Nonces apply to
-`script-src` only.
+per-request nonce would have stopped. Nonces apply to `script-src` only.
+
+**Without a session, the nonce changes on every request.** The generator then
+makes up a random one. An empty nonce would be invalid: browsers would block
+every inline script, including the one that starts Stimulus. While the cookie
+banner is on the page, shown or hidden, it starts a session on a visitor's first page. Without the banner,
+a page such as `/session/new` never starts one. The same goes for someone who
+comes back signed in after closing the browser, because Rails' session cookie
+ended when the browser closed.
+
+The template's own pages work either way, with Turbo visits and Back. But an
+inline script of your own in a page's body can fail, even with the right nonce.
+It runs when the page is loaded in full. When Turbo opens the page, the browser
+still expects the nonce of the page that was loaded in full, and blocks the
+script. Put that code in a Stimulus controller or another JavaScript file, which
+needs no nonce.
 
 **`form-action` is derived from the OAuth provider registry.** CSP evaluates
 the entire redirect chain: the POST to `/auth/:provider` returns a 302 to the
@@ -463,13 +473,56 @@ one of the two fails the suite.
 | Cookie | Category | Reason |
 |---|---|---|
 | `session_id` | necessary | authentication session (the app's own signed cookie, `Authenticatable#start_new_session_for`) |
-| `_<app_name>_session` (Rails' default session-store key, named for the application) | necessary | Rails' encrypted session cookie: CSRF token, flash messages, and short-lived flow state (pending join/invitation tokens, post-auth redirect target) |
+| `_<app_name>_session` (Rails' default session-store key, named for the application) | necessary | Rails' encrypted session cookie: flash messages and short-lived flow state (pending join/invitation tokens, post-auth redirect target) |
 | `biscuit_consent` | necessary | the consent record itself |
 | `theme` | necessary | display choice made through a control; no identifier; first-party |
 | `sidebar_collapsed` | necessary | layout choice made through a control; no identifier; first-party |
+| `markdowndocs_mode` | necessary | choice of help pages made through a control; no identifier; first-party (set by the docs gem) |
 
-The next cookie goes in `config/initializers/biscuit.rb` and here; the spec
-fails otherwise.
+To add a cookie:
+
+1. Give it an entry in `config/initializers/biscuit.rb`, under the cookie's name:
+   - `category:` is `:necessary`, or the Biscuit category people can refuse.
+   - `reason:` says why, for developers.
+   - `words:` is its key in the locale file. Without it, the cookie's name is the key.
+   - `lasts:` is how long it stays, such as `1.year`, or `nil` for until the browser
+     closes. Use a lambda for a length that comes from a setting.
+2. Write its words for readers under `cookie_list.cookies` in
+   `config/locales/en/cookie_list.en.yml`: `purpose`, `lasts` (`%{time}` stands for
+   the length) and `refusal`. A cookie people can refuse needs no `refusal`.
+3. If it is the first cookie people can refuse in your app, rename the cookie that
+   holds their answers, so that everyone is asked. Someone who said yes on an
+   older banner, and hasn't been back since, still has that answer. It would
+   count as a yes to your new cookie. In `config/initializers/biscuit.rb`, change
+   `config.cookie_name` from `biscuit_consent` to another name, such as
+   `cookie_choices`, and change the key `biscuit_consent:` in the list to match.
+   Leave its `words:` as they are. Change the name in the table above too. The old
+   cookie stays in people's browsers until it runs out, and nothing reads it.
+   Skip this step if your banner already asked about real analytics or marketing
+   cookies: those answers still count.
+4. Add a row for the new cookie to the table above.
+5. Add a line with its name and category, such as `_visits: :analytics`, to the list in
+   `spec/initializers/cookie_classification_spec.rb`.
+6. If code makes the name, as in `cookies[name] = 1`, add the file and the name to
+   `names_made_by_code` in `spec/code_smells/cookies_are_classified_spec.rb`.
+7. If an operator has published the cookies policy, ask them to publish it again
+   after the deploy. The table on `/cookies` changes at once, but the words around
+   it stay as they were published. They could still say that no cookie is used for
+   advertising. When the standard wording has changed, **Policies** in the
+   operations area names the sections to read again. It doesn't name one whose
+   words the operator wrote, so read those too.
+
+`spec/code_smells/cookies_are_classified_spec.rb` reads the app's source and its gems' engines, and fails on an
+unlisted cookie written in the usual ways. It also fails when a page asks for
+consent to a category with no cookie listed. It can't see:
+
+- `set_cookie`, or a `Set-Cookie` header written by hand
+- `+=` and `&&=`
+- a cookie jar or `document` held under another name
+- scripts in `vendor/` or from other sites
+- gems without an engine
+- a consent category held in a variable
+- consent read in JavaScript
 
 ### Password Security
 

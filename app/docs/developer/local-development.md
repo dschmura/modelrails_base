@@ -101,7 +101,7 @@ State persists across reloads via `localStorage`. The filter is applied to `<bod
 
 ### Cookie settings dispatch (how the footer button works)
 
-Biscuit's gem normally renders a floating "Manage cookies" button in the bottom-left corner. The app hides that button via CSS and replaces it with an in-footer button that triggers the gem's reopen action through DOM click dispatch. See `app/javascript/controllers/footer_controller.js` and the Footer Structure section of `ui-patterns.md` for the full pattern.
+Biscuit's gem normally renders a floating "Manage cookies" button in the bottom-left corner. The app hides that button via CSS and replaces it with an in-footer button that triggers the gem's reopen action through DOM click dispatch. You see neither until the app lists a cookie people can refuse ([Cookie Consent](/docs/developer/extending#cookie-consent-gdpr)). See `app/javascript/controllers/footer_controller.js` and the Footer Structure section of `ui-patterns.md` for the full pattern.
 
 ## CI and Git Hooks
 

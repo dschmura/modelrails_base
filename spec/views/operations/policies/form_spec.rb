@@ -171,6 +171,42 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
   end
 
+  describe "a section with the table of cookies" do
+    def show_cookies(**options)
+      add_cookies_policy(**options)
+      show(edit_with(policy: "cookies"))
+    end
+
+    def section(page, key) = page.find("#policy_edit_#{key}_section")
+
+    it "shows the table and that it can't be edited, above the choice of words" do
+      page = show_cookies
+
+      list = section(page, "list")
+      table = list.find(:table, I18n.t("policy_documents.version.cookies.caption"))
+      expect(table.all("tbody th").map(&:text)).to eq(CookieList.rows.pluck("name"))
+      expect(list).to have_css("p:has(~ div table)", exact_text: words("table"))
+      expect(list).to have_css("div:has(table) ~ [role=radiogroup]")
+      expect(section(page, "about")).to have_no_css("table")
+      expect(section(page, "about")).to have_no_text(words("table"))
+    end
+
+    it "has no switch, and nothing a draft could switch it off with" do
+      page = show_cookies
+
+      expect(page).to have_css(section_field("about", "included"), visible: :all, count: 2)
+      expect(page).to have_no_css(section_field("list", "included"), visible: :all)
+      expect(section(page, "list")).to have_no_text(words("included"))
+    end
+
+    it "leaves no empty block where the standard wording has no words" do
+      page = show_cookies(words_after_table: false)
+
+      expect(section(page, "about")).to have_css("[data-standard-wording]")
+      expect(section(page, "list")).to have_no_css("[data-standard-wording]")
+    end
+  end
+
   describe "what it says about the time already in force" do
     include RetentionPromises
 

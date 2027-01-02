@@ -2,6 +2,7 @@ require "rails_helper"
 
 RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system do
   it "renders a Cookie settings button in the footer on public pages" do
+    list_optional_cookie
     visit new_session_path
     within("footer") do
       expect(page).to have_button(I18n.t("footer.cookie_settings"))
@@ -9,6 +10,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
   end
 
   it "reopens the Biscuit banner when clicked" do
+    list_optional_cookie
     visit new_session_path
 
     # Simulate a post-consent state: hide the banner and show the manage-link
@@ -32,6 +34,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
   end
 
   it "hides the gem's floating .biscuit-manage-link so only our footer button shows" do
+    list_optional_cookie
     visit new_session_path
     # The gem still renders it in the DOM; our CSS hides it with display:none !important.
     expect(page).to have_css(".biscuit-manage-link", visible: :hidden)
@@ -39,6 +42,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
   end
 
   it "syncs category checkboxes to the saved consent before reopening (no stale state)" do
+    list_optional_cookie
     visit new_session_path
 
     # Accept all: updates the cookie via a fetch POST, but never touches the
@@ -65,6 +69,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
   end
 
   it "does not offer Cancel on first visit (an explicit consent choice is required)" do
+    list_optional_cookie
     visit new_session_path
     click_button I18n.t("biscuit.banner.manage") # open the preferences panel
 
@@ -76,7 +81,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
     def visit_with_consent_given
       visit new_session_path # establish the domain before setting a cookie on it
       page.driver.browser.cookies.set(
-        name: "biscuit_consent",
+        name: Biscuit.configuration.cookie_name,
         value: Biscuit::Consent.build_value(analytics: true, marketing: false, preferences: false).to_json,
         domain: URI.parse(page.current_url).host
       )
@@ -84,6 +89,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
     end
 
     it "renders the banner hidden server-side (no flash), reopens on the footer click, and passes AAA" do
+      list_optional_cookie
       visit_with_consent_given
 
       expect(page).to have_css("[data-biscuit-target='banner'][hidden]", visible: :hidden)
@@ -103,6 +109,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
     end
 
     it "offers Cancel: dismisses without changing consent, discards toggles, and closes on Escape" do
+      list_optional_cookie
       visit_with_consent_given
 
       within("footer") { click_button I18n.t("footer.cookie_settings") }

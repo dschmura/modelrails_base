@@ -72,13 +72,14 @@ RSpec.describe "axe gate rule coverage", type: :system do
     page.execute_script('document.getElementById("a11y-gate-probe")?.remove()')
   end
 
-  # The open cookie banner is a role="dialog", so axe defers this rule instead of failing it (#1549).
+  # axe takes a visible role="dialog" for an open modal, and defers this rule instead of failing it (#1549).
   it "fails a focusable aria-hidden control even when axe defers the rule for an open dialog" do
     visit new_session_path
-    expect(page).to have_css(".biscuit-banner")
     page.execute_script(<<~JS)
       document.querySelector("main").insertAdjacentHTML(
-        "beforeend", '<button id="a11y-hidden-focus-probe" aria-hidden="true">Probe</button>'
+        "beforeend",
+        '<div id="a11y-dialog-probe" role="dialog" aria-label="Probe">Probe</div>' +
+        '<button id="a11y-hidden-focus-probe" aria-hidden="true">Probe</button>'
       )
     JS
 
@@ -86,6 +87,6 @@ RSpec.describe "axe gate rule coverage", type: :system do
 
     expect(results["violations"].map { |v| v["id"] }).to include("aria-hidden-focus")
   ensure
-    page.execute_script('document.getElementById("a11y-hidden-focus-probe")?.remove()')
+    page.execute_script('document.querySelectorAll("#a11y-dialog-probe, #a11y-hidden-focus-probe").forEach((probe) => probe.remove())')
   end
 end

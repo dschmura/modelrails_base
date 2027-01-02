@@ -425,6 +425,18 @@ RSpec.describe "Operations policies", type: :request do
       expect(ActivityLog.where(action: "policy.published").sole).to have_attributes(actor: operator, trackable: version)
     end
 
+    it "can be read everywhere when its words are nested as deep as they may be, and the app's link adds a level" do
+      allow(Operator).to receive(:contact).and_return("help@example.com")
+      sign_in_agreed_operator
+      deep = fill(open_form, own: "#{"<blockquote>" * 30}{operator_contact}#{"</blockquote>" * 30}", agreement: "nobody")
+
+      preview = send_form(deep, to: operations_policy_preview_path("code-of-conduct"))
+      send_form(deep)
+      published = [ code_of_conduct_path, policy_version_path("code-of-conduct", 1), operations_policy_version_path("code-of-conduct", 1) ].map { open_page(it) }
+
+      expect([ preview, *published ]).to all(have_css("#{"blockquote > " * 30}a", text: "help@example.com"))
+    end
+
     it "says what is missing and keeps every other field" do
       sign_in_agreed_operator
       publish(1)

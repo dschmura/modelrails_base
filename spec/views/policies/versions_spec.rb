@@ -122,6 +122,89 @@ RSpec.describe "How a policy version and its history look", type: :view do
     end
   end
 
+  describe "a section with the table of cookies" do
+    def publish_cookies(**options)
+      add_cookies_policy(**options)
+      PolicyDocument.find("cookies").standard_version.tap { it.update!(number: 1, published_at: Time.current) }
+    end
+
+    def show(version, **locals) = Capybara.string(render("policies/versions/version", version: version, **locals))
+
+    def cells_in(table) = table.all("tbody tr").map { |row| row.all("th, td").map(&:text) }
+
+    def cells(rows) = rows.map { it.values_at("name", "purpose", "lasts", "refusal") }
+
+    def caption(key = "caption") = words("version.cookies.#{key}")
+
+    it "has the table under its heading, then its words" do
+      version = publish_cookies
+
+      shown = show(version)
+
+      expect(shown).to have_css("h2 + div:has(table) + .lexxy-content", text: I18n.t("cookies_policy_words.after"))
+      expect(shown).to have_css("table", count: 1)
+    end
+
+    it "says what the table and each column are, with each cookie's name as the head of its row" do
+      version = publish_cookies
+
+      table = show(version).find(:table, caption)
+
+      expect(table.all("th[scope=col]").map(&:text)).to eq(%w[name purpose lasts refusal].map { words("version.cookies.#{it}") })
+      expect(table.all("th[scope=row] code").map(&:text)).to eq(CookieList.rows.pluck("name"))
+    end
+
+    it "scrolls in a box of its own, which the keyboard can reach" do
+      version = publish_cookies
+
+      expect(show(version)).to have_css("[role=region][tabindex='0'][aria-label*=\"#{caption}\"] > table")
+    end
+
+    it "shows today's cookies in the current version and in a preview, and those of its day in an earlier one" do
+      version = publish_cookies
+      that_day = CookieList.rows
+      list_optional_cookie
+
+      current, preview, earlier = [ nil, :preview, :superseded ].map { show(version, state: it) }
+
+      expect(CookieList.rows).not_to eq(that_day)
+      expect([ current, preview ].map { cells_in(it.find(:table, caption)) }).to all(eq(cells(CookieList.rows)))
+      expect(cells_in(earlier.find(:table, caption("earlier_caption")))).to eq(cells(that_day))
+    end
+
+    it "leaves no empty block when it has no words, whatever an editor left behind" do
+      version = publish_cookies(words_after_table: false)
+      emptied = version.sections.map { it["rows"] ? it.merge("html" => "<p><br></p>") : it }
+
+      shown = [ version, build(:policy_version, policy: "cookies", sections: emptied) ].map { show(it) }
+
+      expect(shown).to all(have_table(caption).and(have_css(".lexxy-content", count: 1)))
+    end
+
+    it "shows only the words of a version that holds no rows" do
+      version = publish_cookies
+      without_rows = version.sections.map { it.except("rows") }
+
+      shown = show(build(:policy_version, policy: "cookies", sections: without_rows))
+
+      expect(shown).to have_text(I18n.t("cookies_policy_words.after"))
+      expect(shown).to have_no_css("table")
+    end
+
+    it "is in the language of the version, whoever reads it" do
+      spoken = I18n.available_locales
+      I18n.available_locales = spoken | [ :fr ]
+
+      I18n.with_locale(:fr) { render("policies/versions/cookie_table", rows: CookieList.rows, locale: I18n.default_locale) }
+
+      heads = %w[name purpose lasts refusal].map { words("version.cookies.#{it}") }
+      expect(page.find("[lang=#{I18n.default_locale}]").all("th[scope=col]").map(&:text)).to eq(heads)
+      expect(page).to have_table(caption)
+    ensure
+      I18n.available_locales = spoken
+    end
+  end
+
   describe "how long deleted things are kept" do
     def kept(days) = { "deleted_after" => { "days" => days, "before" => 30 } }
 

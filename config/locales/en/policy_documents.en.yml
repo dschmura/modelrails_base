@@ -40,6 +40,13 @@ en:
       preview: "This is a preview. Opening it publishes nothing."
       all: "All published versions"
       current: "Read the current version"
+      cookies:
+        caption: "Each cookie, what it's for and how long it stays"
+        earlier_caption: "The cookies when this version was published"
+        name: "Cookie"
+        purpose: "What it's for"
+        lasts: "How long it stays"
+        refusal: "Can you refuse it?"
       # Beside an operator's own words about deleted things.
       kept:
         days: "Kept for: %{time}"

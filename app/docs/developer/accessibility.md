@@ -137,10 +137,10 @@ No surface carries tracked AAA-contrast debt today. The ledger that held it, `DE
   blocks are in every page's audit.
 - **`.biscuit-banner`** (resolved, #462) — the consent banner's contrast debt
   was fixed in the #500-era banner rework, but the exclusion outlived the
-  debt: the first surface every signed-out visitor meets was exempt from
+  debt: the first surface every signed-out visitor met was exempt from
   *every* rule, not just contrast. An unexcluded audit passes both themes
   clean (`spec/system/accessibility/cookie_banner_axe_spec.rb`); the banner
-  is now in scope for every default audit.
+  is now in scope for every default audit of a page that shows it.
 - **`.text-danger`** (resolved on `feat/ui-alert-exemplar`) — dark-mode danger text sat at 6.84:1 on `bg-surface-raised` (the lightest dark surface, neutral-800), below AAA's 7:1. Fixed at the token level by raising dark `--color-danger` / `--color-danger-icon` from `L=0.808` to `L=0.825` (now 7.08:1 measured on surface-raised, higher on the darker surfaces). The exclusion was retired and danger text is now held to AAA app-wide in both themes; `spec/system/ui/alert_component_spec.rb` proves it unscoped on the alert.
 
 When you add UI, assume it must pass at AAA with no new exclusion. Reach for the ledger only for genuinely tracked debt — and write down why.

@@ -5,6 +5,8 @@ RSpec.describe PolicyVersion do
     { "key" => key, "heading" => heading, "choice" => "standard", "included" => included, "source" => html, "html" => html }
   end
 
+  def listing(*names, **options) = section("list", **options).merge("rows" => names.map { { "name" => it } })
+
   def version_with(number, *sections) = create(:policy_version, number: number, sections: sections)
 
   def version_keeping(deleted_after) = build(:policy_version, settings: { "deleted_after" => deleted_after })
@@ -16,8 +18,8 @@ RSpec.describe PolicyVersion do
     statements
   end
 
-  def written_section(key, source, choice: "own", shown: true, setting: nil)
-    Struct.new(:key, :heading, :source, :choice, :shown?, :setting).new(key, key.titleize, source, choice, shown, setting)
+  def written_section(key, source, choice: "own", shown: true, setting: nil, table: nil)
+    Struct.new(:key, :heading, :source, :choice, :shown?, :setting, :table).new(key, key.titleize, source, choice, shown, setting, table)
   end
 
   it "can't be changed or deleted once it is published" do
@@ -181,6 +183,12 @@ RSpec.describe PolicyVersion do
     expect(version.shown_sections).to eq([ { "key" => "about", "heading" => "About", "html" => "<p>about</p>" } ])
   end
 
+  it "shows the rows of a section that has a table" do
+    version = version_with(1, section("about"), listing("theme"))
+
+    expect(version.shown_sections.pluck("rows")).to eq([ nil, [ { "name" => "theme" } ] ])
+  end
+
   it "counts every shown section as changed in the first version" do
     version = version_with(1, section("about"), section("expected"), section("reporting", included: false))
 
@@ -201,6 +209,12 @@ RSpec.describe PolicyVersion do
     version = version_with(2, section("about"), section("expected", included: false))
 
     expect(version.changed_headings).to eq([ "Expected" ])
+  end
+
+  it "names a section whose table was published with other rows" do
+    versions = [ %w[theme], %w[theme visits], %w[theme visits] ].map.with_index(1) { |names, number| version_with(number, section("about"), listing(*names)) }
+
+    expect(versions.drop(1).map(&:changed_headings)).to eq([ [ "List" ], [] ])
   end
 
   it "names the section that carries the time when only the time changed, even one switched off" do
@@ -237,6 +251,22 @@ RSpec.describe PolicyVersion do
       section("hidden", included: false, html: "<p>New</p>"), section("reporting"))
 
     expect(version.changes_since(earlier)).to eq(reworded: [ "Expected", "Getting help" ], added: [ "Reporting" ], removed: [ "Photos" ])
+  end
+
+  it "doesn't count other rows in a table as other words" do
+    earlier = version_with(1, listing("theme"))
+
+    other_rows = version_with(2, listing("theme", "visits"))
+    other_words = version_with(3, listing("theme", html: "<p>New</p>"))
+
+    expect([ other_rows, other_words ].map { it.changes_since(earlier)[:reworded] }).to eq([ [], [ "List" ] ])
+  end
+
+  it "counts a table gained or lost as a change for readers" do
+    without = version_with(1, section("about"), section("list"))
+    with = version_with(2, section("about"), listing("theme"))
+
+    expect([ with.changes_since(without), without.changes_since(with) ]).to all(eq(reworded: [ "List" ], added: [], removed: []))
   end
 
   it "reads the agreement in force from the newest version of that policy" do
@@ -293,6 +323,15 @@ RSpec.describe PolicyVersion do
 
       expect(version.sections.pluck("setting", "html")).to eq([ [ "deleted_after", "<p>60 days</p>" ], [ nil, "<p>Hi.</p>" ] ])
       expect(version.sections.last).not_to have_key("setting")
+    end
+
+    it "keeps the list of cookies with the section that has the table, and only there" do
+      sections = [ written_section("about", "<p>Hi.</p>"), written_section("list", "", table: "cookies") ]
+
+      about, list = described_class.from_sections(sections, policy: "cookies", number: 1).sections
+
+      expect(list["rows"]).to eq(CookieList.rows)
+      expect(about).not_to have_key("rows")
     end
 
     it "keeps a switched-off section's text but not the facts only it uses" do

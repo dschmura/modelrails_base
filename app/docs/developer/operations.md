@@ -171,8 +171,8 @@ Reach for `bin/kamal console` only when you mean to change something.
   `ACCESS_REQUESTS` is on. Pending requests first; admit lets the address sign
   up, decline closes the request. Operators get a daily count by email; see
   [Access requests](users-and-workspaces#access-requests).
-- **Policies** (`/operations/policies`) — the code of conduct and the privacy
-  policy: which version is current, when it was published and by whom, with its
+- **Policies** (`/operations/policies`) — the code of conduct, the privacy
+  policy and the cookies page: which version is current, when it was published and by whom, with its
   editor and its history.
   See [Editing a policy](#editing-a-policy).
 - **Operators** (`/operations/operatorships`) — who can do all this, and who
@@ -262,6 +262,12 @@ before you publish.
   until you do, a published version says what was true before. The Policies page
   says what to read again. In a section you wrote yourself it notices only the
   names in braces, such as `{backups_kept}`, so read those sections yourself.
+- **The cookies page** has a table of the cookies the app sets. It comes from the
+  app, so you can't edit it or switch its section off. You can change the words
+  around it, or leave none below it. When an update changes the cookies, the table
+  on `/cookies` changes at once, and your published words don't. Read them again
+  then, and publish if they are no longer true. An earlier version shows the
+  cookies as they were when it was published.
 
 The standard wording is a starting point, not legal advice.
 
@@ -274,17 +280,18 @@ they stay in the history.
 What publishing does:
 
 - **The new version becomes the current one.** People read the privacy policy at
-  `/privacy` and the code of conduct at `/code-of-conduct`. You can publish the
+  `/privacy`, the cookies page at `/cookies` and the code of conduct at
+  `/code-of-conduct`. You can publish the
   code of conduct while `CODE_OF_CONDUCT` is off, and only operators can open its
   versions until you turn it on.
 - **A version is never edited.** To fix a mistake, publish another version.
   Earlier ones stay in the history. While `CODE_OF_CONDUCT` is on, anyone can
-  read them at `/policies/code-of-conduct/versions`, and those of the privacy
-  policy at `/policies/privacy/versions` at any time, each with its note and any
+  read them at `/policies/code-of-conduct/versions`. Those of the other two are at
+  `/policies/privacy/versions` and `/policies/cookies/versions` at any time, each with its note and any
   contact address it showed. Those pages don't say who published; the
   operators' history does.
-- **The sections stay as they read that day.** A later change to the locale files,
-  the app's name or any setting a policy describes reaches them when you publish
+- **The sections stay as they read that day,** apart from the table of cookies. A
+  later change to the locale files, the app's name or any setting a policy describes reaches them when you publish
   again. Until then the Policies page says what has changed: the name or the
   contact, if the current version mentions it, and the sections to read again
   after any other change, such as backups, their days or passwords.
@@ -293,8 +300,10 @@ What publishing does:
 The words the template adds for policies, such as "Last updated", are in
 `config/locales/en/policy_documents.en.yml` under `policy_documents.*`. The
 labels on the operators' own pages are under `operations.policies.*`. The
-standard wording is in `config/locales/en/code_of_conduct.en.yml` and
-`config/locales/en/privacy_policy.en.yml`.
+standard wording is in `config/locales/en/code_of_conduct.en.yml`,
+`config/locales/en/privacy_policy.en.yml` and
+`config/locales/en/cookie_policy.en.yml`. What the table says about each cookie is
+in `config/locales/en/cookie_list.en.yml`.
 
 ### After a bad publish
 

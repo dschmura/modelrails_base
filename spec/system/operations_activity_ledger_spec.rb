@@ -317,8 +317,8 @@ RSpec.describe "Operations activity ledger", type: :system do
     range_trigger.click
     expect(page).to have_css("[role=dialog] nav button[aria-current='true']",
       text: I18n.t("operations.activity_logs.index.ranges_menu.all"))
-    # Closed by its own trigger's state, not by "no dialog on the page" — the
-    # cookie banner is a role=dialog too.
+    # Closed by its own trigger's state, not by "no dialog on the page": an app
+    # with a cookie banner has a second one.
     range_trigger.send_keys(:escape)
     expect(page).to have_css("button[aria-controls=activity_range][aria-expanded=false]")
 

@@ -11,6 +11,7 @@ require "rails_helper"
 # see.
 RSpec.describe "Cookie consent banner accessibility", type: :system do
   it "passes AAA in both themes with no exclusions" do
+    list_optional_cookie
     visit new_session_path
     expect(page).to have_css(".biscuit-banner")
 
@@ -18,6 +19,7 @@ RSpec.describe "Cookie consent banner accessibility", type: :system do
   end
 
   it "exposes the preferences panel as a group named for what it manages" do
+    list_optional_cookie
     visit new_session_path
     click_button I18n.t("biscuit.banner.manage")
     expect(page).to have_css("#biscuit-preferences-panel", visible: true)
@@ -27,6 +29,7 @@ RSpec.describe "Cookie consent banner accessibility", type: :system do
   end
 
   it "is keyboard-operable: reject and accept are reachable, labeled buttons" do
+    list_optional_cookie
     visit new_session_path
 
     within(".biscuit-banner") do

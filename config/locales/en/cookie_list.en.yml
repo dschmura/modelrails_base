@@ -1,0 +1,36 @@
+en:
+  cookie_list:
+    can_refuse: "Yes"
+    # Lower case, because each may come after other words. The first letter of the whole is raised.
+    length:
+      browser: "until you close your browser"
+      year: "one year"
+      days:
+        one: "%{count} day"
+        other: "%{count} days"
+    # Keyed by `words:` in config/initializers/biscuit.rb, or the cookie's name without it. A cookie people can refuse needs no `refusal`.
+    cookies:
+      session_id:
+        purpose: "Keeps you signed in"
+        lasts: "Up to %{time}, or until you sign out"
+        refusal: "No"
+      rails_session:
+        purpose: "Shows messages such as \"Saved\", and remembers what you were doing while you sign in"
+        lasts: "%{time}"
+        refusal: "No"
+      biscuit_consent:
+        purpose: "Remembers your cookie choices"
+        lasts: "%{time}"
+        refusal: "No"
+      theme:
+        purpose: "Remembers light or dark"
+        lasts: "%{time}"
+        refusal: "No, but it's only set if you change the theme"
+      sidebar_collapsed:
+        purpose: "Remembers whether the sidebar is open or closed"
+        lasts: "%{time}"
+        refusal: "No, but it's only set if you open or close it"
+      markdowndocs_mode:
+        purpose: "Remembers which help pages you chose"
+        lasts: "%{time}"
+        refusal: "No, but it's only set if you choose"

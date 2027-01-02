@@ -1,34 +1,46 @@
 # frozen_string_literal: true
 
-# Every cookie this app sets, classified once (#714). Rule: a first-party
-# cookie that stores a choice the user just made through a control, carries
-# no identifier, and is read by no third party is `necessary` and needs no
-# consent. Anything that profiles, measures, or is read by a third party goes
-# in its Biscuit category and its write is gated on that category's consent
-# (Biscuit's consent check — name the method the gem provides when the first
-# such cookie arrives). The docs' "Cookie classification" section lists the
-# same set; spec/initializers/cookie_classification_spec.rb holds both together.
-#
-# Two session cookies exist and both count: `session_id` is the app's own
-# signed cookie (Authenticatable#start_new_session_for) backing the DB
-# Session record; Rails' own cookie-store session — carrying flash, the CSRF
-# token, and short-lived flow state (pending_join_token,
-# return_to_after_authenticating) — rides under the app's configured key
-# (config.session_options[:key], `_modelrails_base_session` by default; a
-# fork's own app name changes it).
-# `session_options[:key]` isn't resolved yet at initializer-run time (the
-# session middleware sets it later in boot), so this waits for after_initialize.
+# Every cookie people can get here, and how to add one: /docs/developer/security (Cookie classification).
+# After boot, because Rails names its own session cookie late. A length someone can change is read when asked for.
 Rails.application.config.after_initialize do
   Rails.application.config.cookie_classification = {
-    session_id: { category: :necessary, reason: "authentication session" },
+    session_id: {
+      category: :necessary,
+      reason: "authentication session",
+      words: "session_id",
+      lasts: -> { Session.absolute_timeout }
+    },
     Rails.application.config.session_options[:key].to_sym => {
       category: :necessary,
-      reason: "Rails' encrypted session cookie: CSRF token, flash messages, and short-lived flow " \
-              "state (pending join/invitation tokens, post-auth redirect target)"
+      reason: "Rails' encrypted session cookie: flash messages and short-lived flow state " \
+              "(pending join/invitation tokens, post-auth redirect target)",
+      words: "rails_session",
+      lasts: -> { Rails.application.config.session_options[:expire_after]&.seconds }
     },
-    biscuit_consent: { category: :necessary, reason: "the consent record itself" },
-    theme: { category: :necessary, reason: "display choice made through a control; no identifier; first-party" },
-    sidebar_collapsed: { category: :necessary, reason: "layout choice made through a control; no identifier; first-party" }
+    biscuit_consent: {
+      category: :necessary,
+      reason: "the consent record itself",
+      words: "biscuit_consent",
+      lasts: -> { Biscuit.configuration.cookie_expires_days.days }
+    },
+    theme: {
+      category: :necessary,
+      reason: "display choice made through a control; no identifier; first-party",
+      words: "theme",
+      lasts: 1.year
+    },
+    sidebar_collapsed: {
+      category: :necessary,
+      reason: "layout choice made through a control; no identifier; first-party",
+      words: "sidebar_collapsed",
+      lasts: 1.year
+    },
+    markdowndocs_mode: {
+      category: :necessary,
+      reason: "choice of help pages made through a control; no identifier; first-party",
+      words: "markdowndocs_mode",
+      lasts: 1.year
+    }
   }.freeze
 end
 
@@ -44,5 +56,5 @@ Biscuit.configure do |config|
   config.cookie_expires_days = 365
   config.cookie_same_site = "Lax"
   config.position = :bottom
-  config.privacy_policy_url = "/privacy"
+  config.privacy_policy_url = "/cookies"
 end

@@ -460,7 +460,9 @@ your app had changed:
   you want in `config/policies.local.yml`.
 - **Another place that shows the words, or records which ones someone agreed
   to.** Read the version there too. Its `shown_sections` hold each heading and
-  its HTML, and its `number` is what to record: 0 is the standard wording.
+  its HTML, and its `number` is what to record: 0 is the standard wording. A
+  section with a table also holds `rows`, which the HTML leaves out. To show the
+  table too, render `policies/versions/version` with the version.
 
   ```ruby
   PolicyVersion.current("code_of_conduct") ||
@@ -473,7 +475,7 @@ your app had changed:
 - **A `/policies` page of your own.** Nothing: `config/routes/app.rb` is drawn
   before the template's `/policies` routes, so yours comes first. The footer's
   “All policies” link then leads to it, so link `code_of_conduct_path` and
-  `privacy_policy_path` from there. A route of your
+  `privacy_policy_path` from there, and `app_cookies_path`. A route of your
   own at `/operations/policies` loses to the template's, which is drawn before
   that file.
 
@@ -499,8 +501,8 @@ If you list your own sections, the template's specs expect some of them:
 
 `/privacy` shows the privacy policy, whose words operators
 [edit in the app](operations#editing-a-policy). The page that used to be in
-`app/views/pages/privacy.html.erb` is gone. Its address, `page_path(:privacy)`
-and the cookie banner's link still work. What you do on the sync that brings
+`app/views/pages/privacy.html.erb` is gone. Its address and `page_path(:privacy)`
+still work. The cookie banner's link now leads to `/cookies`. What you do on the sync that brings
 this depends on what your app had changed:
 
 - **Nothing.** The standard wording shows at once. Read it before you deploy, in
@@ -542,6 +544,57 @@ If your default language isn't English, translate `privacy_policy.*`, the new
 `policy_documents.*` and `operations.policies.*` keys and `footer.policies`
 before you deploy. Until then `/privacy` shows an error, and so does the code of
 conduct page if no version of it is published.
+
+### Your own cookies
+
+`/cookies` shows the cookies your app sets, in a table made from the list in
+`config/initializers/biscuit.rb`. Operators
+[edit the words around it](operations#editing-a-policy). The consent banner now
+shows only while that list holds a cookie people can refuse. On the sync that
+brings this, check these before you deploy:
+
+- **Your app sets analytics or marketing cookies.** List each one, as in
+  [Adding an analytics script](extending#adding-an-analytics-script). Until you do,
+  the banner is gone, and so is the "Cookie settings" button. The answer each
+  visitor saved is deleted when they next open a page. Once you list the cookie,
+  those visitors are asked again. Anyone who didn't open a page in between keeps
+  their old answer, and it counts. If your banner never covered a cookie like
+  this before, rename the cookie that holds the answers, as in
+  [Cookie classification](security#cookie-classification), and everyone is asked.
+  A script inside `biscuit_allowed?` stops loading. If
+  the app asks for consent and lists no cookie for it,
+  `spec/code_smells/cookies_are_classified_spec.rb` fails and says where. It can't
+  see a script that doesn't ask.
+- **You removed `biscuit_banner` from your layouts.** Older docs said to do so in an
+  app without such cookies. Before you list a cookie people can refuse, put
+  `<%= biscuit_banner %>` back in `app/views/shared/_layout_tail.html.erb` and in
+  `app/views/layouts/markdowndocs/application.html.erb`. Without it nobody can say
+  yes, so the script never loads.
+- **You have a footer of your own.** Put its "Cookie settings" button inside
+  `<% if CookieList.optional? %>`. Without that, the button shows while there is
+  no banner to open, and does nothing.
+- **You already added cookies to that list.** Give each one `lasts:`, and words in
+  `cookie_list.en.yml`. Without them `/cookies` shows an error, and so do the
+  editor and the preview of the cookies policy. Once that policy is published, the
+  operators' Policies page and the published version's own page do too. The
+  steps are in [Cookie classification](security#cookie-classification).
+- **Your default language isn't English.** Translate `cookie_policy.*`,
+  `cookie_list.*`, `policy_documents.version.cookies.*` and
+  `operations.policies.form.table`. Without `cookie_policy.*`, `/cookies`,
+  `/policies` and the operators' Policies page show an error. Without
+  `cookie_list.*`, the pages named in the point above do.
+- **You have a page of your own at `/cookies`.** It keeps the address, because
+  `config/routes/app.rb` is drawn first. "Cookies" is still in the list at
+  `/policies`, which leads to your page, and in the operators' list. Words
+  published there show at `/policies/cookies/versions`, not on your page. Change
+  the template's examples that open `/cookies`: some in
+  `spec/requests/policies_spec.rb`, and those in
+  `spec/system/cookie_policy_spec.rb`.
+
+To use sections of your own, list them for `cookies` in
+`config/policies.local.yml`. Keep one with `table: cookies`, or the page shows no
+cookies. To show a line only while there is a cookie people can refuse, give it
+`needs: optional_cookies`; `needs: only_needed_cookies` is the opposite.
 
 ### Fork seams — method overrides
 

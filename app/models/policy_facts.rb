@@ -22,6 +22,8 @@ module PolicyFacts
       when "backups_kept" then backups_state
       when "passwords" then User.passwords_enabled?
       when "backup_bucket" then backups_in_bucket?
+      when "optional_cookies" then CookieList.optional?
+      when "only_needed_cookies" then !CookieList.optional?
       else current(**chosen).fetch(name)
       end
     end

@@ -14,7 +14,7 @@ RSpec.describe "Reading the app's policies", type: :system do
 
       with_viewport(width) do
         visit new_session_path
-        click_button I18n.t("cookie_consent.reject_non_essential")
+        dismiss_cookie_banner
         within("footer") { click_link I18n.t("footer.policies") }
 
         expect(page).to have_css("h1", exact_text: I18n.t("policy_documents.list.title"))
