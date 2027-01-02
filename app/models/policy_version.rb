@@ -102,6 +102,14 @@ class PolicyVersion < ApplicationRecord
     }
   end
 
+  # Unsaved: the same words, with these values in place of those they were published with.
+  def filled_with(values)
+    return self if values.empty?
+
+    filled = sections.map { |section| section.merge("html" => PolicyText.new(section["source"], facts: facts.merge(values)).to_html) }
+    self.class.new(sections: filled)
+  end
+
   private
 
   def settings_are_known

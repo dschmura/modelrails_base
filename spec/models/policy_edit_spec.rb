@@ -176,6 +176,22 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "leaves out a section where only a value it was told of has changed, and keeps one that changed in another way too" do
+      in_the_club do
+        published = club_document.standard_version
+        create(:policy_version, sections: published.sections, facts: published.facts)
+        I18n.backend.store_translations(I18n.default_locale, application: { name: "New Club" })
+        allow(Rails.configuration.x.operator).to receive(:contact).and_return("help@example.org")
+
+        told = [ [], %w[app_name], %w[app_name operator_contact] ].map { |names| described_class.start(club_document).app_changes(apart_from: names)[:reworded] }
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Welcome to %{app_name}." })
+        reworded = described_class.start(club_document).app_changes(apart_from: %w[app_name operator_contact])[:reworded]
+
+        expect(told).to eq([ %w[Welcome Help], %w[Help], [] ])
+        expect(reworded).to eq(%w[Welcome])
+      end
+    end
+
     it "has nothing when nothing is published, or the current version reads the same" do
       in_the_club do
         before = described_class.start(club_document).app_changes

@@ -137,11 +137,12 @@ class PolicyEdit
   end
 
   # What publishing would change in the current version if the operator typed nothing.
-  def app_changes
+  # Not a section that differs only in the values named in apart_from.
+  def app_changes(apart_from: [])
     current = read_current unless from_earlier
     return {} unless current
 
-    self.class.start(document).to_version.changes_since(current)
+    self.class.start(document).to_version.changes_since(current.filled_with(facts.slice(*apart_from)))
   end
 
   # Only for a valid edit: text that can't be read raises here.
