@@ -1,6 +1,12 @@
-# A short cookies policy in place of the app's, whose own list can be anything.
+# An app's own list of sections can be anything, so examples say which cookies policy they read.
 module CookiesPolicyDocument
-  # Its second section, "list", has the table.
+  def show_template_sections
+    allow(PolicyDocument).to receive(:all).and_wrap_original { |all| all.call(paths: [ Rails.root.join("config/policies.yml") ]) }
+  end
+
+  def cookie_words(key) = I18n.t("cookie_policy.#{key}")
+
+  # A short policy of its own, whose second section, "list", has the table.
   def add_cookies_policy(words_after_table: true)
     @cookies_policy_has_words = true
     I18n.backend.store_translations(I18n.default_locale, cookies_policy_words: {

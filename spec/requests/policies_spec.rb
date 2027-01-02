@@ -102,13 +102,6 @@ RSpec.describe "Reading a policy", type: :request do
   end
 
   describe "the cookies page" do
-    # The template's own sections, whatever an app replaces them with.
-    def show_template_sections
-      allow(PolicyDocument).to receive(:all).and_wrap_original { |all| all.call(paths: [ Rails.root.join("config/policies.yml") ]) }
-    end
-
-    def cookie_words(key) = I18n.t("cookie_policy.#{key}")
-
     def table_rows(page)
       page.find("main table").all("tbody tr").map { |row| row.all("th, td").map(&:text) }
     end

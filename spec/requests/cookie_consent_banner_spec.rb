@@ -113,6 +113,17 @@ RSpec.describe "Cookie consent banner", type: :request do
       expect(accept_button["class"]).to include("biscuit-btn--secondary")
     end
 
+    it "leads to the page about cookies, which opens" do
+      list_optional_cookie
+
+      get new_session_path
+      learn_more = Capybara.string(response.body).find_link(I18n.t("biscuit.banner.learn_more"), exact: true)
+      get learn_more[:href]
+
+      expect(learn_more[:href]).to eq(cookie_policy_path)
+      expect(response).to have_http_status(:ok)
+    end
+
     it "leaves non-essential category checkboxes unchecked (affirmative consent)" do
       list_optional_cookie
 

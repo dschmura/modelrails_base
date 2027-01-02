@@ -56,5 +56,5 @@ Biscuit.configure do |config|
   config.cookie_expires_days = 365
   config.cookie_same_site = "Lax"
   config.position = :bottom
-  config.privacy_policy_url = "/privacy"
+  config.privacy_policy_url = "/cookies"
 end
