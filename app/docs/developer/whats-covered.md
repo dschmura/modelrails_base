@@ -70,6 +70,14 @@ app does what the line says, or leaves it to you, and no test checks it.
   of conduct is on.
   Tests: `spec/models/policy_version_spec.rb`,
   `spec/requests/policies/versions_spec.rb`
+- **[A cookie nobody is told
+  about](/docs/developer/security#cookie-classification).** A cookie missing from
+  the app's list fails the suite, if it is written in one of the usual ways. The
+  page at `/cookies` shows that list, and the consent banner appears only when it
+  holds a cookie people can refuse.
+  Tests: `spec/code_smells/cookies_are_classified_spec.rb`,
+  `spec/requests/policies_spec.rb`,
+  `spec/requests/cookie_consent_banner_spec.rb`
 - **[A gem or script with a known security
   hole](/docs/developer/checks-on-github#on-every-push-and-pull-request).**
   Advisories are checked on every pull request.

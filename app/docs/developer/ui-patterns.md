@@ -420,8 +420,8 @@ The application layout (`layouts/application.html.erb`) provides:
 2. Sticky header with navigation, theme toggle, user menu
 3. Toast container (renders flash messages)
 4. Main content area (`<main id="main-content">`)
-5. Footer with clustered nav, centered copyright, and cookie settings button
-6. Cookie consent banner (Biscuit) — shown once on first visit
+5. Footer with clustered nav and centered copyright
+6. Cookie consent banner (Biscuit) and a cookie settings button in the footer — both only while the app lists a cookie people can refuse. The banner shows until someone answers it
 
 ## Recipes
 
@@ -587,7 +587,7 @@ The footer is a two-row layout with responsive behavior.
 - **Brand:** site logo + name, links to root
 - **Product cluster** (`<nav aria-label="Product">`): About, Docs
 - **Vertical divider** — 14px tall `border-l border-border`, `aria-hidden`, only rendered at `sm:` and above
-- **Legal & privacy cluster** (`<nav aria-label="Legal and privacy">`): Privacy, All policies, Contact, Cookie settings
+- **Legal & privacy cluster** (`<nav aria-label="Legal and privacy">`): Privacy, All policies, Contact, and Cookie settings while the app lists a cookie people can refuse
 - **Dev-only trigger** on the far right (desktop) — the accessibility-simulation drop-up, only rendered in `Rails.env.development?`
 
 ### Row 2 — centered copyright
@@ -603,6 +603,8 @@ A horizontal rule (`border-t border-border`) separates the two rows, followed by
 | `≥ 1024px` (desktop) | `flex-row flex-nowrap justify-start gap-6` — brand left, clusters mid, `lg:flex-1` spacer pushes dev trigger to right |
 
 ### Cookie settings button
+
+The button is in the footer only while the app lists a cookie people can refuse, as the banner is. See [Cookie Consent](/docs/developer/extending#cookie-consent-gdpr).
 
 Biscuit's gem normally renders a `position: fixed` "Manage cookies" button in the bottom-left corner. ModelRails hides it via `.biscuit-manage-link { display: none !important; }` in `app/assets/tailwind/application.css` and replaces it with a footer-integrated `<button>` that reopens the preferences panel via `footer_controller.js`:
 
