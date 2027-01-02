@@ -181,7 +181,7 @@ Rails.application.routes.draw do
   # own invitation email; the token travels as a query parameter (#951/#916).
   resource :invitation_block, only: [ :show, :create ]
 
-  resource :code_of_conduct, only: %i[show update], path: "code-of-conduct"
+  resource :code_of_conduct, only: :show, path: "code-of-conduct"
 
   # The editor sends a declared file's bytes here. Rails' log filters the token in the query string; a proxy's request log
   # doesn't, so it works for the uploader alone and for an hour (#916).

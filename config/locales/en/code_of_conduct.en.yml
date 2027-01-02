@@ -29,5 +29,3 @@ en:
     show:
       title: "Code of conduct"
       lede: "Everyone who uses %{app_name} agrees to treat each other this way."
-    update:
-      agreed: "Thanks for agreeing to the code of conduct."

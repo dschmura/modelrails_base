@@ -22,13 +22,20 @@ RSpec.describe "The code of conduct", type: :request do
       expect(response).to have_http_status(:not_found)
     end
 
-    it "does not exist, and records nothing, while the setting is off" do
-      member = signed_in_member
+    it "does not exist for a member while the setting is off" do
+      signed_in_member
 
       get code_of_conduct_path
-      expect(response).to have_http_status(:not_found)
 
-      patch code_of_conduct_path
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "takes no agreement, which has a page of its own" do
+      ask_for_agreement
+      member = signed_in_member
+
+      patch "/code-of-conduct", params: { version: 0 }
+
       expect(response).to have_http_status(:not_found)
       expect(member.reload.code_of_conduct_accepted_at).to be_nil
     end
@@ -143,20 +150,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
   end
 
-  describe "agreeing" do
-    it "records when, and goes on to the person's usual home with a thank-you" do
-      ask_for_agreement
-      member = signed_in_member
-
-      freeze_time do
-        patch code_of_conduct_path
-
-        expect(member.reload.code_of_conduct_accepted_at).to eq(Time.current)
-      end
-      expect(response).to redirect_to(root_path)
-      expect(flash[:notice]).to eq(I18n.t("code_of_conducts.update.agreed"))
-    end
-
+  describe "the way to agree" do
     it "shows the words without that link to someone who has agreed" do
       ask_for_agreement
       signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone)
