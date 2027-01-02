@@ -40,6 +40,15 @@ RSpec.describe "The privacy policy's words", type: :model do
     ])
   end
 
+  it "say the app keeps when someone agreed, whether or not the app asks anyone now" do
+    said = [ true, false ].map do |required|
+      conduct_required(required)
+      words_with["account"].include?(words("account.agreed"))
+    end
+
+    expect(said).to eq([ true, true ])
+  end
+
   it "name the password check only while people can have passwords" do
     said = %i[enabled disabled].map do |passwords|
       allow(Rails.configuration.x.authentication).to receive(:passwords).and_return(passwords)

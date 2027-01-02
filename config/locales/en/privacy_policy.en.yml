@@ -9,6 +9,7 @@ en:
       sessions: "For each place you're signed in: the IP address and browser."
       changes: "A record of changes: who did what, and when."
       settings: "Your settings, such as your time zone."
+      agreed: "When you agreed to our policies."
       details: "Details read from files you upload, such as where a photo was taken. They are stored encrypted. Apart from how long a recording is, others see them only if you choose to show them."
     files:
       heading: "Files you upload"

@@ -23,6 +23,10 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
 
   def titles(*policies) = policies.map { |policy| PolicyDocument.find(policy).title }
 
+  def signed_in = I18n.t("sessions.create.success")
+
+  def messages_on(page) = page.find("main").all("[role=note]").map { it.text.squish }
+
   def several = I18n.t("policy_agreements.show.several", count: 2)
 
   describe "the page" do
@@ -104,7 +108,7 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
 
       expect(page).to have_no_text(I18n.t("policy_documents.agreement.changed"))
       expect(page).to have_no_text("Added photos")
-      expect(page).to have_no_css("[autofocus]")
+      expect(messages_on(page)).to eq([ signed_in ])
     end
 
     it "leads to the published versions of each, named for its policy" do
@@ -143,6 +147,46 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       get policy_agreement_path
 
       expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe "a message that was on its way" do
+    it "is shown above the heading, in a group that takes focus and is named by it, and only once" do
+      both_asked
+      get policy_agreement_path
+      sign_in_someone
+
+      page = read_page_to_agree
+
+      group = page.find("main [role=group][tabindex='-1'][autofocus]:has(~ h1)")
+      expect(page.find("##{group["aria-labelledby"]}")).to have_text(signed_in, exact: true)
+      expect(group["aria-describedby"]).to be_nil
+      expect(page).to have_text(signed_in, count: 1)
+      expect(messages_on(read_page_to_agree)).to be_empty
+    end
+
+    it "arrives with someone who is stopped on the way to another page, and isn't said again after they agree" do
+      both_asked
+      sign_in_someone
+      follow_redirect!
+
+      expect(response).to redirect_to(policy_agreement_path)
+      expect(messages_on(read_page_to_agree)).to eq([ signed_in ])
+
+      post policy_agreement_path, params: { versions: { code_of_conduct: 1, content: 1 } }
+      expect(flash.to_h).to eq("notice" => I18n.t("policy_agreements.create.agreed"))
+    end
+
+    it "goes on with someone who owes nothing here" do
+      both_asked
+      get policy_agreement_path
+      sign_in_someone(code_of_conduct_accepted_at: Time.current, content_policy_accepted_at: Time.current)
+
+      follow_redirect!
+      follow_redirect!
+
+      expect(request.path).to eq(root_path)
+      expect(flash[:notice]).to eq(signed_in)
     end
   end
 

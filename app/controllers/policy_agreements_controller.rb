@@ -6,7 +6,10 @@ class PolicyAgreementsController < ApplicationController
   skip_agreement_requirement
 
   def show
-    return redirect_to after_authentication_url if policies_owed.empty?
+    if policies_owed.empty?
+      flash.keep
+      return redirect_to after_authentication_url
+    end
 
     @versions = policies_owed.map { |key| PolicyVersion.current(key) || PolicyDocument.find(key).standard_version }
     @changed = changed_from(flash[:numbers_read]) if flash[:numbers_read]

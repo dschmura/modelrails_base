@@ -968,6 +968,72 @@ RSpec.describe PolicyEdit do
       expect([ asking, later ].map(&:agreement_since)).to eq([ asking.published_at, asking.published_at ])
     end
 
+    describe "when the operator stops asking people to agree" do
+      def edit_to_stop(policy) = described_class.start(PolicyDocument.find(policy)).tap { it.assign_attributes(agreement: "stop", note: "No need") }
+
+      def owed_by(*members) = members.map(&:policies_owed)
+
+      it "stops nobody any more, whether they had agreed or not" do
+        conduct_required(false)
+        add_content_policy
+        publish_content("everyone")
+        agreed, never_agreed = [ Time.current, nil ].map { create(:user, content_policy_accepted_at: it) }
+        owed_before = owed_by(agreed, never_agreed)
+
+        stopped = publish_content("stop")
+        later = publish_content("nobody")
+
+        expect(owed_before).to eq([ [], %w[content] ])
+        expect([ stopped, later ]).to all(be_persisted.and(have_attributes(agreement_since: nil)))
+        expect(owed_by(agreed, never_agreed)).to eq([ [], [] ])
+      end
+
+      it "asks everyone once asked again later, those who agreed long ago included" do
+        conduct_required(false)
+        add_content_policy
+        publish_content("everyone")
+        agreed, never_agreed = [ Time.current, nil ].map { create(:user, content_policy_accepted_at: it) }
+        publish_content("stop")
+        asks_again = described_class.start(PolicyDocument.find("content")).asks_again?
+
+        publish_content("everyone")
+
+        expect(asks_again).to be(false)
+        expect(owed_by(agreed, never_agreed)).to eq([ %w[content], %w[content] ])
+      end
+
+      it "takes no such choice before people are asked, nor once they no longer are" do
+        add_content_policy
+        mistakes = -> { mistakes_in(edit_to_stop("content"), :publish) }
+
+        unpublished = mistakes.call
+        publish_content("nobody")
+        never_asked = mistakes.call
+        %w[everyone stop].each { |agreement| publish_content(agreement) }
+
+        expect([ unpublished, never_asked, mistakes.call ]).to all(eq([ [ :base, message("no_agreement"), "agreement" ] ]))
+      end
+
+      it "takes no such choice for the code of conduct, which a setting turns on and off" do
+        create(:policy_version)
+        edit = edit_to_stop("code_of_conduct")
+
+        expect(edit.publish(by: create(:user))).to be_nil
+        expect(edit.errors.full_messages).to eq([ message("no_agreement") ])
+      end
+
+      it "only says who published since, when someone else stopped asking first" do
+        add_content_policy
+        publish_content("everyone")
+        edit = edit_to_stop("content")
+        newer = publish_content("stop")
+
+        expect(edit.publish(by: create(:user))).to be_nil
+        expect(edit.errors.full_messages).to eq([ published_since(newer) ])
+        expect(edit.may_stop_asking?).to be(false)
+      end
+    end
+
     it "numbers a version after the one in the database, not after the number the form sent" do
       edit = publishable_edit(based_on: 3, note: "Shorter")
 

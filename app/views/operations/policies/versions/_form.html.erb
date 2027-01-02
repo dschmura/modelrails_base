@@ -71,8 +71,10 @@
               { value: "everyone", label: t("operations.policies.form.#{question}.everyone"),
                 description: t("operations.policies.form.#{question}.everyone_hint"), checked: edit.agreement == "everyone" },
               { value: "nobody", label: t("operations.policies.form.#{question}.nobody"),
-                description: t("operations.policies.form.#{question}.nobody_hint"), checked: edit.agreement == "nobody" }
-            ] %>
+                description: t("operations.policies.form.#{question}.nobody_hint"), checked: edit.agreement == "nobody" },
+              ({ value: "stop", label: t("operations.policies.form.agreement.stop"),
+                description: t("operations.policies.form.agreement.stop_hint"), checked: edit.agreement == "stop" } if edit.may_stop_asking?)
+            ].compact %>
       <% if agreement_error %>
         <p id="policy_edit_agreement-error" class="mt-2 text-sm text-danger"><%= agreement_error %></p>
       <% end %>

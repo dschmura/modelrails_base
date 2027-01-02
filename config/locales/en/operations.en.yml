@@ -307,6 +307,8 @@ en:
           everyone_hint: "For a change in the rules. People are asked the next time they use the app."
           nobody: "Don't ask anyone again"
           nobody_hint: "People who already agreed aren't asked. Anyone who hasn't agreed still is."
+          stop: "Stop asking people to agree"
+          stop_hint: "Nobody has to agree from now on, newcomers included. People can still read it."
         # Until people are asked for the first time.
         first_agreement:
           heading: "Do people have to agree to this?"

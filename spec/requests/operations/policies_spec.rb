@@ -547,15 +547,16 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.count).to eq(0)
     end
 
-    it "asks the operator to agree too, when they ask everyone" do
+    it "says it is published and asks the operator to agree too, when they ask everyone" do
       sign_in_agreed_operator
 
       send_form(fill(open_form, own: "<p>Be kind.</p>", agreement: "everyone"))
       follow_redirect!
 
       expect(response).to redirect_to(agreement_page)
-      expect(open_page(agreement_page)).to have_css("p", exact_text: "Be kind.")
-        .and have_button(I18n.t("policy_agreements.show.agree"))
+      page = open_page(agreement_page)
+      expect(page).to have_css("p", exact_text: "Be kind.").and have_button(I18n.t("policy_agreements.show.agree"))
+      expect(page).to have_css("[role=note]", exact_text: I18n.t("operations.policies.versions.create.success", number: 1))
     end
 
     it "saves only clean HTML, whatever is sent" do
@@ -611,6 +612,48 @@ RSpec.describe "Operations policies", type: :request do
         expect(response).to have_http_status(:bad_request), "got #{response.status} for #{sent.inspect}"
       end
       expect(PolicyVersion.count).to eq(0)
+    end
+
+    describe "asking nobody to agree any more" do
+      def content_versions = operations_policy_versions_path("content")
+
+      it "is refused where the form doesn't offer it, in a preview too, and saves nothing" do
+        add_content_policy
+        sign_in_agreed_operator
+        publish(1)
+        publish(1, policy: "content", agreement_since: nil)
+        addresses = %w[code-of-conduct content].product(%i[operations_policy_versions_path operations_policy_preview_path])
+
+        answers = addresses.map do |policy, path|
+          send_form(fill(open_form(policy), note: "No need", agreement: "stop"), to: public_send(path, policy))
+          response.status
+        end
+
+        expect(answers).to eq([ 400 ] * 4)
+        expect(PolicyVersion.count).to eq(2)
+      end
+
+      it "lets someone through who still has the page to agree open, and records nothing for them" do
+        add_content_policy
+        publish(1, policy: "content")
+        member = create(:user, code_of_conduct_accepted_at: Time.current)
+        sign_in(member)
+        form = open_page(agreement_page).find_button(I18n.t("policy_agreements.show.agree")).ancestor("form")
+        shown = form.all("input[name^=versions]", visible: :all).to_h { |input| [ input[:name], input[:value] ] }
+        reset!
+        sign_in_agreed_operator
+        send_form(fill(open_form("content"), note: "No need", agreement: "stop"), to: content_versions)
+        sign_in(member)
+
+        post form[:action], params: shown
+
+        expect(shown).to eq("versions[content]" => "1")
+        expect(PolicyVersion.current("content")).to have_attributes(number: 2, agreement_since: nil)
+        expect(response).to redirect_to(root_path)
+        expect(member.reload.content_policy_accepted_at).to be_nil
+        get edit_settings_profile_path
+        expect(response).to have_http_status(:ok)
+      end
     end
 
     def fill_wordings(page, **choices)
