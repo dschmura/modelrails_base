@@ -71,17 +71,16 @@ RSpec.describe "Operations policies", type: :request do
       expect(open_page(operations_policies_path)).to have_no_link(public_page)
     end
 
-    it "leaves a version's words in the database" do
+    it "reads only the current version of each policy, and no more often for a long history" do
       sign_in_agreed_operator
-      publish(1)
-      reads = []
+      PolicyDocument.all.each { |document| publish(1, policy: document.key) }
+      short = count_queries_touching("policy_versions") { open_page(operations_policies_path) }
+      PolicyDocument.all.each { |document| (2..5).each { |number| publish(number, policy: document.key) } }
 
-      ActiveSupport::Notifications.subscribed(->(event) { reads << event.payload[:sql] }, "sql.active_record") do
-        open_page(operations_policies_path)
-      end
+      long = count_queries_touching("policy_versions") { open_page(operations_policies_path) }
 
-      expect(reads.grep(/"publisher_name".*FROM "policy_versions"/).size).to eq(PolicyDocument.all.size)
-      expect(reads.grep(/"sections"|SELECT "policy_versions"\.\*/)).to be_empty
+      expect(long).to eq(short)
+      expect(short).to be_between(1, PolicyDocument.all.size * 8)
     end
 
     it "is not found by someone who isn't an operator" do

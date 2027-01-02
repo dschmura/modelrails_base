@@ -1,6 +1,10 @@
 <%# locals: (document:, version:) -%>
-<% mentioned = version&.facts.to_h %>
-<% changed = PolicyFacts.current.filter_map { |name, value| name if mentioned.key?(name) && mentioned[name] != value } %>
+<% changed, to_read = [], [] %>
+<% if version %>
+  <% edit = PolicyEdit.start(document) %>
+  <% changed = edit.facts.except(*PolicyFacts::TIMES).filter_map { |name, value| name if version.facts.key?(name) && version.facts[name] != value } %>
+  <% to_read = edit.app_changes(apart_from: changed).values.flatten %>
+<% end %>
 <%= ui :list_group_item, class: "flex-col items-start gap-1" do %>
   <%= tag.h2 document.title, lang: I18n.default_locale, class: "text-base font-semibold text-text-heading" %>
   <p class="text-text-body">
@@ -25,6 +29,13 @@
       <%= icon(:exclamation_triangle, size: :sm, class: "mt-0.5 shrink-0 text-warning-icon") %>
       <%= t("operations.policies.policy.changed",
             names: changed.map { |name| t("operations.policies.policy.mentions.#{name}") }.to_sentence) %>
+    </p>
+  <% end %>
+  <% if to_read.any? %>
+    <p class="flex items-start gap-2 text-text-body">
+      <%= icon(:exclamation_triangle, size: :sm, class: "mt-0.5 shrink-0 text-warning-icon") %>
+      <span><%= t("operations.policies.policy.read_again_html", names: to_sentence(to_read.map { |heading|
+            t("operations.policies.policy.section_html", heading: tag.span(heading, lang: I18n.default_locale)) })) %></span>
     </p>
   <% end %>
   <% policy_name = tag.span(document.title, lang: I18n.default_locale, class: "sr-only") %>
