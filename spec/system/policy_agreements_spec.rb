@@ -1,12 +1,12 @@
 require "rails_helper"
 
 RSpec.describe "Agreeing to several policies at once", type: :system do
-  def someone_who_owes_both
+  def someone_who_owes_both(signed_in: true)
     conduct_required
     add_content_policy
     create(:policy_version, policy: "code_of_conduct", published_at: 1.hour.ago)
     create(:policy_version, policy: "content", published_at: 1.hour.ago)
-    create(:user).tap { |member| sign_in_via_cookie(member) }
+    create(:user).tap { |member| sign_in_via_cookie(member) if signed_in }
   end
 
   def agree = click_button(I18n.t("policy_agreements.show.agree"))
@@ -29,6 +29,26 @@ RSpec.describe "Agreeing to several policies at once", type: :system do
         expect(member.reload.policies_owed).to be_empty
         visit edit_settings_profile_path
         expect(page).to have_current_path(edit_settings_profile_path)
+      end
+    end
+
+    it "moves focus to a message about what someone did just before, which doesn't come back, on #{screen}" do
+      member = someone_who_owes_both(signed_in: false)
+
+      with_viewport(width) do
+        visit policy_agreement_path
+        sign_in_via_form(member)
+
+        expect(page).to have_css("[role=group]:focus", exact_text: I18n.t("magic_link_callbacks.show.signed_in"))
+        expect_a_readable_page
+
+        # A click would leave the pointer on a link of the next page, which is then loaded ahead.
+        first(:link, I18n.t("policy_documents.version.all")).send_keys(:enter)
+        expect(page).to have_no_css("h1", exact_text: I18n.t("policy_agreements.show.title"))
+        page.go_back
+
+        expect(page).to have_css("h1", exact_text: I18n.t("policy_agreements.show.title"))
+        expect(page).to have_no_text(I18n.t("magic_link_callbacks.show.signed_in"))
       end
     end
 
