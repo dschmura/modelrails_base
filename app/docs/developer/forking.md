@@ -504,7 +504,9 @@ and the cookie banner's link still work. What you do on the sync that brings
 this depends on what your app had changed:
 
 - **Nothing.** The standard wording shows at once. Read it before you deploy, in
-  `config/locales/en/privacy_policy.en.yml`, then publish it.
+  `config/locales/en/privacy_policy.en.yml`, then publish it. If `bin/fork` put
+  your app's name in `pages.en.yml`, delete `pages.privacy` from it; the tests
+  name it as unused.
 - **Only the words in `config/locales/en/pages.en.yml`.** The file is yours, so
   there is no conflict, but nothing shows those words any more. The suite then
   fails in `spec/i18n_spec.rb`, which counts `pages.privacy.*` as unused and says
@@ -534,8 +536,12 @@ A route of your own at `/privacy` loses to the template's, which is drawn before
 `config/routes/app.rb`.
 
 Set `OPERATOR_CONTACT` too. Without it the policy has no section on closing an
-account or getting a copy, since that section says who to write to. If your
-default language isn't English, translate `privacy_policy.*`.
+account or getting a copy, since that section says who to write to.
+
+If your default language isn't English, translate `privacy_policy.*`, the new
+`policy_documents.*` and `operations.policies.*` keys and `footer.policies`
+before you deploy. Until then `/privacy` shows an error, and so does a code of
+conduct nobody has published a version of.
 
 ### Fork seams — method overrides
 

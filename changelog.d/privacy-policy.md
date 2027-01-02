@@ -11,3 +11,4 @@
 - The page at `/privacy` shows that policy, and its standard wording says only what the app does. Your old page is gone. If you had changed it or its words in `pages.en.yml`, [carry your words over](/docs/developer/forking#your-own-privacy-page) when you update. Copy those words before you run the tests: `spec/i18n_spec.rb` now calls `pages.privacy.*` unused and says to delete them.
 - The footer links to that list in place of the code of conduct. Privacy keeps its own link.
 - A form's old draft is removed from the browser when any page of the app is opened after two days, not only when its own form is.
+- If your app's default language isn't English, translate `privacy_policy.*`, the new `policy_documents.*` and `operations.policies.*` keys and `footer.policies` before you deploy; until then `/privacy` shows an error.
