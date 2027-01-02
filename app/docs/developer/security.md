@@ -469,10 +469,23 @@ one of the two fails the suite.
 | `sidebar_collapsed` | necessary | layout choice made through a control; no identifier; first-party |
 | `markdowndocs_mode` | necessary | choice of help pages made through a control; no identifier; first-party (set by the docs gem) |
 
-The next cookie goes in `config/initializers/biscuit.rb` and here; the spec
-fails otherwise. `spec/code_smells/cookies_are_classified_spec.rb` reads the
-app's source and its gems' engines for cookies they write, and fails on one that
-isn't listed.
+To add a cookie:
+
+1. Give it an entry in `config/initializers/biscuit.rb`, under the cookie's name:
+   - `category:` is `:necessary`, or the Biscuit category people can refuse.
+   - `reason:` says why, for developers.
+   - `words:` is its key in the locale file. Without it, the cookie's name is the key.
+   - `lasts:` is how long it stays, such as `1.year`, or `nil` for until the browser
+     closes. Use a lambda for a length that comes from a setting.
+2. Write its words for readers under `cookie_list.cookies` in
+   `config/locales/en/cookie_list.en.yml`: `purpose`, `lasts` (`%{time}` stands for
+   the length) and `refusal`. A cookie people can refuse needs no `refusal`.
+3. Add its row to the table above, and its name to
+   `spec/initializers/cookie_classification_spec.rb`.
+
+`spec/code_smells/cookies_are_classified_spec.rb` reads the app's source and its
+gems' engines, and fails on an unlisted cookie written in the usual ways. Its
+opening comment names the ways it can't see.
 
 ### Password Security
 
