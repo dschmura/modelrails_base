@@ -22,6 +22,7 @@ module RequiresAgreement
     return unless may_be_signed_in? && policies_asking.any? && agreement_owed?
     return head(:forbidden) unless request.format.html?
 
+    flash.keep
     # main_app, because an engine's controllers inherit this and can't name the app's routes alone.
     redirect_to main_app.policy_agreement_path, status: :see_other
   end

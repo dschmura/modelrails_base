@@ -547,15 +547,16 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.count).to eq(0)
     end
 
-    it "asks the operator to agree too, when they ask everyone" do
+    it "says it is published and asks the operator to agree too, when they ask everyone" do
       sign_in_agreed_operator
 
       send_form(fill(open_form, own: "<p>Be kind.</p>", agreement: "everyone"))
       follow_redirect!
 
       expect(response).to redirect_to(agreement_page)
-      expect(open_page(agreement_page)).to have_css("p", exact_text: "Be kind.")
-        .and have_button(I18n.t("policy_agreements.show.agree"))
+      page = open_page(agreement_page)
+      expect(page).to have_css("p", exact_text: "Be kind.").and have_button(I18n.t("policy_agreements.show.agree"))
+      expect(page).to have_css("[role=note]", exact_text: I18n.t("operations.policies.versions.create.success", number: 1))
     end
 
     it "saves only clean HTML, whatever is sent" do

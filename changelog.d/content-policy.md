@@ -10,3 +10,7 @@
 - The standard privacy policy now lists when someone agreed to your policies among what the app keeps. If you published yours, the operators' Policies page names "What the app keeps about you" as a section to read again, unless you wrote that section yourself. Publish again to show the new line.
 - If your app's default language isn't English, translate `content_policy.*`, `policy_agreements.*`, `privacy_policy.account.agreed` and the new keys under `policy_documents.*` and `operations.policies.*` before you deploy; until then the operators' Policies page shows an error, and so does `/privacy` while no privacy policy is published.
 - A mistake in `config/policies.local.yml` stops the deploy, with an error that names the policy and the section, instead of breaking the policy pages afterwards.
+
+### Fixed
+
+- Someone stopped to agree to a policy sees the message that was on its way, such as "You're now signed in." or, for an operator who has just asked everyone to agree, that the version is published.

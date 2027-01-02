@@ -164,6 +164,30 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       expect(page).to have_text(signed_in, count: 1)
       expect(messages_on(read_page_to_agree)).to be_empty
     end
+
+    it "arrives with someone who is stopped on the way to another page, and isn't said again after they agree" do
+      both_asked
+      sign_in_someone
+      follow_redirect!
+
+      expect(response).to redirect_to(policy_agreement_path)
+      expect(messages_on(read_page_to_agree)).to eq([ signed_in ])
+
+      post policy_agreement_path, params: { versions: { code_of_conduct: 1, content: 1 } }
+      expect(flash.to_h).to eq("notice" => I18n.t("policy_agreements.create.agreed"))
+    end
+
+    it "goes on with someone who owes nothing here" do
+      both_asked
+      get policy_agreement_path
+      sign_in_someone(code_of_conduct_accepted_at: Time.current, content_policy_accepted_at: Time.current)
+
+      follow_redirect!
+      follow_redirect!
+
+      expect(request.path).to eq(root_path)
+      expect(flash[:notice]).to eq(signed_in)
+    end
   end
 
   describe "someone who owes an agreement" do
