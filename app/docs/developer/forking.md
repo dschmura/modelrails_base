@@ -540,8 +540,8 @@ account or getting a copy, since that section says who to write to.
 
 If your default language isn't English, translate `privacy_policy.*`, the new
 `policy_documents.*` and `operations.policies.*` keys and `footer.policies`
-before you deploy. Until then `/privacy` shows an error, and so does a code of
-conduct nobody has published a version of.
+before you deploy. Until then `/privacy` shows an error, and so does the code of
+conduct page if no version of it is published.
 
 ### Fork seams — method overrides
 
