@@ -370,6 +370,32 @@ RSpec.describe PolicyDocument do
     end
   end
 
+  describe "a line about something the app may not have" do
+    def words_about_reaching_us(contact, needs: "operator_contact")
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      document = document_from(<<~YAML, key: "privacy")
+        privacy:
+          sections:
+            reach:
+              heading: spec_words.reach
+              paragraphs: [spec_words.gone, { needs: #{needs}, words: spec_words.write }]
+              list: [{ needs: #{needs}, words: { deleted_after: spec_words.kept } }]
+      YAML
+      words = { reach: "Reach us", gone: "Gone.", write: "Write to us.", kept: { days: "Days.", forever: "Always.", unreadable: "Unknown." } }
+      with_words(I18n.default_locale, spec_words: words) { document.sections.sole.source(deleted_after: 7) }
+    end
+
+    it "is there only while the app has it, and takes its list along when nothing else is in it" do
+      sources = [ "conduct@example.org", nil ].map { words_about_reaching_us(it) }
+
+      expect(sources).to eq([ "<p>Gone.</p><p>Write to us.</p><ul><li>Days.</li></ul>", "<p>Gone.</p>" ])
+    end
+
+    it "is refused when the app has no such name, naming the section" do
+      expect { words_about_reaching_us(nil, needs: "backup") }.to raise_error(ArgumentError, /reach.*backup/)
+    end
+  end
+
   describe "#available?" do
     it "follows the setting for the code of conduct" do
       require_code_of_conduct(false)

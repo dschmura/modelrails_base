@@ -1,5 +1,5 @@
 # Words by locale key; `deleted_after: key` has its own under that key for days, forever, unreadable and limited. `numbered:` is like `list:`.
-# `promise: true` waits for publishing, `setting: deleted_after` lets an operator choose it, `needs: backups_kept` drops the section without it.
+# `promise: true` waits for publishing, `setting: deleted_after` lets an operator choose it. `needs: backups_kept` drops a section, or one `words:`, without it.
 code_of_conduct:
   title: code_of_conducts.show.title
   agreement: true

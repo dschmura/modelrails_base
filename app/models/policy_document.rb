@@ -32,6 +32,8 @@ class PolicyDocument
     # Asked only while nothing is published: nobody has made the promise yet.
     def shown? = !promise?
 
+    def available? = met?(needs)
+
     # HTML that still holds names in braces, and is not yet cleaned. A time someone has chosen picks its own words.
     def source(**chosen)
       parts.except("heading").map { |kind, keys| markup(kind, keys, chosen) }.join
@@ -40,15 +42,24 @@ class PolicyDocument
     private
 
     def markup(kind, keys, chosen)
-      texts = keys.flat_map { |key| html_for(key, chosen) }
+      texts = keys.flat_map { |entry| html_for(entry, chosen) }
+      return "" if texts.empty?
       return texts.map { |text| "<p>#{text}</p>" }.join if kind == "paragraphs"
 
       tag = LIST_TAGS.fetch(kind)
       "<#{tag}>#{texts.map { |text| "<li>#{text}</li>" }.join}</#{tag}>"
     end
 
+    def met?(name)
+      name.nil? || PolicyFacts.state(name).present?
+    rescue KeyError
+      raise ArgumentError, "#{key}: needs: PolicyFacts has no #{name.inspect}"
+    end
+
     # An entry such as `deleted_after: some.key` has words of its own for each state PolicyFacts can be in.
     def html_for(entry, chosen)
+      return met?(entry["needs"]) ? html_for(entry.fetch("words"), chosen) : [] if entry.is_a?(Hash) && entry.key?("needs")
+
       fact, key = entry.is_a?(Hash) ? entry.first : [ nil, entry ]
       texts = Array(word(fact ? "#{key}.#{PolicyFacts.state(fact, **chosen)}" : key, **MARKERS))
       key.end_with?("_html") ? texts : texts.map { |text| ERB::Util.html_escape(text) }
@@ -90,7 +101,11 @@ class PolicyDocument
   end
 
   # Without those about something this app doesn't have.
-  def sections = @sections ||= @described.select { |section| section.needs.nil? || fact?(section) }
+  def sections
+    @sections ||= @described.select(&:available?)
+  rescue ArgumentError => error
+    raise ArgumentError, "#{key}, #{error.message}"
+  end
 
   def to_param = key.dasherize
 
@@ -117,12 +132,6 @@ class PolicyDocument
   end
 
   private
-
-  def fact?(section)
-    PolicyFacts.state(section.needs).present?
-  rescue KeyError
-    raise ArgumentError, "#{key}, #{section.key}: needs: PolicyFacts has no #{section.needs.inspect}"
-  end
 
   def code_of_conduct? = key == "code_of_conduct"
 end
