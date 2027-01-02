@@ -40,6 +40,23 @@ RSpec.describe "The privacy policy's words", type: :model do
     ])
   end
 
+  it "name the password check only while people can have passwords" do
+    said = %i[enabled disabled].map do |passwords|
+      allow(Rails.configuration.x.authentication).to receive(:passwords).and_return(passwords)
+      words_with["others"].include?(words("others.passwords"))
+    end
+
+    expect(said).to eq([ true, false ])
+  end
+
+  it "name a storage service only when backups go to one" do
+    settings = [ {}, { BACKUP_PATH: "/backups" }, { OBJECT_STORAGE_BUCKET: "example" } ]
+
+    said = settings.map { words_with(**it)["others"].include?(words("others.backups")) }
+
+    expect(said).to eq([ false, false, true ])
+  end
+
   it "say nothing about backups while there are none" do
     expect(words_with.keys).to include("deleted", "browser")
     expect(words_with.keys).not_to include("backups")
@@ -67,7 +84,7 @@ RSpec.describe "The privacy policy's words", type: :model do
 
   it "are all on the page, each in the app's own name for things", :template_only do
     listed = YAML.safe_load_file(Rails.root.join("config/policies.yml")).dig("privacy", "sections").values
-    named = listed.flat_map { |section| section.values_at("heading", "paragraphs", "list").flatten.compact }.map { it.is_a?(Hash) ? it.values.sole : it }
+    named = listed.flat_map { |section| section.values_at("heading", "paragraphs", "list").flatten.compact }.map { it.is_a?(Hash) ? it["words"] || it.values.sole : it }
 
     written = I18n.t!("privacy_policy").except(:title).flat_map { |section, texts| texts.keys.map { |text| "privacy_policy.#{section}.#{text}" } }
 

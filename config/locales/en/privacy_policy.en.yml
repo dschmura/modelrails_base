@@ -22,8 +22,10 @@ en:
       heading: "When information leaves the app"
       email: "Email goes through a mail service."
       sign_in: "If you sign in with another company's account, that company knows."
-      gravatar: "If you choose Gravatar for your picture, gravatar.com gets a scrambled form of your email address."
-      players: "A video or sound player from another site contacts that site only when you open it."
+      gravatar: "If you choose Gravatar for your picture, gravatar.com gets a scrambled form of your email address. The browser of anyone who sees the picture contacts gravatar.com too."
+      players: "When someone adds a video or sound player from another site, the app asks that site for its title and picture. Your browser contacts the site only when you open the player."
+      passwords: "When you choose a password, the app checks it against a list of leaked ones at haveibeenpwned.com. Only a small piece of a scrambled form is sent."
+      backups: "Backups are kept with a storage service."
       law: "We may also have to share information when the law requires it, such as for a court order."
     deleted:
       heading: "Deleted things"

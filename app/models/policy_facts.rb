@@ -19,6 +19,8 @@ module PolicyFacts
       case name
       when "deleted_after" then deleted_state(deleted_after)
       when "backups_kept" then backups_state
+      when "passwords" then User.passwords_enabled?
+      when "backup_bucket" then backups_in_bucket?
       else current(deleted_after: deleted_after).fetch(name)
       end
     end
@@ -35,8 +37,10 @@ module PolicyFacts
       destination = DatabaseBackup.destination or return
       return "days" if destination.retention
 
-      destination.is_a?(DatabaseBackup::Bucket) ? "limited" : "unreadable"
+      backups_in_bucket? ? "limited" : "unreadable"
     end
+
+    def backups_in_bucket? = DatabaseBackup.destination.is_a?(DatabaseBackup::Bucket)
 
     def backup_days = DatabaseBackup.destination&.retention&.in_days&.to_i
 

@@ -54,6 +54,8 @@ privacy:
         - privacy_policy.others.sign_in
         - privacy_policy.others.gravatar
         - privacy_policy.others.players
+        - { needs: passwords, words: privacy_policy.others.passwords }
+        - { needs: backup_bucket, words: privacy_policy.others.backups }
         - privacy_policy.others.law
     deleted:
       heading: privacy_policy.deleted.heading
