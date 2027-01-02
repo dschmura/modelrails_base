@@ -23,7 +23,7 @@ RSpec.describe RequiresAgreement, type: :controller do
 
     get :show, params: { id: 1 }
 
-    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(policy_agreement_path).and have_http_status(:see_other)
   end
 
   it "opens a page that says so, which can still tell that they owe it" do
@@ -43,7 +43,7 @@ RSpec.describe RequiresAgreement, type: :controller do
 
     get :show, params: { id: 1 }
 
-    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(policy_agreement_path).and have_http_status(:see_other)
   end
 
   it "asks the published versions once for all policies, though the page asks again" do

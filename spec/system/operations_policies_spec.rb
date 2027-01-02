@@ -76,13 +76,13 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     type_words("Bring cake. ")
     choose form_words("agreement.everyone")
     publish_it
-    expect(page).to have_button(I18n.t("code_of_conducts.show.agree"))
+    expect(page).to have_button(I18n.t("policy_agreements.show.agree"))
 
     sign_in_via_cookie(member)
     visit workspaces_path
     expect(page).to have_css("p", text: "Bring cake.")
-    click_button I18n.t("code_of_conducts.show.agree")
-    expect(page).to have_text(I18n.t("code_of_conducts.update.agreed"))
+    click_button I18n.t("policy_agreements.show.agree")
+    expect(page).to have_text(I18n.t("policy_agreements.create.agreed"))
 
     visit workspaces_path
     expect(page).to have_current_path(workspaces_path)

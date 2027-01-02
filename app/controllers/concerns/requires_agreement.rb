@@ -23,7 +23,7 @@ module RequiresAgreement
     return head(:forbidden) unless request.format.html?
 
     # main_app, because an engine's controllers inherit this and can't name the app's routes alone.
-    redirect_to main_app.code_of_conduct_path, status: :see_other
+    redirect_to main_app.policy_agreement_path, status: :see_other
   end
 
   def agreement_owed? = policies_owed.any?
