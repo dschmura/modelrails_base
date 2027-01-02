@@ -127,6 +127,9 @@ env:
   container. It ships set, so backups run from the first deploy; remove it
   and production still boots, and its log says backups are off
   ([Back up the database](backups)).
+- **`DELETED_RETENTION_DAYS`** under `env.clear` says how long deleted things
+  are kept, 30 days unless you set it. Once an operator publishes the privacy
+  policy, the time chosen there replaces it ([Deletion](architecture#deletion)).
 - **`registry:`** stays as shipped. `localhost:5555` is Kamal's local
   registry: Kamal runs a registry on the machine doing the deploy, and the
   server pulls the new image from it through the deploy's SSH connection. No
