@@ -19,7 +19,7 @@ class PolicyEdit
     attribute :included, :boolean, default: true
 
     attr_accessor :described, :edit, :left_out, :reworded, :published
-    delegate :key, :heading, :setting, :promise?, to: :described
+    delegate :key, :heading, :setting, :table, :promise?, to: :described
 
     # What the current version switched off stays off, so an older one doesn't bring its promise back unseen.
     def self.start(described, earlier, current)

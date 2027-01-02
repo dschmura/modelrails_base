@@ -1,6 +1,6 @@
 # One publishing of a policy. Its sections are kept as they read that day; the title is always the current one.
 class PolicyVersion < ApplicationRecord
-  COMPARED = %w[heading html included].freeze
+  COMPARED = %w[heading html included rows].freeze
   FOREVER = "forever"
 
   belongs_to :publisher, class_name: "User", optional: true
@@ -30,7 +30,7 @@ class PolicyVersion < ApplicationRecord
       value.values.all? { |time| time == FOREVER || (time.is_a?(Integer) && time.positive?) }
   end
 
-  # Unsaved. Each section answers key, heading, choice, shown?, source and setting.
+  # Unsaved. Each section answers key, heading, choice, shown?, source, setting and table.
   def self.from_sections(sections, facts: PolicyFacts.current, **attributes)
     texts = sections.map { |section| PolicyText.new(section.source, facts: facts) }
     shown = sections.zip(texts).filter_map { |section, text| text if section.shown? }
@@ -45,7 +45,8 @@ class PolicyVersion < ApplicationRecord
   def self.entry(section, text)
     {
       "key" => section.key, "heading" => section.heading, "choice" => section.choice, "included" => section.shown?,
-      "source" => section.source, "html" => text.to_html, "setting" => section.setting
+      "source" => section.source, "html" => text.to_html, "setting" => section.setting,
+      "rows" => (CookieList.rows if section.table)
     }.compact
   end
   private_class_method :entry
@@ -82,7 +83,7 @@ class PolicyVersion < ApplicationRecord
   def locale = I18n.default_locale
 
   def shown_sections
-    sections.select { |section| section["included"] }.map { |section| section.slice("key", "heading", "html") }
+    sections.select { |section| section["included"] }.map { |section| section.slice("key", "heading", "html", "rows") }
   end
 
   # A list hands over the version before each one, which saves a query for every row.
@@ -92,9 +93,9 @@ class PolicyVersion < ApplicationRecord
     headings_changed_from(since) + headings_removed_since(since)
   end
 
-  # Headings, for what readers see: a section switched off counts as not there.
+  # Headings, for the words readers see: a section switched off counts as not there, and other rows aren't other words.
   def changes_since(earlier)
-    was, now = [ earlier, self ].map { |version| version.shown_sections.index_by { |section| section["key"] } }
+    was, now = [ earlier, self ].map { |version| version.shown_sections.map { it.except("rows") }.index_by { |section| section["key"] } }
     {
       reworded: now.filter_map { |key, section| section["heading"] if was.key?(key) && was[key] != section },
       added: now.except(*was.keys).values.pluck("heading"),
