@@ -5,32 +5,84 @@ class PolicyDocument
   LIST_TAGS = { "list" => "ul", "numbered" => "ol" }.freeze
   WORDS = [ "heading", "paragraphs", *LIST_TAGS.keys ].freeze
   # What a section may say besides its words, and the values each takes.
-  OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ], "table" => %w[cookies] }.freeze
+  OPTIONS = {
+    "setting" => %w[deleted_after], "promise" => [ true, false ], "table" => %w[cookies], "pick" => [ true, false ]
+  }.freeze
+  # An editor keeps these for a section with one wording, and for an operator's own words.
+  RESERVED_CHOICES = %w[standard own].freeze
 
   MARKERS = {
     app_name: "{app_name}", contact: "{operator_contact}", deleted_after: "{deleted_after}", backups_kept: "{backups_kept}",
     changes_kept: "{changes_kept}"
   }.freeze
 
-  Section = Data.define(:key, :parts, :setting, :promise, :needs, :table) do
+  Section = Data.define(:key, :parts, :setting, :promise, :needs, :table, :wordings, :pick, :noted) do
     def self.described(key, description)
-      description.except(*WORDS).each do |name, value|
-        known = name == "needs" ? value.is_a?(String) && value.present? : OPTIONS[name]&.include?(value)
-        raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless known
+      description.except(*WORDS, "wordings").each do |name, value|
+        raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless known?(name, value)
       end
       raise ArgumentError, "#{key}: a section with a table can't be a promise" if description["table"] && description["promise"]
+      raise ArgumentError, "#{key}: pick needs wordings to pick from" if description["pick"] && !description.key?("wordings")
 
       new(
-        key: key, parts: description.except("needs", *OPTIONS.keys), setting: description["setting"],
-        promise: description.fetch("promise", false), needs: description["needs"], table: description["table"]
+        key: key, parts: description.except("needs", "note", "wordings", *OPTIONS.keys), setting: description["setting"],
+        promise: description.fetch("promise", false), needs: description["needs"], table: description["table"],
+        wordings: (wordings_in(key, description) if description.key?("wordings")),
+        pick: description.fetch("pick", false), noted: description["note"]
       )
     end
+
+    def self.known?(name, value)
+      case name
+      when "needs" then key?(value)
+      when "note" then key?(value) || (value.is_a?(Hash) && value.keys.sort == %w[needs words] && value.values.all? { key?(it) })
+      else OPTIONS[name]&.include?(value)
+      end
+    end
+
+    def self.key?(value) = value.is_a?(String) && value.present?
+
+    def self.wordings_in(key, description)
+      wordings = description["wordings"]
+      raise ArgumentError, "#{key}: wordings needs at least two" unless wordings.is_a?(Hash) && wordings.size > 1
+
+      other = description.keys & [ *WORDS - %w[heading], "setting", "table" ]
+      raise ArgumentError, "#{key}: wordings can't be combined with #{other.to_sentence}" if other.any?
+
+      wordings.to_h { |name, wording| [ name.to_s, checked_wording("#{key}: wordings: #{name}", name.to_s, wording) ] }
+    end
+
+    def self.checked_wording(place, name, wording)
+      raise ArgumentError, "#{place} is a name the editor uses itself" if RESERVED_CHOICES.include?(name)
+      raise ArgumentError, "#{place} needs a label" unless wording.is_a?(Hash) && key?(wording["label"])
+
+      kinds = wording.keys - %w[label]
+      unknown = kinds - (WORDS - %w[heading])
+      raise ArgumentError, "#{place}: #{unknown.to_sentence} means nothing here" if unknown.any?
+      raise ArgumentError, "#{place} needs words" if kinds.empty?
+
+      wording
+    end
+    private_class_method :known?, :key?, :wordings_in, :checked_wording
 
     def promise? = promise
 
     def heading = word(parts.fetch("heading"))
 
-    def choice = "standard"
+    def choices = wordings ? wordings.keys : %w[standard]
+
+    def choice = choices.first
+
+    # Nil where an operator has to pick one.
+    def starting_choice = (choice unless pick)
+
+    # Operators read this and the note, so both are in the language they use the app in.
+    def label(choice) = wordings&.key?(choice) ? I18n.t!(wordings[choice]["label"]) : nil
+
+    def note
+      key = noted.is_a?(Hash) ? (noted["words"] if met?(noted["needs"])) : noted
+      I18n.t!(key) if key
+    end
 
     # Asked only while nothing is published: nobody has made the promise yet.
     def shown? = !promise?
@@ -38,11 +90,17 @@ class PolicyDocument
     def available? = met?(needs)
 
     # HTML that still holds names in braces, and is not yet cleaned. A time someone has chosen picks its own words.
-    def source(**chosen)
-      parts.except("heading").map { |kind, keys| markup(kind, keys, chosen) }.join
+    def source(wording = nil, **chosen)
+      words_of(wording || choice).map { |kind, keys| markup(kind, keys, chosen) }.join
     end
 
     private
+
+    def words_of(wording)
+      raise ArgumentError, "#{key}: no such wording: #{wording.inspect}" unless choices.include?(wording)
+
+      wordings ? wordings[wording].except("label") : parts.except("heading")
+    end
 
     def markup(kind, keys, chosen)
       texts = keys.flat_map { |entry| html_for(entry, chosen) }
@@ -98,6 +156,7 @@ class PolicyDocument
     @key = key
     @description = description
     @asks_for_agreement = description.fetch("agreement", false)
+    @hidden_until_published = description.fetch("hidden_until_published", false)
     @described = description.fetch("sections").map { |name, parts| Section.described(name, parts) }
   rescue ArgumentError => error
     raise ArgumentError, "#{key}, #{error.message}"
@@ -118,6 +177,13 @@ class PolicyDocument
 
   def available?
     !code_of_conduct? || Rails.configuration.x.code_of_conduct.required
+  end
+
+  def hidden_until_published? = @hidden_until_published
+
+  # Takes the current version. Nil and the standard one both mean that nothing is published.
+  def visible?(version)
+    available? && (!hidden_until_published? || !!version&.persisted?)
   end
 
   def standard_agreement_since

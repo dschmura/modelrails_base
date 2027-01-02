@@ -37,7 +37,7 @@ RSpec.describe PolicyDocument do
     it "names only words that exist" do
       sections = described_class.all.flat_map(&:sections)
 
-      words = -> { sections.each { |section| [ section.heading, section.source ] } }
+      words = -> { sections.each { |section| [ section.heading, section.note, section.choices.map { [ section.label(it), section.source(it) ] } ] } }
 
       expect(sections).not_to be_empty
       expect(&words).not_to raise_error
@@ -445,6 +445,138 @@ RSpec.describe PolicyDocument do
 
     it "is refused when the app has no such name, naming the section" do
       expect { words_about_reaching_us(nil, needs: "backup") }.to raise_error(ArgumentError, /reach.*backup/)
+    end
+  end
+
+  describe "a section with several wordings" do
+    def wordings_with(section) = document_from("privacy: { title: spec_words.title, sections: { age: { heading: spec_words.age, #{section} } } }", key: "privacy")
+
+    def three_ages
+      wordings_with(<<~YAML)
+        pick: true, note: spec_words.note, wordings: {
+          13: { label: spec_words.thirteen, paragraphs: [spec_words.from_thirteen] },
+          sixteen: { label: spec_words.sixteen, list: [spec_words.from_sixteen, { needs: operator_contact, words: spec_words.ask }] }
+        }
+      YAML
+    end
+
+    def with_ages
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(nil)
+      words = {
+        title: "Ages", age: "How old", note: "Nobody checks.", thirteen: "13", sixteen: "16", from_thirteen: "Be 13 for %{app_name}.",
+        from_sixteen: "Be 16.", ask: "Ask us.", plain: "Plain."
+      }
+      with_words(I18n.default_locale, spec_words: words) { yield three_ages.sections.sole }
+    end
+
+    it "has words and a label of its own for each, in order, and uses the first unless told otherwise" do
+      with_ages do |section|
+        expect(section.choices).to eq(%w[13 sixteen])
+        expect([ *section.choices, "own" ].map { section.label(it) }).to eq([ "13", "16", nil ])
+        expect([ nil, "13", "sixteen" ].map { section.source(it) })
+          .to eq([ "<p>Be 13 for {app_name}.</p>", "<p>Be 13 for {app_name}.</p>", "<ul><li>Be 16.</li></ul>" ])
+        expect(section.choice).to eq("13")
+      end
+    end
+
+    it "drops a line about something the app doesn't have from one wording only" do
+      with_ages do |section|
+        allow(Rails.configuration.x.operator).to receive(:contact).and_return("help@example.org")
+
+        expect(section.source("sixteen")).to eq("<ul><li>Be 16.</li><li>Ask us.</li></ul>")
+      end
+    end
+
+    it "refuses a wording it doesn't have" do
+      with_ages do |section|
+        expect { section.source("ninety") }.to raise_error(ArgumentError, /age.*ninety/)
+      end
+    end
+
+    it "starts on the first, or on none when an operator has to pick" do
+      wordings = "wordings: { a: { label: spec_words.a, paragraphs: [] }, b: { label: spec_words.b, paragraphs: [] } }"
+
+      starts = [ "", "pick: false, ", "pick: true, " ].map { wordings_with("#{it}#{wordings}").sections.sole.starting_choice }
+
+      expect(starts).to eq([ "a", "a", nil ])
+    end
+
+    it "shows the first while nothing is published" do
+      with_ages do
+        section = three_ages.standard_version.sections.sole
+
+        expect(section).to include("choice" => "13", "html" => "<p>Be 13 for #{I18n.t("application.name")}.</p>")
+      end
+    end
+
+    it "is refused when it is incomplete or can't be combined, naming the policy and the section" do
+      two = "a: { label: spec_words.a, paragraphs: [] }, b: { label: spec_words.b, paragraphs: [] }"
+      wrong = {
+        "wordings: { a: { label: spec_words.a, paragraphs: [] } }" => /two/,
+        "wordings: [a, b]" => /wordings/,
+        "wordings: { #{two}, c: { paragraphs: [] } }" => /c.*label/,
+        "wordings: { #{two}, c: { label: spec_words.c } }" => /c.*words/,
+        "wordings: { #{two}, c: spec_words.c }" => /c/,
+        "wordings: { #{two}, c: { label: spec_words.c, paragraphs: [], colour: red } }" => /c.*colour/,
+        "wordings: { #{two}, c: { label: spec_words.c, paragraphs: [], heading: spec_words.c } }" => /c.*heading/,
+        "wordings: { #{two}, own: { label: spec_words.c, paragraphs: [] } }" => /own/,
+        "wordings: { #{two}, standard: { label: spec_words.c, paragraphs: [] } }" => /standard/,
+        "pick: true, paragraphs: [spec_words.plain]" => /pick/,
+        "pick: maybe, wordings: { #{two} }" => /pick/,
+        "setting: deleted_after, wordings: { #{two} }" => /setting/,
+        "table: cookies, wordings: { #{two} }" => /table/,
+        "paragraphs: [spec_words.plain], wordings: { #{two} }" => /paragraphs/
+      }
+
+      wrong.each do |section, reason|
+        expect { wordings_with(section) }.to raise_error(ArgumentError, /privacy, age: .*#{reason.source}/), section
+      end
+    end
+  end
+
+  describe "a section without wordings" do
+    it "has the standard one, which it starts on and needs no label for" do
+      section = template_section("expected")
+
+      expect(section).to have_attributes(choices: [ "standard" ], starting_choice: "standard", choice: "standard", note: nil)
+      expect(section.label("standard")).to be_nil
+      expect(section.source("standard")).to eq(section.source)
+      expect { section.source("app_only") }.to raise_error(ArgumentError, /app_only/)
+    end
+  end
+
+  describe "a note for operators" do
+    def noted(note)
+      document = document_from("privacy: { sections: { age: { heading: spec_words.age, paragraphs: [], note: #{note} } } }", key: "privacy")
+      with_words(I18n.default_locale, spec_words: { note: "Nobody checks." }) { document.sections.sole.note }
+    end
+
+    it "is there always, or only while the app has or lacks something" do
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(nil)
+
+      notes = [ "spec_words.note", "{ needs: no_operator_contact, words: spec_words.note }", "{ needs: operator_contact, words: spec_words.note }" ].map { noted(it) }
+
+      expect(notes).to eq([ "Nobody checks.", "Nobody checks.", nil ])
+    end
+
+    it "is refused when it isn't a key, or a key with what it needs" do
+      [ "", "true", "{ words: spec_words.note }", "{ needs: operator_contact }", "{ needs: operator_contact, words: a, when: b }" ].each do |note|
+        expect { noted(note) }.to raise_error(ArgumentError, /privacy, age: note/), note
+      end
+    end
+  end
+
+  describe "#visible?" do
+    it "needs the policy to be available, and published when it is hidden until then" do
+      require_code_of_conduct(false)
+      hidden = document_from("privacy: { hidden_until_published: true, sections: {} }", key: "privacy")
+      ordinary = document_from("privacy: { sections: {} }", key: "privacy")
+      published = create(:policy_version)
+
+      seen = [ template_document, ordinary, hidden ].map { |document| [ nil, document.standard_version, published ].map { document.visible?(it) } }
+
+      expect([ ordinary, hidden ].map(&:hidden_until_published?)).to eq([ false, true ])
+      expect(seen).to eq([ [ false, false, false ], [ true, true, true ], [ false, false, true ] ])
     end
   end
 
