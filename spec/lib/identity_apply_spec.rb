@@ -81,7 +81,7 @@ RSpec.describe "Identity#apply" do
 
           expect(files_under(root).size).to eq(2)
           expect(files_holding(fixture_bytes("gps.jpg"), root)).to be_empty
-          expect(files_holding(file_fixture("avatar.png").binread, root).size).to eq(1)
+          expect(files_holding(user.reload.avatar.download, root).size).to eq(1)
         end
       end
 
