@@ -19,6 +19,8 @@ class Resource < ApplicationRecord
   scope :positioned, -> { order(position: :asc) }
   scope :published, -> { where(status: "published") }
 
+  scope :kept_forever_on_their_own, -> { kept_forever.where(project: Project.staying.where(workspace: Workspace.staying)) }
+
   def undiscard!
     raise ParentDiscarded, "bring back project #{project_id} first" if project.discarded?
 

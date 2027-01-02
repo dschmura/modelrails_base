@@ -11,4 +11,6 @@ module RetentionPromises
     befores = [ first, *changes.map(&:first) ]
     changes.each_with_index { |(days, at), index| publish_retention(days, before: befores[index], at:) }
   end
+
+  def days_in_words(count) = I18n.t("policy_documents.facts.days", count: count)
 end

@@ -1,6 +1,8 @@
 require "rails_helper"
 
 RSpec.describe "Editing a policy in the operations area", type: :system do
+  include PrivacyPolicyDocument
+
   def sign_in_policy_operator
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
     allow(Operator).to receive(:contact).and_return("help@example.com")
@@ -11,7 +13,7 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
   # Nobody is asked to agree again.
   def publish_quietly(number, **attributes) = create(:policy_version, number: number, agreement_since: 1.day.ago, **attributes)
 
-  def editor_path = new_operations_policy_version_path("code-of-conduct")
+  def editor_path(policy = "code-of-conduct") = new_operations_policy_version_path(policy)
 
   def form_words(key) = I18n.t("operations.policies.form.#{key}")
 
@@ -277,6 +279,112 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     publish_it
     expect(page).to have_current_path(operations_policies_path)
     expect(PolicyVersion.count).to eq(1)
+  end
+
+  describe "how long deleted things are kept" do
+    def open_privacy_editor
+      add_privacy_policy
+      sign_in_policy_operator
+      visit editor_path("privacy")
+    end
+
+    def choose_never = select(form_words("kept.never"), from: form_words("kept.label"))
+
+    def have_warning = have_css("[role=status] [role=note]", text: form_words("kept.warning.title"))
+
+    def box = find_field(form_words("kept.warning.confirm"))
+
+    it "can be changed to never with the keyboard alone: the choice, then the warning, then its box" do
+      open_privacy_editor
+      region = find("[role=status]:has(#policy_edit_forever_warning)", visible: :all)
+      expect(region.text).to eq("")
+
+      tab_until("the choice") { focused_id == "policy_edit_deleted_after" }
+      press("Never")
+      expect(page).to have_warning
+      expect(region.text).to include(form_words("kept.warning.text"))
+      press(:Tab)
+      expect(focused_id).to eq("policy_edit_keep_forever")
+      press(:Space)
+      tab_until("Publish") { page.evaluate_script("document.activeElement.value") == form_words("publish") }
+      press(:Enter)
+
+      expect(page).to have_current_path(operations_policies_path)
+      expect(DeletedRetention.in_force).to eq("forever")
+    end
+
+    it "asks nothing more for a number, and takes the warning away" do
+      open_privacy_editor
+      choose_never
+      expect(page).to have_warning
+
+      select I18n.t("operations.policies.form.kept.after", count: 90), from: form_words("kept.label")
+
+      expect(page).to have_no_css("#policy_edit_forever_warning")
+      expect(page).to have_no_field(form_words("kept.warning.confirm"))
+      publish_it
+      expect(page).to have_current_path(operations_policies_path)
+      expect(DeletedRetention.in_force).to eq(90)
+    end
+
+    it "refuses our own words that are still about another time, keeps them, and takes them once changed" do
+      open_privacy_editor
+      within("#policy_edit_deleted_section") { choose form_words("choices.own") }
+      area = find("#policy_edit_deleted_own_text-content")
+      area.click
+      press("x")
+      press(:Backspace)
+      choose_never
+      box.click
+      publish_it
+
+      heading = I18n.t("privacy_policy.deleted.heading")
+      expect(page).to have_mistake(I18n.t("policy_documents.policy_edit.another_time", heading: heading))
+      area = find("#policy_edit_deleted_own_text-content")
+      expect(area).to have_text("{deleted_after}")
+      area.click
+      press("Our lawyers ask for this. ")
+      publish_it
+      expect(page).to have_current_path(operations_policies_path)
+      expect(PolicyVersion.sole.sections.first["html"]).to include("Our lawyers ask for this.")
+    end
+
+    it "comes back with a recovered draft, but the tick beside never doesn't" do
+      open_privacy_editor
+      choose_never
+      box.click
+      wait_out_draft_autosave_window
+      wait_for_draft("policy_edit_privacy")
+      visit operations_policies_path
+
+      visit editor_path("privacy")
+      expect(page).to have_no_css("#policy_edit_forever_warning")
+      click_button I18n.t("form_draft.recover")
+
+      expect(page).to have_warning
+      expect(box).not_to be_checked
+      publish_it
+      click_link I18n.t("policy_documents.policy_edit.no_reason")
+      expect(page).to have_css("#policy_edit_keep_forever:focus")
+      expect(page).to have_select(form_words("kept.label"), selected: form_words("kept.never"))
+      expect(PolicyVersion.count).to eq(0)
+      page.execute_script("window.scrollTo(0, 0)")
+    end
+
+    it "reads well in both themes and on a phone, with the warning and its mistake too" do
+      deploy_keeping("45")
+      open_privacy_editor
+
+      expect_good_on_desktop_and_phone
+      expect_good_on_desktop_and_phone do
+        choose_never
+        expect(page).to have_warning
+      end
+      expect_good_on_desktop_and_phone do
+        publish_it
+        expect(page).to have_mistake(I18n.t("policy_documents.policy_edit.no_reason"))
+      end
+    end
   end
 
   it "reads well on every page, in both themes and on a phone" do

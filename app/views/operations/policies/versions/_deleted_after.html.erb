@@ -1,0 +1,42 @@
+<%# locals: (edit:) -%>
+<% mistakes = ->(field) { edit.errors.select { |error| error.options[:field] == field }.map(&:message).join(" ").presence } %>
+<% times = edit.times_offered.map do |time|
+     [ time, time == PolicyVersion::FOREVER ? t("operations.policies.form.kept.never") : t("operations.policies.form.kept.after", count: time) ]
+   end %>
+<% times.unshift([ "", t("operations.policies.form.kept.choose") ]) unless edit.time %>
+<%# Hidden while another time is chosen, so it still shows where the style can't tell. %>
+<% only_for_never = "group-has-[option[value=forever]:not(:checked)]/kept:hidden" %>
+<div class="group/kept space-y-4">
+  <%= ui :form_field, id: "policy_edit_deleted_after", label: t("operations.policies.form.kept.label"),
+        hint: t("operations.policies.form.kept.hint"), error: mistakes.("deleted_after"), required: true do |field| %>
+    <%= ui :select, name: "policy_edit[deleted_after]", options: times, selected: edit.time, class: "scroll-mt-28 sm:w-auto", **field.input_attrs %>
+  <% end %>
+
+  <%# The region is there from the start, or a screen reader says nothing when the warning appears. %>
+  <div role="status">
+    <div class="<%= only_for_never %>">
+      <%= ui :alert, tone: :warning, role: :note, id: "policy_edit_forever_warning",
+            title: t("operations.policies.form.kept.warning.title"), description: t("operations.policies.form.kept.warning.text") %>
+    </div>
+  </div>
+  <% if edit.forever_needs_reason? %>
+    <% unconfirmed = mistakes.("keep_forever") %>
+    <div class="<%= only_for_never %>">
+      <%= ui :checkbox, name: "policy_edit[keep_forever]", id: "policy_edit_keep_forever", value: "1", class: "scroll-mt-28",
+            label: t("operations.policies.form.kept.warning.confirm"), checked: edit.keep_forever, invalid: unconfirmed.present?,
+            describedby: [ ("policy_edit_keep_forever-error" if unconfirmed), "policy_edit_forever_warning" ].compact.join(" "),
+            data: { form_draft_ignore: true } %>
+      <% if unconfirmed %>
+        <p id="policy_edit_keep_forever-error" class="text-sm text-danger"><%= unconfirmed %></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% kept_forever = PurgeDeletedRecordsJob::MODELS.sum { |model| model.kept_forever_on_their_own.count } %>
+  <% if kept_forever.positive? %>
+    <p id="policy_edit_kept_forever" class="text-sm text-text-body"><%= t("operations.policies.form.kept.forever", count: kept_forever) %></p>
+  <% end %>
+  <% if (unused = DeletedRetention.unused_setting) %>
+    <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.kept.unused", time: unused) %>
+  <% end %>
+</div>

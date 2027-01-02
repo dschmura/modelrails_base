@@ -2,8 +2,12 @@
 
 class DatabaseBackup
   class Bucket
-    def initialize(service = nil)
+    # What the bucket's own rule was set to, as the operator told the app. Nil when they didn't.
+    attr_reader :retention
+
+    def initialize(service = nil, retention: nil)
       @service = service
+      @retention = retention
     end
 
     delegate :upload, :download, to: :service

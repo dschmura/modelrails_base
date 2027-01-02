@@ -42,6 +42,12 @@ class Project < ApplicationRecord
     kept.where(workspace: Workspace.kept.not_suspended)
   }
 
+  # A project deleted along with its workspace has the workspace's time.
+  scope :kept_forever_on_their_own, -> {
+    kept_forever.joins(:workspace).where(workspace: Workspace.staying)
+      .where(Workspace.arel_table[:discarded_at].is_distinct_from(arel_table[:discarded_at]))
+  }
+
   attribute :pinned_by_me, :boolean
   attribute :member_of, :boolean
 

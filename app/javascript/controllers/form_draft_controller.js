@@ -349,6 +349,8 @@ export default class extends Controller {
     const blob = await this.encrypt(key, payload)
     if (!blob || dropped !== this.draftsDropped) return
     this.writeWithQuotaRetry(blob)
+    // On the document, because the form may have left the page by now.
+    this.dispatch("saved", { target: document, detail: { key: this.storageKey, hours: this.expiresInHoursValue } })
   }
 
   writeWithQuotaRetry(blob) {

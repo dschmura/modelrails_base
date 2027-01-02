@@ -171,8 +171,9 @@ Reach for `bin/kamal console` only when you mean to change something.
   `ACCESS_REQUESTS` is on. Pending requests first; admit lets the address sign
   up, decline closes the request. Operators get a daily count by email; see
   [Access requests](users-and-workspaces#access-requests).
-- **Policies** (`/operations/policies`) — the code of conduct: which version is
-  current, when it was published and by whom, with its editor and its history.
+- **Policies** (`/operations/policies`) — the code of conduct and the privacy
+  policy: which version is current, when it was published and by whom, with its
+  editor and its history.
   See [Editing a policy](#editing-a-policy).
 - **Operators** (`/operations/operatorships`) — who can do all this, and who
   granted them. Granting takes an email that must already belong to a user;
@@ -242,36 +243,58 @@ the switch.
 
 Open **Policies** and choose **Edit**. For each section, keep the standard
 wording, write your own, or switch the section off. **Preview** opens the result
-in a new tab and publishes nothing. Before you publish, choose whether everyone
-is asked to agree again. From the second version on, also say what changed.
+in a new tab and publishes nothing. From the second version on, say what changed
+before you publish.
+
+- **The code of conduct** also asks whether everyone has to agree again.
+- **The privacy policy** also asks how long deleted things are kept, under
+  "Deleted things". If you write your own words there, the page says the time on a
+  line beside them. After you shorten the time, the page adds a line such as
+  "Anything deleted before March 2, 2027 at 9:15 AM UTC is kept for 90 days,
+  unless the project or workspace it is in is deleted too." It goes once nothing
+  deleted before then can be left. The preview doesn't show it. If you switch that
+  section off, the time you choose still counts, but the page says none of this.
+  The policy's last two sections are promises, which the editor says beside each.
+  People see them only once you publish, and then you have to keep them. The one on closing an account is there only while
+  `OPERATOR_CONTACT` is set. Lines on password checks and on backups kept with a
+  storage service are there only while your app uses those. Publish again after
+  any change of backups, how long they are kept, passwords or `OPERATOR_CONTACT`:
+  until you do, a published version says what was true before. The Policies page
+  says what to read again. In a section you wrote yourself it notices only the
+  names in braces, such as `{backups_kept}`, so read those sections yourself.
 
 The standard wording is a starting point, not legal advice.
 
-An update can change the standard wording or your app's list of sections. When you
-edit the current version, the editor then names each section that no longer matches
-it, so you can read it before you publish. A section dropped from the list is left out at the
-next publish, even if its words were your own; they stay in the history.
+An update can change the standard wording or your app's list of sections. The
+Policies page then names each section that no longer matches the current version,
+and so does the editor, so you can read it before you publish. A section dropped
+from the list is left out at the next publish, even if its words were your own;
+they stay in the history.
 
 What publishing does:
 
-- **The new version becomes the current one.** People read it at
-  `/code-of-conduct`. You can edit and publish while `CODE_OF_CONDUCT` is off,
-  and only operators can open the versions until you turn it on.
+- **The new version becomes the current one.** People read the privacy policy at
+  `/privacy` and the code of conduct at `/code-of-conduct`. You can publish the
+  code of conduct while `CODE_OF_CONDUCT` is off, and only operators can open its
+  versions until you turn it on.
 - **A version is never edited.** To fix a mistake, publish another version.
   Earlier ones stay in the history. While `CODE_OF_CONDUCT` is on, anyone can
-  read them at `/policies/code-of-conduct/versions`, each with its note and any
+  read them at `/policies/code-of-conduct/versions`, and those of the privacy
+  policy at `/policies/privacy/versions` at any time, each with its note and any
   contact address it showed. Those pages don't say who published; the
   operators' history does.
 - **The sections stay as they read that day.** A later change to the locale files,
-  the app's name or `OPERATOR_CONTACT` reaches them when you publish again.
-  If the current version mentions the name or the contact and it has changed
-  since, the Policies page says so.
+  the app's name or any setting a policy describes reaches them when you publish
+  again. Until then the Policies page says what has changed: the name or the
+  contact, if the current version mentions it, and the sections to read again
+  after any other change, such as backups, their days or passwords.
 - **The activity ledger gets a row** saying who published which version.
 
 The words the template adds for policies, such as "Last updated", are in
 `config/locales/en/policy_documents.en.yml` under `policy_documents.*`. The
 labels on the operators' own pages are under `operations.policies.*`. The
-standard wording is still in `config/locales/en/code_of_conduct.en.yml`.
+standard wording is in `config/locales/en/code_of_conduct.en.yml` and
+`config/locales/en/privacy_policy.en.yml`.
 
 ### After a bad publish
 
@@ -329,12 +352,55 @@ Backups made before then still hold it, whichever you did.
 
 The purge reads the versions that hold a time to keep [every time people were
 promised](architecture#deletion), so removing one can delete someone's work
-early. No screen publishes such a version yet.
+early. Every version of the privacy policy published in the app is one.
 
 If one was removed anyway, the next version that holds a time still says what
 held just before it, so that promise is kept. These are lost: the time of the
 last version, the time before the first one, and, when several in a row were
 removed, all their times but the last.
+
+### Repairing a time the app can't read
+
+A version's `settings` hold how long deleted things are kept. If someone changed
+them by hand and the app can't read them, nothing deleted is removed, the purge
+reports it every day, and no time can be published. Repair it in a console on
+the server (`bin/kamal console`):
+
+1. Ask which version it is and what it holds:
+
+   ```ruby
+   DeletedRetention.problem
+   ```
+
+2. Look at what every version holds. `days` is how long that version told people
+   deleted things are kept, and `before` is how long they were kept until then.
+   Each is a whole number of days or `"forever"`:
+
+   ```ruby
+   PolicyVersion.of("privacy").order(:number).pluck(:number, :settings)
+   ```
+
+   Keep whichever of the two you can still read in the broken version, and
+   replace only the other. When a version in between was removed, the broken
+   version's own `before` is the only record of what that one promised.
+
+   - **`days`:** use the `before` of the version just after it, if that can be
+     read and no number is missing between them. Otherwise use what the
+     version's own page says.
+   - **`before`:** use the `days` of the version just before it, if that can be
+     read and no number is missing between them.
+   - **Neither:** write `"forever"`. A time that is too short deletes things
+     people were told would be kept.
+
+   Here version 2 was removed, and version 3 still had its `before` of 90:
+
+   ```ruby
+   PolicyVersion.of("privacy").where(number: 3)
+     .update_all(settings: { "deleted_after" => { "days" => 30, "before" => 90 } })
+   ```
+
+3. Ask for the problem again. When the answer is `nil`, the purge starts again
+   at its next run, and an operator can publish.
 
 ## The operator becomes the owner
 

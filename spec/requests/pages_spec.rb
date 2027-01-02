@@ -172,26 +172,11 @@ RSpec.describe "Pages", type: :request do
   end
 
   describe "GET /privacy" do
-    it "returns the privacy page with policy sections" do
+    it "is where page_path(:privacy) leads, and shows the privacy policy" do
       get page_path(:privacy)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t("pages.privacy.title"))
-    end
-
-    # Guards the :long format on the "last updated" stamp — switching the
-    # template to :short, or dropping the `l` call for a raw strftime, fails
-    # here. It does NOT guard locale overrides: a fork redefining
-    # date.formats.long moves the rendered output and an `I18n.l` expectation
-    # together, so the literal is the only version that can fail.
-    # Time is frozen because Date.current would otherwise be evaluated once in
-    # the request and once in the assertion — different values across midnight.
-    it "renders the updated-on date in the :long format" do
-      travel_to Time.zone.local(2026, 7, 25, 12, 0, 0) do
-        get page_path(:privacy)
-
-        expect(response.body).to include("July 25, 2026")
-      end
+      expect(response.body).to include(PolicyDocument.find("privacy").title)
     end
   end
 
@@ -201,48 +186,12 @@ RSpec.describe "Pages", type: :request do
       sign_in(create(:user, **attributes))
     end
 
-    it "opens the privacy page" do
+    it "refuses /about.json, which doesn't ask for a page" do
       sign_in_owing_agreement
 
-      get page_path(:privacy)
+      get "/about.json"
 
-      expect(response).to have_http_status(:ok)
-      expect(response.body).to include(I18n.t("pages.privacy.title"))
-    end
-
-    it "opens the privacy page before onboarding too" do
-      allow(TenancyConfig).to receive(:none?).and_return(true)
-      sign_in_owing_agreement(onboarded_at: nil)
-
-      get page_path(:privacy)
-
-      expect(response).to have_http_status(:ok)
-    end
-
-    [ "/privacy.json", "/about.json" ].each do |address|
-      it "refuses #{address}, which doesn't ask for a page" do
-        sign_in_owing_agreement
-
-        get address
-
-        expect(response).to have_http_status(:forbidden)
-      end
-    end
-
-    it "sends them from /privacy.turbo_stream, which has no page to show, to the code of conduct" do
-      sign_in_owing_agreement
-
-      get "/privacy.turbo_stream"
-
-      expect(response).to redirect_to(code_of_conduct_path)
-    end
-
-    it "opens the privacy page for Turbo, which asks for a stream or a page" do
-      sign_in_owing_agreement
-
-      get page_path(:privacy), headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
-
-      expect(response).to have_http_status(:ok)
+      expect(response).to have_http_status(:forbidden)
     end
 
     it "sends them from another page to the code of conduct" do

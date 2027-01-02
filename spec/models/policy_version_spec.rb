@@ -16,8 +16,8 @@ RSpec.describe PolicyVersion do
     statements
   end
 
-  def written_section(key, source, choice: "own", shown: true)
-    Struct.new(:key, :heading, :source, :choice, :shown?).new(key, key.titleize, source, choice, shown)
+  def written_section(key, source, choice: "own", shown: true, setting: nil)
+    Struct.new(:key, :heading, :source, :choice, :shown?, :setting).new(key, key.titleize, source, choice, shown, setting)
   end
 
   it "can't be changed or deleted once it is published" do
@@ -203,6 +203,16 @@ RSpec.describe PolicyVersion do
     expect(version.changed_headings).to eq([ "Expected" ])
   end
 
+  it "names the section that carries the time when only the time changed, even one switched off" do
+    kept = ->(days) { { settings: { "deleted_after" => { "days" => days, "before" => 30 } } } }
+    versions = [ [ 30, true ], [ 60, true ], [ 60, true ], [ 90, false ], [ 30, false ] ].map.with_index(1) do |(days, included), number|
+      deleted = section("deleted", included: included).merge("setting" => "deleted_after")
+      create(:policy_version, number: number, sections: [ section("about"), deleted ], **kept.(days))
+    end
+
+    expect(versions.drop(1).map(&:changed_headings)).to eq([ [ "Deleted" ], [], [ "Deleted" ], [ "Deleted" ] ])
+  end
+
   it "names a section added, and one removed by its old heading after the rest" do
     version_with(1, section("expected", heading: "Old ways"), section("about"))
 
@@ -274,6 +284,15 @@ RSpec.describe PolicyVersion do
       ])
       expect(version.facts).to eq("app_name" => "Example Club")
       expect(PolicyFacts).to have_received(:current).once
+    end
+
+    it "records which section carries a setting, and takes facts it is given" do
+      sections = [ written_section("deleted", "<p>{deleted_after}</p>", setting: "deleted_after"), written_section("about", "<p>Hi.</p>") ]
+
+      version = described_class.from_sections(sections, facts: { "deleted_after" => "60 days" }, policy: "privacy", number: 1)
+
+      expect(version.sections.pluck("setting", "html")).to eq([ [ "deleted_after", "<p>60 days</p>" ], [ nil, "<p>Hi.</p>" ] ])
+      expect(version.sections.last).not_to have_key("setting")
     end
 
     it "keeps a switched-off section's text but not the facts only it uses" do

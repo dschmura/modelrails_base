@@ -1,12 +1,14 @@
 require "rails_helper"
 
 RSpec.describe "The form for editing a policy", type: :view do
+  include PrivacyPolicyDocument
+
   def words(key, **values) = I18n.t("operations.policies.form.#{key}", **values)
 
   def mistake(key, **values) = I18n.t("policy_documents.policy_edit.#{key}", **values)
 
-  def edit_with(**attributes)
-    PolicyEdit.start(PolicyDocument.find("code_of_conduct")).tap { |edit| edit.assign_attributes(attributes) }
+  def edit_with(policy: "code_of_conduct", **attributes)
+    PolicyEdit.start(PolicyDocument.find(policy)).tap { |edit| edit.assign_attributes(attributes) }
   end
 
   # What the form sends for a section left on the standard wording.
@@ -23,6 +25,33 @@ RSpec.describe "The form for editing a policy", type: :view do
   def section_field(key, name) = field("[sections_attributes][#{key}][#{name}]")
 
   def summary(page) = page.find("[data-slot='error-summary']")
+
+  describe "a promise" do
+    def document_with_a_promise
+      said = { "heading" => "privacy_policy.sales.heading", "paragraphs" => [ "privacy_policy.sales.body" ] }
+      PolicyDocument.new("privacy", "title" => "privacy_policy.title", "sections" => { "about" => said, "sales" => said.merge("promise" => true) })
+    end
+
+    # The sections that say so, by key.
+    def said_in
+      page = show(PolicyEdit.start(document_with_a_promise))
+      %w[about sales].select { |key| page.has_css?("#policy_edit_#{key}_section [role=note]", text: words("promise")) }
+    end
+
+    def publish_sales(included, number:)
+      sections = [ { "key" => "sales", "heading" => "Sales", "choice" => "standard", "included" => included, "source" => "", "html" => "" } ]
+      create(:policy_version, policy: "privacy", number: number, sections: sections)
+    end
+
+    it "says what publishing it means until people can see it, and again once it is switched off" do
+      unpublished = said_in
+      publish_sales(true, number: 1)
+      published = said_in
+      publish_sales(false, number: 2)
+
+      expect([ unpublished, published, said_in ]).to eq([ [ "sales" ], [], [ "sales" ] ])
+    end
+  end
 
   describe "its sections" do
     it "has a choice, an editor and a switch for each, under a heading" do
@@ -94,15 +123,42 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(digests).to all(match_css("input[type=hidden][data-form-draft-ignore]", visible: :all))
     end
 
+    def hints(page)
+      page.all("lexxy-editor", visible: :all).map { |editor| page.find("##{editor[:id]}-hint", visible: :all).text }
+    end
+
     it "says what the app fills in, and what each becomes now" do
       allow(Operator).to receive(:contact).and_return("help@example.com")
 
-      page = show
+      offered = hints(show)
 
-      hints = page.all("lexxy-editor", visible: :all).map { |editor| page.find("##{editor[:id]}-hint", visible: :all).text }
-      PolicyFacts.current.each do |name, value|
-        expect(hints).to all(include(words("becomes", marker: "{#{name}}", phrase: value)))
+      PolicyFacts.current.except(*PolicyFacts::TIMES).each do |name, value|
+        expect(offered).to all(include(words("becomes", marker: "{#{name}}", phrase: value)))
       end
+    end
+
+    it "offers how long things are kept only in a policy with a section about that" do
+      allow(DatabaseBackup).to receive(:destination).and_return(DatabaseBackup::Folder.new("/backups"))
+      add_privacy_policy
+      conduct = hints(show)
+      privacy = hints(show(edit_with(policy: "privacy")))
+      allow(DatabaseBackup).to receive(:destination).and_return(nil)
+      without_backups = hints(show(edit_with(policy: "privacy")))
+
+      expect(conduct.join).not_to match(/deleted_after|backups_kept/)
+      expect(privacy).to all(include("{app_name}", "{deleted_after}", "{backups_kept}"))
+      expect(without_backups).to all(include("{deleted_after}"))
+      expect(without_backups.join).not_to include("{backups_kept}")
+    end
+
+    it "says what the time just chosen becomes, in the hints and in the standard wording" do
+      add_privacy_policy
+      kept = I18n.t("policy_documents.facts.days", count: 60)
+
+      page = show(edit_with(policy: "privacy", deleted_after: "60"))
+
+      expect(hints(page)).to all(include(words("becomes", marker: "{deleted_after}", phrase: kept)))
+      expect(page.first("[data-standard-wording]")).to have_text(kept)
     end
 
     it "says what happens to a line about something that is missing" do
@@ -115,6 +171,103 @@ RSpec.describe "The form for editing a policy", type: :view do
     end
   end
 
+  describe "what it says about the time already in force" do
+    include RetentionPromises
+
+    def show_privacy = show(edit_with(policy: "privacy"))
+
+    it "counts every kind of thing that is kept forever, and is quiet when nothing is" do
+      add_privacy_policy
+      expect(show_privacy).to have_no_css("#policy_edit_kept_forever")
+      publish_retention("forever", before: 30, at: 3.days.ago)
+      publish_retention(30, before: "forever", at: 1.day.ago)
+      %i[resource project workspace].each { |kind| create(kind).update_columns(discarded_at: 2.days.ago) }
+      create(:project).update_columns(discarded_at: 1.hour.ago)
+
+      page = show_privacy
+
+      expect(page.find("#policy_edit_kept_forever").text.squish).to eq(words("kept.forever", count: 3))
+    end
+
+    it "counts one deletion once, and nothing that goes with a project deleted since" do
+      add_privacy_policy
+      publish_retention("forever", before: 30, at: 9.days.ago)
+      workspace = create(:workspace)
+      create_list(:project, 2, workspace: workspace)
+      travel_to(8.days.ago) { workspace.reload.discard! }
+      document = create(:resource).tap { it.update_columns(discarded_at: 8.days.ago) }
+      publish_retention(30, before: "forever", at: 7.days.ago)
+      document.project.update_columns(discarded_at: 6.days.ago)
+
+      expect(show_privacy.find("#policy_edit_kept_forever").text.squish).to eq(words("kept.forever", count: 1))
+    end
+
+    it "says what still takes away something that is kept forever" do
+      said = [ 1, 2 ].map { words("kept.forever", count: it) }
+
+      expect(said).to all(include(*Vocabulary.tokens.values_at(:project, :workspace)))
+    end
+
+    it "says when the deploy setting is no longer used, and what it holds" do
+      add_privacy_policy
+      deploy_keeping("45")
+      expect(show_privacy).to have_no_text("DELETED_RETENTION_DAYS")
+      publish_retention(60, before: 45, at: 1.day.ago)
+
+      page = show_privacy
+
+      expect(page).to have_css("[role=note]", text: words("kept.unused", time: "45"))
+    end
+  end
+
+  describe "the warning about never removing deleted things" do
+    def warning(page) = page.find("[role=status] #policy_edit_forever_warning", visible: :all)
+
+    def box(page) = page.first("input[type=checkbox]#policy_edit_keep_forever", visible: :all, minimum: 0)
+
+    it "comes after the choice and before its box, in a region a screen reader listens to" do
+      add_privacy_policy
+
+      page = show(edit_with(policy: "privacy"))
+
+      expect(warning(page)).to have_text(:all, words("kept.warning.title")).and have_text(:all, words("kept.warning.text"))
+      expect(page.find("label[for=policy_edit_keep_forever]", visible: :all).text(:all)).to eq(words("kept.warning.confirm"))
+      expect(box(page)["aria-describedby"]).to eq(warning(page)[:id])
+      ids = page.all("select, #policy_edit_forever_warning, #policy_edit_keep_forever", visible: :all).pluck(:id)
+      expect(ids).to eq(%w[policy_edit_deleted_after policy_edit_forever_warning policy_edit_keep_forever])
+    end
+
+    it "has never last, and picks it only when it is in force" do
+      add_privacy_policy
+      chosen = [ "", "never", "soon" ].map do |deployed|
+        deploy_keeping(deployed)
+        show(edit_with(policy: "privacy")).find("select")
+      end
+
+      expect(chosen.map(&:value)).to eq([ "30", "forever", "" ])
+      expect(chosen.map { it.all("option").last.value }).to all(eq("forever"))
+    end
+
+    it "has no box once never is in force" do
+      add_privacy_policy
+      deploy_keeping("never")
+
+      page = show(edit_with(policy: "privacy"))
+
+      expect(warning(page)).to have_text(:all, words("kept.warning.title"))
+      expect(box(page)).to be_nil
+    end
+
+    it "keeps the tick through a refusal, and out of a draft" do
+      add_privacy_policy
+
+      unticked, ticked = [ nil, "1" ].map { box(show(edit_with(policy: "privacy", deleted_after: "forever", keep_forever: it))) }
+
+      expect([ unticked, ticked ].map(&:checked?)).to eq([ false, true ])
+      expect(ticked).to match_css("[data-form-draft-ignore]", visible: :all)
+    end
+  end
+
   describe "the questions before publishing" do
     it "has nobody picked to agree again, and keeps what was picked" do
       expect(show).to have_css("input[type=radio]:not([checked])#{field("[agreement]")}", count: 2)
@@ -122,6 +275,16 @@ RSpec.describe "The form for editing a policy", type: :view do
       page = show(edit_with(agreement: "nobody"))
 
       expect(page.find("#{field("[agreement]")}[checked]").value).to eq("nobody")
+    end
+
+    it "asks nothing about agreeing for a policy nobody has to agree to" do
+      add_privacy_policy
+
+      page = show(edit_with(policy: "privacy"))
+
+      expect(page).to have_css("fieldset legend h2", text: I18n.t("privacy_policy.deleted.heading"))
+      expect(page).to have_no_css("[name*=agreement], [id*=agreement]", visible: :all)
+      expect(page).to have_no_text(/agree/i)
     end
 
     it "asks what changed only when there is something to compare with" do
@@ -287,6 +450,16 @@ RSpec.describe "The form for editing a policy", type: :view do
         text: words("read_newer", number: 1))
       expect(page.find(field("[based_on]"), visible: :all).value).to eq("1")
       expect(page).to have_field(words("note"))
+    end
+
+    it "links to how a time the app can't read is repaired, in a new tab" do
+      create(:policy_version, policy: "privacy").then { PolicyVersion.where(id: it.id).update_all(settings: { "deleted_after" => "soon" }) }
+      edit = edit_with(policy: "privacy", deleted_after: "30")
+      edit.validate(:publish)
+
+      item = summary(show(edit)).find("li", text: mistake("broken_version", number: 1, name: edit.document.title))
+
+      expect(item).to have_css("a[target=_blank][href='#{PolicyEdit::REPAIR_GUIDE}']", text: mistake("repair"))
     end
 
     it "lists none on a form just opened" do

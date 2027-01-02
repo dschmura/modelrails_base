@@ -51,22 +51,6 @@ RSpec.describe "Static pages", type: :system do
     end
   end
 
-  describe "privacy page" do
-    it "displays the page title" do
-      visit page_path(:privacy)
-
-      expect(page).to have_text(I18n.t("pages.privacy.title"))
-    end
-
-    it "has policy sections" do
-      visit page_path(:privacy)
-
-      expect(page).to have_text(I18n.t("pages.privacy.collection.title"))
-      expect(page).to have_text(I18n.t("pages.privacy.usage.title"))
-      expect(page).to have_text(I18n.t("pages.privacy.security.title"))
-    end
-  end
-
   describe "contact page" do
     it "heads the page with the hero title" do
       visit page_path(:contact)
