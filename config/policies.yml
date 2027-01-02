@@ -39,6 +39,8 @@ privacy:
         - privacy_policy.account.content
         - privacy_policy.account.sessions
         - privacy_policy.account.changes
+        - privacy_policy.account.settings
+        - privacy_policy.account.details
     files:
       heading: privacy_policy.files.heading
       paragraphs: [privacy_policy.files.copy, privacy_policy.files.original]

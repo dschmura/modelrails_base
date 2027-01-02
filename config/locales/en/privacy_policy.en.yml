@@ -8,14 +8,16 @@ en:
       content: "What you write and upload."
       sessions: "For each place you're signed in: the IP address and browser."
       changes: "A record of changes: who did what, and when."
+      settings: "Your settings, such as your time zone."
+      details: "Details read from files you upload, such as where a photo was taken. They are stored encrypted, and others see them only if you choose to show them."
     files:
       heading: "Files you upload"
-      copy: "Pictures, PDFs, sound and video: other people see a clean copy. Before they do, the app takes out hidden details such as where a photo was taken or who made a file. What you can see or hear in a file stays in it."
+      copy: "Pictures, PDFs, sound and video: other people see a clean copy. Before they do, the app takes out hidden details such as where a photo was taken or who made a file. What you can see or hear in a file stays in it. Photos and notes inside a PDF keep their own details."
       original: "Your original is stored encrypted, and only you can download it."
     audience:
       heading: "Who can see it"
-      workspace: "People in the same %{workspace} see what you share there."
-      operators: "The people who run %{app_name} can see names, email addresses, memberships and the record of changes."
+      workspace: "People in the same %{workspace} see what you share with them. A document is seen by the people in its %{project}. In %{projects} with a client area, clients see what is shared with them there."
+      operators: "The people who run %{app_name} can see names, email addresses, memberships, requests for access and the record of changes, which includes the titles of documents and %{projects}. Whoever looks after the server can also reach what is stored on it."
     others:
       heading: "When information leaves the app"
       email: "Email goes through a mail service."

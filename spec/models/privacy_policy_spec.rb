@@ -75,4 +75,15 @@ RSpec.describe "The privacy policy's words", type: :model do
     expect(words_with.values.join).to include(I18n.t("application.name"))
     expect(words_with.values.join).not_to include("{")
   end
+
+  it "follow an app that calls its workspaces and projects something else", :template_only do
+    override = Tempfile.new([ "vocabulary", ".yml" ]).tap { it.write("workspace: { singular: course, plural: courses }\nproject: { singular: team, plural: teams }") }.tap(&:close)
+    Vocabulary.reload!(override: Pathname(override.path))
+
+    said = [ "", "never", "soon" ].map { words_with(DELETED_RETENTION_DAYS: it, BACKUP_PATH: "/backups").values.join(" ") }
+
+    expect(said).to all(include("same course", "its team", "In teams", "courses").and(satisfy { !it.match?(/workspace|project/i) }))
+  ensure
+    Vocabulary.reload!
+  end
 end
