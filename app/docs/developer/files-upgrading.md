@@ -151,9 +151,10 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 - **Who uploaded it.** An avatar's holder and uploader are its user, as for a new upload: it is their own picture, so they get the sealed original. A logo's holder and `workspace` are the workspace, and its uploader is nil, because nobody recorded which admin uploaded it. A file with no uploader gives its original to nobody (see [The record and who may see a file](/docs/developer/files-security#the-record-and-who-may-see-a-file)); its members still get the cleaned copy, as for any logo.
 - **Which stored original decides.** The job takes the holder's newest stored file, the same one `cropper_url` takes. If the holder has none, it makes one as above. If it has one, whether made from this attachment on an earlier pass or by a new upload whose save did not get to purge the attachment, it makes no second original and goes by that file's state (`rehome_original`). A file made from this attachment that failed for a passing reason, or whose upload's key is missing, is first retried in place with `retry_rehoming`, as a document's is, up to three times; a user's own newer upload is never retried.
 - **The attachment goes only once that file is ready.** Each pass looks at the file's state, and the cropper (`Identity::StoredOriginal#cropper_url`) follows it:
-  - `waiting` or `processing`: the attachment stays, and the pass is waiting. The cropper loads the attachment from its Active Storage URL, as before stored files, since `cropper_url` takes a stored original only once it is `ready` and otherwise falls back to `croppable_image`, which is the attachment while it is there.
-  - `ready`: the job purges the attachment and reports nothing. The cropper now loads the cleaned copy from `/files/:id`. A new upload's ready file purges an old attachment the same way, so its raw bytes are not left reachable from an old signed URL.
-  - `failed`: the attachment stays, since processing purged the file's copy of the bytes, and the job reports `NotRehomed` with the failure through `Rails.error.report`. The cropper keeps loading the attachment from its Active Storage URL. This case covers the permanent failures and files past the third retry, so the attachment then stays for good.
+  - `waiting` or `processing`: the attachment stays, and the pass is waiting. The cropper loads the current avatar or logo.
+  - `ready`: the job purges the attachment and reports nothing. The cropper now loads the cleaned copy from `/files/:id`. A new upload's ready file purges an old attachment the same way.
+  - `failed`: the attachment stays, since processing purged the file's copy of the bytes, and the job reports `NotRehomed` with the failure through `Rails.error.report`. The cropper keeps loading the current avatar or logo. This case covers the permanent failures and files past the third retry, so the attachment then stays until you remove it.
+- **Nobody is served an attachment still waiting.** Active Storage's addresses for it answer not found, to the person who uploaded it too ([Active Storage's stock routes](/docs/developer/files-security#active-storages-stock-routes)). They don't check who is asking, and nobody recorded which admin uploaded a logo.
 - **What it leaves, and reports.** Each of these keeps its attachment, is reported through `Rails.error.report` with its `attachment_id`, and the job goes on to the next:
   - a failed file, as above;
   - bytes that are not an image (a PDF or SVG, whatever it was named), by `StoredFile::Cleaning.image_bytes?`. No file is made;
@@ -171,3 +172,20 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 - **Looked up by name.** Replaying from zero still works after the job is renamed or removed.
 - **Reversing.** Its `down` does nothing.
 - **If the queue is not ready.** When it runs on a database with originals and the queue database is not ready, the migration fails loudly. Prepare the queue database, then run `StoredFile::RehomeOriginalsJob.perform_later` by hand.
+
+### Check older pictures before you rely on the privacy page
+
+"Your original is stored encrypted, and only you can download it" is true of every upload since stored files. In an app with older pictures, do this first, in a production console:
+
+1. Move the originals. Run `StoredFile::RehomeOriginalsJob.perform_later`, then wait until `StoredFile::RehomeOriginalsJob.legacy_originals_remaining` stops falling.
+2. Remove what is left. If that count isn't 0, each one left was reported as an error. Nobody is served it, but it sits in storage unencrypted. `StoredFile::RehomeOriginalsJob.legacy_originals.find_each(&:purge)` deletes them for good; the pictures people see stay.
+3. Clean the pictures people see. One sent without the cropper before this release may still carry its location. This cleans each again, and prints any that can't be cleaned, which stays as it was:
+
+   ```ruby
+   User.with_attached_avatar.find_each { |user| puts "user #{user.id}" if user.avatar.attached? && !user.update(avatar: user.avatar.blob) }
+   Workspace.with_attached_logo.find_each { |workspace| puts "workspace #{workspace.id}" if workspace.logo.attached? && !workspace.update(logo: workspace.logo.blob) }
+   ```
+
+4. Check older files in documents: `StoredFile.legacy_rows_remaining` is 0 once [their job](#the-re-homing-job) is done.
+
+A logo's original that was moved has no known uploader, so nobody can download it. Older backups still hold the files as they were.
