@@ -13,10 +13,11 @@ class PolicyAgreementsController < ApplicationController
   end
 
   def create
-    if policies_owed.empty? || Current.user.agree_to!(numbers_read)
+    numbers = numbers_read.slice(*policies_owed)
+    if policies_owed.empty? || Current.user.agree_to!(numbers)
       redirect_to after_authentication_url, notice: t(".agreed")
     else
-      redirect_to policy_agreement_path, status: :see_other, flash: { numbers_read: numbers_read.slice(*policies_owed) }
+      redirect_to policy_agreement_path, status: :see_other, flash: { numbers_read: numbers }
     end
   end
 

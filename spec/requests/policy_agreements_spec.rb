@@ -255,6 +255,19 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       expect(member.reload.policies_owed).to eq(%w[content])
     end
 
+    it "takes no notice of a policy agreed to in another tab, though a newer version of it asks nobody" do
+      freeze_time
+      both_asked
+      agreed_at = 1.minute.ago
+      member = sign_in_someone(content_policy_accepted_at: agreed_at)
+      publish("content", number: 2, agreement_since: 1.hour.ago)
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      expect(response).to redirect_to(root_path)
+      expect(dates_agreed_by(member)).to eq([ Time.current, agreed_at ])
+    end
+
     it "thanks someone who owes nothing any more and leaves their dates, whatever number they send" do
       both_asked
       agreed_at = Time.current.change(usec: 0)
@@ -325,6 +338,7 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       message = follow_to_message
       label = Capybara.string(response.body).find("##{message["aria-labelledby"]}")
       conduct, content = titles("code_of_conduct", "content")
+      expect(Capybara.string(response.body)).to have_css("main [autofocus] ~ h1", count: 1)
       expect(label).to have_text(I18n.t("policy_documents.agreement.changed"), exact: true)
       expect(description_of(message)).to eq([ "#{conduct}: Clearer words", content ])
       expect(Capybara.string(response.body)).to have_css("p", exact_text: "code_of_conduct 2").and have_css("p", exact_text: "content 2")
