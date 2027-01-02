@@ -145,6 +145,9 @@ class PolicyEdit
 
   def first? = based_on.to_i.zero?
 
+  # False until people are asked to agree for the first time. The code of conduct asks before anything is published.
+  def asks_again? = document.asks_before_publishing? || read_current&.agreement_since.present?
+
   def stale? = newer_version.present?
 
   def newer_version

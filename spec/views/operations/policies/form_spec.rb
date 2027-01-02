@@ -430,6 +430,45 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(page.find("#{field("[agreement]")}[checked]").value).to eq("nobody")
     end
 
+    # Its heading, and each answer with what is said beside it.
+    def agreement_question(page)
+      question = page.find("#policy_edit_agreement").find(:xpath, "..")
+      answers = question.all("input[type=radio]").to_h do |radio|
+        [ radio.value, [ question.find("label[for='#{radio[:id]}']").text, question.find("##{radio["aria-describedby"]}").text ] ]
+      end
+      [ question.find("h2").text, answers ]
+    end
+
+    def first_question
+      [ words("first_agreement.heading"), {
+        "everyone" => [ words("first_agreement.everyone"), words("first_agreement.everyone_hint") ],
+        "nobody" => [ words("first_agreement.nobody"), words("first_agreement.nobody_hint") ]
+      } ]
+    end
+
+    def question_again
+      [ words("agreement.heading"), {
+        "everyone" => [ words("agreement.everyone"), words("agreement.everyone_hint") ],
+        "nobody" => [ words("agreement.nobody"), words("agreement.nobody_hint") ]
+      } ]
+    end
+
+    it "asks whether people have to agree at all until they were asked once, and then whether they have to again" do
+      add_content_policy(hidden_until_published: true)
+      asked = -> { agreement_question(show(edit_with(policy: "content"))) }
+
+      unpublished = asked.call
+      create(:policy_version, policy: "content", number: 1, agreement_since: nil)
+      never_asked = asked.call
+      create(:policy_version, policy: "content", number: 2)
+
+      expect([ unpublished, never_asked, asked.call ]).to eq([ first_question, first_question, question_again ])
+    end
+
+    it "asks whether people have to agree again to the code of conduct, which asks them before anything is published" do
+      expect(agreement_question(show)).to eq(question_again)
+    end
+
     it "asks nothing about agreeing for a policy nobody has to agree to" do
       add_privacy_policy
 

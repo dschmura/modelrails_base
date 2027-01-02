@@ -30,7 +30,7 @@ en:
       # The heading it names is in app/docs/developer/operations.md.
       repair: "Read “Repairing a time the app can't read”"
       no_reason: "Tick the box to confirm your reason for never removing deleted things, or choose a time."
-      no_agreement: "Choose whether people are asked to agree again."
+      no_agreement: "Choose whether people are asked to agree."
       published_since: "%{name} published version %{number} on %{date}. Publishing now replaces it."
       someone: "Someone"
     list:
