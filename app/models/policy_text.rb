@@ -35,6 +35,13 @@ class PolicyText
 
   def to_html = sanitizer.serialize(finished)
 
+  # The words alone, on one line.
+  def to_text
+    pieces = finished.xpath(".//text() | .//br")
+    runs = pieces.slice_when { |one, other| block_around(one) != block_around(other) }
+    runs.map { |run| run.map { |piece| piece.text? ? piece.content : " " }.join.squish }.compact_blank.join(" ")
+  end
+
   def facts_used
     names = texts_in(written).flat_map { |text| text.content.scan(MARKER).flatten }
     @facts.slice(*names)
