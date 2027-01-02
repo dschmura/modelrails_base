@@ -4,6 +4,7 @@ class PolicyEdit
   include ActiveModel::Attributes
 
   AGREEMENTS = %w[nobody everyone].freeze
+  STOP_ASKING = "stop"
   USUAL_DAYS = [ 7, 14, 30, 60, 90, 180, 365 ].freeze
   REPAIR_GUIDE = "/docs/developer/operations#repairing-a-time-the-app-cant-read"
 
@@ -148,6 +149,14 @@ class PolicyEdit
   # False until people are asked to agree for the first time. The code of conduct asks before anything is published.
   def asks_again? = document.asks_before_publishing? || read_current&.agreement_since.present?
 
+  # Only once people are asked. For the code of conduct the setting decides.
+  def may_stop_asking?(version = read_current)
+    document.asks_for_agreement? && !document.asks_before_publishing? && version&.agreement_since.present?
+  end
+
+  # Goes by the version the form was opened on, so a later one is a mistake to read about and not a broken request.
+  def agreements = may_stop_asking?(version_based_on) ? [ *AGREEMENTS, STOP_ASKING ] : AGREEMENTS
+
   def stale? = newer_version.present?
 
   def newer_version
@@ -181,6 +190,8 @@ class PolicyEdit
   end
 
   private
+
+  def version_based_on = PolicyVersion.of(document.key).find_by(number: based_on)
 
   def read_current = PolicyVersion.uncached { PolicyVersion.current(document.key) }
 
@@ -217,6 +228,7 @@ class PolicyEdit
 
   def agreement_since(current, now)
     return unless document.asks_for_agreement?
+    return if agreement == STOP_ASKING
     return now if agreement == "everyone"
 
     current&.agreement_since || (standard_agreement_since(now) if document.asks_before_publishing?)
@@ -334,7 +346,7 @@ class PolicyEdit
   end
 
   def agreement_is_chosen
-    return if !document.asks_for_agreement? || AGREEMENTS.include?(agreement)
+    return if !document.asks_for_agreement? || agreements.include?(agreement)
 
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_agreement"), field: "agreement")
   end

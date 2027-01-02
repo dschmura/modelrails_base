@@ -17,9 +17,11 @@ module TakesPolicyEdit
     # Without a time of its own the edit would keep the one in force, which nobody chose.
     fields = sent_fields.to_h.reverse_merge(sections_attributes: {}, deleted_after: nil)
     raise ActionController::BadRequest unless fields[:based_on].to_s.match?(/\A\d+\z/)
-    raise ActionController::BadRequest unless [ nil, *PolicyEdit::AGREEMENTS ].include?(fields[:agreement])
 
-    PolicyEdit.start(@document).tap { |edit| edit.assign_attributes(fields) }
+    edit = PolicyEdit.start(@document).tap { |started| started.assign_attributes(fields) }
+    raise ActionController::BadRequest unless [ nil, *edit.agreements ].include?(edit.agreement)
+
+    edit
   rescue ArgumentError # A section's choice that the form doesn't have.
     raise ActionController::BadRequest
   end
