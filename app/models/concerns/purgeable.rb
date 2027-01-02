@@ -4,21 +4,21 @@ module Purgeable
   extend ActiveSupport::Concern
 
   included do
-    scope :purgeable, ->(before) { discarded.where(discarded_at: ...before) }
+    scope :purgeable, ->(promises = DeletedRetention.promises) { discarded.where(DeletedRetention.due(arel_table[:discarded_at], promises)) }
   end
 
   # Whether it was destroyed.
-  def purge!(before:) = while_purgeable(before, &:destroy!)
+  def purge! = while_purgeable(&:destroy!)
 
   # A locked workspace may be under review, so nothing in it goes.
   def purge_held? = raise(NotImplementedError, "#{self.class} must define purge_held?")
 
   private
 
-  # Read again inside the transaction, so one brought back or locked since it was found stays.
-  def while_purgeable(before)
+  # Read again inside the transaction, so one brought back, locked or promised longer since it was found stays.
+  def while_purgeable
     transaction do
-      current = self.class.purgeable(before).lock.find_by(id:)
+      current = self.class.purgeable.lock.find_by(id:)
       next false if current.nil? || current.purge_held?
 
       yield current

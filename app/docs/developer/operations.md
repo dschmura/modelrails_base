@@ -291,23 +291,50 @@ new version.
 
 Publishing a clean version doesn't remove the old one. Its words, its note and
 the contact address it showed stay readable, and no page has a button to delete
-them. A developer removes the whole version:
+them. A developer takes them out:
 
 1. Publish a clean version first. Otherwise the version before the bad one
    becomes current again, and who is asked to agree can change with it.
-2. Open a console on the server with `bin/kamal console` and delete the version
-   by its number, here 3:
+2. Open a console on the server with `bin/kamal console` and look at the
+   version's settings, here version 3:
+
+   ```ruby
+   PolicyVersion.of("code_of_conduct").find_by!(number: 3).settings
+   ```
+
+3. **If the answer is `{}`,** delete the version:
 
    ```ruby
    PolicyVersion.of("code_of_conduct").where(number: 3).delete_all
    ```
 
-   Use `delete_all`: a version refuses `destroy` and `delete`.
-3. Do the same for any other version that holds the text. A section that was
+   Use `delete_all`: a version refuses `destroy` and `delete`. The version
+   leaves the history, its address returns 404, and the other versions keep
+   their numbers.
+
+   **If it is anything else,** the version holds how long deleted things are
+   kept. Empty it and leave its row:
+
+   ```ruby
+   PolicyVersion.of("code_of_conduct").where(number: 3)
+     .update_all(sections: [], facts: {}, note: "The words of this version were removed.")
+   ```
+
+   Its page still opens, with its date and no words. The history shows the
+   note, so write one that says nothing private.
+4. Do the same for any other version that holds the text. A section that was
    switched off still keeps its words in the database.
 
-The version leaves the history, its address returns 404, and the other versions
-keep their numbers. Backups made before then still hold it.
+Backups made before then still hold it, whichever you did.
+
+The purge reads the versions that hold a time to keep [every time people were
+promised](architecture#deletion), so removing one can delete someone's work
+early. No screen publishes such a version yet.
+
+If one was removed anyway, the next version that holds a time still says what
+held just before it, so that promise is kept. These are lost: the time of the
+last version, the time before the first one, and, when several in a row were
+removed, all their times but the last.
 
 ## The operator becomes the owner
 
