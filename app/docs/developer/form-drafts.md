@@ -51,7 +51,7 @@ An earlier draft stays as it is until the person picks **Recover** or **Discard*
 
 ## When the app sends someone elsewhere first
 
-If the session has ended, sending a form leads to the sign-in page, and nothing is saved. The draft is kept, and is offered when they open the form again. The same goes for a form stopped to confirm who they are, to agree to the code of conduct, or because the record is gone or they may not change it.
+If the session has ended, sending a form leads to the sign-in page, and nothing is saved. The draft is kept, and is offered when they open the form again. The same goes for a form stopped to confirm who they are, to agree to a policy, or because the record is gone or they may not change it.
 
 This needs no markup. When a form is stopped before its controller action finishes, the page it's redirected to carries the header `X-Form-Refused`, and the draft stays (`app/controllers/concerns/reports_refused_forms.rb`). An action that finishes and redirects counts as accepted, even with an alert. To refuse a form from inside an action, render it again with a 422.
 

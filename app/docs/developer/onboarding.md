@@ -18,9 +18,11 @@ The onboarding wizard is active only when `WORKSPACE_ON_SIGNUP=none`. In every o
 2. `Current.user && !Current.user.onboarded?` — a signed-in user who has not yet completed setup.
 3. `request.format.html?` — a page navigation, not a background XHR or JSON request.
 
-When `CODE_OF_CONDUCT` is on, its gate is declared ahead of this one: someone who has done neither agrees to the [code of conduct](/docs/developer/users-and-workspaces#code-of-conduct) first, then starts the wizard.
+The check for [agreeing to policies](/docs/developer/users-and-workspaces#code-of-conduct) comes ahead of this one: someone who has done neither agrees first, then starts the wizard.
 
-Controllers that must stay reachable mid-wizard (the wizard itself, sign-out, email verification/resend, re-authentication, the code of conduct, the public pages of a policy's published versions, the client area and the operations area) call `skip_onboarding_requirement`.
+On a page visitors can read, such as your landing page, the guard normally lets someone mid-wizard through, because such a page doesn't load the session before the guard runs. While a policy asks somebody to agree, the app loads it there, so they are sent to the wizard from those pages too, even if they have agreed. That is so while `CODE_OF_CONDUCT` is on, and once an operator has asked people to agree to the content policy.
+
+Controllers that must stay reachable mid-wizard (the wizard itself, sign-out, email verification/resend, re-authentication, the policies with their published versions and the page to agree to them, the client area and the operations area) call `skip_onboarding_requirement`.
 
 ## State model
 
