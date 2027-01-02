@@ -38,6 +38,22 @@ RSpec.describe StoredFile::PdfCleaning do
     )
   end
 
+  def pdf_with_annotations(*annotations, **options)
+    references = annotations.each_index.map { "#{it + 4} 0 R" }.join(" ")
+    pdf_from(
+      "<< /Type /Catalog /Pages 2 0 R #{options[:catalog]} >>",
+      "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << >> /Annots [ #{references} ] >>",
+      *annotations, *options[:objects]
+    )
+  end
+
+  def cleaned_annotations(bytes)
+    cleaned = structure_of(described_class.clean(StringIO.new(bytes)).bytes)
+    page = cleaned.values.filter_map { it["value"] }.find { it.is_a?(Hash) && it["/Type"] == "/Page" }
+    page["/Annots"].map { cleaned.dig("obj:#{it}", "value") }
+  end
+
   def structure_of(bytes)
     JSON.parse(qpdf("--json-output=2", "--json-stream-data=none", bytes))["qpdf"].last
   end
@@ -141,6 +157,134 @@ RSpec.describe StoredFile::PdfCleaning do
 
       expect(names_in(structure_of(pdf))).to include("/OnInstantiate")
       expect(names_in(cleaned)).not_to include("/OnInstantiate")
+    end
+
+    it "drops who wrote a note and when from the note, its popup and its replies, and keeps the words and the look" do
+      pdf = pdf_with_annotations(
+        "<< /Type /Annot /Subtype /Text /Rect [ 0 0 10 10 ] /Contents (Check this) /C [ 1 0 0 ] /T (A. Reader) /M (D:20270102) /CreationDate (D:20270101) /NM (a-reader-1) /Popup 5 0 R >>",
+        "<< /Type /Annot /Subtype /Popup /Rect [ 10 0 90 40 ] /Parent 4 0 R /T (A. Reader) /M (D:20270102) >>",
+        "<< /Subtype /Text /Rect [ 0 0 10 10 ] /Contents (Done) /T (B. Writer) /M (D:20270103) /IRT 4 0 R /RT /R >>",
+        "<< /Type /Annot /Rect [ 50 50 90 90 ] /Subtype /Highlight /QuadPoints [ 50 90 90 90 50 50 90 50 ] /T (A. Reader) /AAPL:AKExtras << /Copy << /T (A. Reader) >> >> >>"
+      )
+
+      note, popup, reply, highlight = cleaned_annotations(pdf)
+
+      expect([ note, popup, reply, highlight ].flat_map(&:keys) & %w[/T /M /CreationDate /NM /AAPL:AKExtras]).to be_empty
+      expect(note).to include("/Contents" => "u:Check this", "/C" => [ 1, 0, 0 ], "/Popup" => a_string_ending_with(" R"))
+      expect(reply).to include("/Contents" => "u:Done", "/IRT" => a_string_ending_with(" R"), "/RT" => "/R")
+      expect(highlight).to include("/QuadPoints" => [ 50, 90, 90, 90, 50, 50, 90, 50 ])
+    end
+
+    it "drops the words of a review's state, which name its reviewer and which no page shows" do
+      pdf = pdf_with_annotations(
+        "<< /Type /Annot /Subtype /Text /Rect [ 0 0 10 10 ] /Contents (Accepted set by A. Reader) /RC (Accepted set by A. Reader) /State (Accepted) /StateModel (Review) >>"
+      )
+
+      review = cleaned_annotations(pdf).first
+
+      expect(review.keys & %w[/Contents /RC]).to be_empty
+      expect(review).to include("/State" => "u:Accepted")
+    end
+
+    it "keeps a form field's name and what is filled in, and drops when it was" do
+      pdf = pdf_with_annotations(
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (city) /V (Springfield) /Rect [ 0 0 90 10 ] /M (D:20270102) /NM (a-reader-1) >>",
+        "<< /Type /Annot /Subtype 6 0 R /FT /Tx /T (street) /Rect [ 0 20 90 30 ] /M (D:20270102) >>",
+        catalog: "/AcroForm << /Fields [ 4 0 R 5 0 R ] >>", objects: [ "/Widget" ]
+      )
+
+      city, street = cleaned_annotations(pdf)
+
+      expect([ city, street ].flat_map(&:keys) & %w[/M /NM]).to be_empty
+      expect(city).to include("/T" => "u:city", "/V" => "u:Springfield")
+      expect(street).to include("/T" => "u:street")
+    end
+
+    it "keeps a font a page happens to call M or T" do
+      pdf = pdf_from(
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << /Font << /M 4 0 R /T 4 0 R >> >> >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+      )
+
+      cleaned = structure_of(described_class.clean(StringIO.new(pdf)).bytes)
+
+      expect(names_in(cleaned)).to include("/M", "/T", "/Helvetica")
+    end
+
+    it "drops a digital signature with its signer's name, and keeps how it looks" do
+      pdf = pdf_with_annotations(
+        "<< /Type /Annot /Subtype /Widget /FT /Sig /T (sign) /Rect [ 0 0 90 10 ] /V 5 0 R /AP << /N 6 0 R >> >>",
+        catalog: "/AcroForm << /Fields [ 4 0 R ] /SigFlags 3 >>",
+        objects: [ "<< /Type /Sig /Filter /Adobe.PPKLite /Name (A. Signer) /M (D:20270102) /ByteRange [ 0 1 2 3 ] /Contents <00> >>",
+                   "<< /Type /XObject /Subtype /Form /BBox [ 0 0 90 10 ] /Length 0 >> stream\n\nendstream" ]
+      )
+
+      cleaned = structure_of(described_class.clean(StringIO.new(pdf)).bytes)
+
+      expect(cleaned.to_s).not_to include("A. Signer", "D:20270102")
+      expect(cleaned.values).to include("value" => include("/Subtype" => "/Widget", "/FT" => "/Sig", "/AP" => { "/N" => a_string_ending_with(" R") }))
+    end
+
+    it "drops the signer when the signature's place on the page is an object of its own, and keeps how it looks" do
+      pdf = pdf_with_annotations(
+        "<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [ 0 0 90 10 ] /AP << /N 7 0 R >> >>",
+        catalog: "/AcroForm << /Fields [ 5 0 R 8 0 R ] /SigFlags 3 >> /DSS << /Certs [ 9 0 R ] >>",
+        objects: [ "<< /FT /Sig /T (sign) /Kids [ 4 0 R ] /V 6 0 R >>",
+                   "<< /Type /Sig /Filter /Adobe.PPKLite /Name (A. Signer) /M (D:20270102) /ByteRange [ 0 1 2 3 ] /Contents <00> >>",
+                   "<< /Type /XObject /Subtype /Form /BBox [ 0 0 90 10 ] /Length 12 >> stream\n0 0 9 9 re f\nendstream",
+                   "<< /FT /Tx /T (city) /V (Springfield) >>",
+                   "<< /Length 9 >> stream\nA. Signer\nendstream" ]
+      )
+
+      cleaned = structure_of(described_class.clean(StringIO.new(pdf)).bytes)
+
+      expect(structure_of(pdf).to_s).to include("A. Signer", "D:20270102", "/DSS")
+      expect(cleaned.to_s).not_to include("A. Signer", "D:20270102")
+      expect(names_in(cleaned)).not_to include("/ByteRange", "/DSS")
+      expect(cleaned.values).to include("value" => include("/Subtype" => "/Widget", "/AP" => { "/N" => a_string_ending_with(" R") }))
+      expect(cleaned.values).to include("value" => include("/T" => "u:city", "/V" => "u:Springfield"))
+    end
+
+    it "keeps how a signature looks when its field is inside a named group, even one that holds itself" do
+      pdfs = [ "", "/Parent 5 0 R" ].map do |parent|
+        pdf_with_annotations(
+          "<< /Type /Annot /Subtype /Widget /FT /Sig /T (sign) /Parent 5 0 R /Rect [ 0 0 90 10 ] /V 6 0 R /AP << /N 7 0 R >> >>",
+          catalog: "/AcroForm << /Fields [ 5 0 R ] /SigFlags 3 >>",
+          objects: [ "<< /T (group) #{parent} /Kids [ 4 0 R ] >>", "<< /Type /Sig /Name (A. Signer) /ByteRange [ 0 1 2 3 ] /Contents <00> >>",
+                     "<< /Type /XObject /Subtype /Form /BBox [ 0 0 90 10 ] /Length 12 >> stream\n0 0 9 9 re f\nendstream" ]
+        )
+      end
+
+      places = pdfs.map { cleaned_annotations(it).first }
+
+      expect(places).to all(include("/Subtype" => "/Widget", "/FT" => "/Sig", "/AP" => { "/N" => a_string_ending_with(" R") }))
+    end
+
+    it "leaves a field that takes its type from its group as it is" do
+      pdf = pdf_with_annotations(
+        "<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [ 0 0 90 10 ] >>",
+        catalog: "/AcroForm << /Fields [ 6 0 R ] >>",
+        objects: [ "<< /T (city) /Parent 6 0 R /Kids [ 4 0 R ] >>", "<< /T (address) /FT /Tx /Kids [ 5 0 R ] >>" ]
+      )
+
+      expect(cleaned_annotations(pdf).first).not_to include("/FT")
+    end
+
+    it "drops what a design program keeps about its own file, and when a page last changed" do
+      pdf = pdf_from(
+        "<< /Type /Catalog /Pages 2 0 R /PieceInfo << /Draw << /LastModified (D:20270102) /Private (A. Writer) >> >> >>",
+        "<< /Type /Pages /Kids [ 3 0 R ] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [ 0 0 200 200 ] /Resources << >> /LastModified (D:20270102) /PieceInfo 4 0 R >>",
+        "<< /Draw << /LastModified (D:20270102) /Private (A. Writer) >> >>"
+      )
+
+      cleaned = structure_of(described_class.clean(StringIO.new(pdf)).bytes)
+
+      expect(names_in(structure_of(pdf))).to include("/PieceInfo", "/LastModified")
+      expect(names_in(cleaned) & %w[/PieceInfo /LastModified]).to be_empty
+      expect(cleaned.to_s).not_to include("A. Writer", "D:20270102")
     end
 
     it "cleans a PDF of many dropped actions and many references in seconds" do

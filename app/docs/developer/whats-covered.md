@@ -218,6 +218,10 @@ app does what the line says, or leaves it to you, and no test checks it.
   script](/docs/developer/files-security#what-can-go-wrong).** Scripts,
   automatic actions and attachments are dropped.
   Test: `spec/models/stored_file/pdf_cleaning_spec.rb`
+- **[A PDF that says who wrote its notes or signed
+  it](/docs/developer/files-pdfs#cleaning-pdfs).** Readers get a copy
+  without their names and dates. What the page shows stays.
+  Test: `spec/models/stored_file/pdf_cleaning_spec.rb`
 - **[Opening a file from another
   workspace](/docs/developer/files-security#the-record-and-who-may-see-a-file).**
   The address alone opens nothing. The record that holds the file decides who
