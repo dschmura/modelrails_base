@@ -43,6 +43,11 @@ en:
         days: "Kept for: %{time}"
         forever: "Kept for: as long as this app is running"
         unreadable: "Nothing deleted is being removed for good at the moment."
+      # After the time got shorter. _html: %{until} and %{from} carry a <time> element.
+      kept_longer:
+        days_html: "Anything deleted before %{until} is kept for %{time}, as promised then."
+        days_between_html: "Anything deleted between %{from} and %{until} is kept for %{time}, as promised then."
+        forever_html: "Anything deleted before %{until} is kept for as long as this app is running, as promised then."
     history:
       heading: "Published versions"
       heading_html: "%{title}: published versions"

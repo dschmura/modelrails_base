@@ -76,6 +76,8 @@ class PolicyVersion < ApplicationRecord
     PolicyFacts.state("deleted_after", deleted_after: time_kept)
   end
 
+  def sets_time_in?(section_key) = sections.any? { |section| section.values_at("key", "setting") == [ section_key, "deleted_after" ] }
+
   # Policies are written in one language, so there is no column for it.
   def locale = I18n.default_locale
 

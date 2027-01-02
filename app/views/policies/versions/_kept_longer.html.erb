@@ -1,0 +1,8 @@
+<%# locals: (locale:) -%>
+<% moment = ->(time) { tag.time(l(time, format: :account_activity, locale: locale), datetime: time.utc.iso8601) if time } %>
+<% DeletedRetention.kept_longer.each do |kept| %>
+  <% days = PolicyFacts.current(deleted_after: kept.days)["deleted_after"] if kept.days %>
+  <% key = kept.days ? (kept.from ? "days_between_html" : "days_html") : "forever_html" %>
+  <%= tag.p t("policy_documents.version.kept_longer.#{key}", locale: locale, from: moment.(kept.from), until: moment.(kept.until), time: days),
+        class: "mt-4 text-text-body", data: { kept_longer: "" } %>
+<% end %>

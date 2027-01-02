@@ -156,6 +156,46 @@ RSpec.describe "How a policy version and its history look", type: :view do
     end
   end
 
+  describe "what was deleted before the time got shorter" do
+    include RetentionPromises
+
+    def moment(time) = I18n.l(time, format: :account_activity)
+
+    def line(key, **values) = Capybara.string(words("version.kept_longer.#{key}_html", **values)).text
+
+    def lines_shown(version: build(:policy_version, sections: [ section("about"), section("deleted").merge("setting" => "deleted_after") ]), **options)
+      render("policies/versions/version", version: version, **options)
+      page.all("[data-kept-longer]").map { it.text.squish }
+    end
+
+    it "has a line for each time it is still kept, with the moment each ended" do
+      first, second = 20.days.ago, 10.days.ago
+      publish_retention_changes(90, [ 60, first ], [ 30, second ])
+
+      said = lines_shown
+
+      expect(said).to eq([
+        line("days", until: moment(first), time: days_in_words(90)),
+        line("days_between", from: moment(first), until: moment(second), time: days_in_words(60))
+      ])
+      expect(page.all("[data-kept-longer] time").pluck(:datetime)).to eq([ first, first, second ].map { it.utc.iso8601 })
+    end
+
+    it "says so when it is kept forever" do
+      ended = 10.days.ago
+      publish_retention_changes("forever", [ 30, ended ])
+
+      expect(lines_shown).to eq([ line("forever", until: moment(ended)) ])
+    end
+
+    it "is said only in what counts now, under the section that sets the time" do
+      publish_retention_changes(90, [ 30, 10.days.ago ])
+
+      expect(%i[superseded preview].flat_map { lines_shown(state: it) }).to be_empty
+      expect(lines_shown(version: build(:policy_version, sections: [ section("about") ]))).to be_empty
+    end
+  end
+
   describe "a history" do
     def show(versions, &block)
       render("policies/versions/history", versions: versions, path: ->(version) { "/read/#{version.number}" }, &block)
