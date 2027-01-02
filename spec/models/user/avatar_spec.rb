@@ -148,6 +148,17 @@ RSpec.describe User, type: :model do
       expect(user.reload.avatar.download).to eq(plain_png)
     end
 
+    it "turns a PNG upright when its EXIF says it lies on its side" do
+      user = create(:user)
+      exif = "MM\0*\0\0\0\x08\0\1\x01\x12\0\3\0\0\0\1\0\6\0\0\0\0\0\0".b
+      sideways = Vips::Image.black(40, 20).write_to_buffer(".png", strip: true).insert(33, [ exif.bytesize ].pack("N") + "eXIf" + exif + [ Zlib.crc32("eXIf" + exif) ].pack("N"))
+
+      user.avatar.attach(io: StringIO.new(sideways), filename: "me.png")
+
+      kept = Vips::Image.new_from_buffer(user.reload.avatar.download, "")
+      expect([ kept.width, kept.height ]).to eq([ 20, 40 ])
+    end
+
     it "keeps the earlier avatar when a PNG claims more pixels than the app takes" do
       user = create(:user, :with_avatar)
       earlier = user.avatar.blob

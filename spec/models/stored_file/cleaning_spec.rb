@@ -95,14 +95,35 @@ RSpec.describe StoredFile::Cleaning do
       expect(drawn(png_with(chunk("sRGB", "\0"), chunk("eXIf", webkit_exif)))).to eq(png_with(chunk("sRGB", "\0")))
     end
 
+    it "is nil for EXIF that turns the picture, in either byte order, or that can't be read" do
+      big = "MM\0*\0\0\0\x08\0\1\x01\x12\0\3\0\0\0\1\0\6\0\0\0\0\0\0"
+      little = "II*\0\x08\0\0\0\1\0\x12\x01\3\0\1\0\0\0\6\0\0\0\0\0\0\0"
+      unreadable = [ "", "where it was taken", big.byteslice(0, 12), "MM\0*\0\0\xFF\xFF", big.sub("\0\3\0\0\0\1", "\0\4\0\0\0\1") ]
+
+      expect([ big, little, *unreadable ].map { drawn(png_with(chunk("eXIf", it))) }).to all(be_nil)
+    end
+
+    it "copies a PNG whose EXIF says it is upright" do
+      upright = "MM\0*\0\0\0\x08\0\1\x01\x12\0\3\0\0\0\1\0\1\0\0\0\0\0\0"
+
+      expect(drawn(png_with(chunk("eXIf", upright)))).to eq(png_with)
+    end
+
+    it "gives up on a file cut into more chunks than a real picture has" do
+      empty = chunk("IDAT", "")
+
+      expect(drawn(png_with(empty * 9_997))).to eq(png_with(empty * 9_997))
+      expect(drawn(png_with(empty * 9_998))).to be_nil
+    end
+
     it "drops text, times, private chunks and anything after the picture" do
-      extras = %w[eXIf tEXt zTXt iTXt tIME prVt].map { chunk(it, "where it was taken") }
+      extras = %w[tEXt zTXt iTXt tIME prVt].map { chunk(it, "where it was taken") }
 
       expect(drawn(png_with(*extras) + "where it was taken")).to eq(png_with)
     end
 
-    it "is nil for a colour profile, an animation and a critical chunk it doesn't know" do
-      answers = %w[iCCP acTL fcTL fdAT PRVT].map { drawn(png_with(chunk(it, "x"))) }
+    it "is nil for a colour profile or space, an animation and a critical chunk it doesn't know" do
+      answers = %w[iCCP cICP acTL fcTL fdAT PRVT].map { drawn(png_with(chunk(it, "x"))) }
 
       expect(answers).to all(be_nil)
     end
