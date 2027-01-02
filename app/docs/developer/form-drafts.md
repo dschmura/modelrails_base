@@ -87,4 +87,9 @@ Drafts are AES-256-GCM-encrypted per user (key derived server-side, delivered vi
 
 ## Expiry and cleanup
 
-Drafts expire after 48 hours. The stored entry is deleted on **Discard**, on a successful submit, or when a read finds it expired or invalid — **Recover** fills the form but leaves the entry in place until one of those events (or the next autosave overwrites it). Pending edits are flushed to storage on Turbo navigation (`turbo:before-visit`) and when the tab is hidden (`visibilitychange`); recovery itself is offered only on the next page render.
+Drafts expire after 48 hours. The stored entry is deleted on **Discard**, on a successful submit, when any page of the app is opened after it has expired, or when a read finds it expired or invalid — **Recover** fills the form but leaves the entry in place until one of those events (or the next autosave overwrites it). Pending edits are flushed to storage on Turbo navigation (`turbo:before-visit`) and when the tab is hidden (`visibilitychange`); recovery itself is offered only on the next page render.
+
+`app/javascript/old_drafts.js` removes the expired ones, signed in or not. It can't read a draft, so each time one is written it keeps the time it ends under `draft-ends:` beside it, and a form's own `expires_in` counts. That time goes one page after its draft. A form still open in another tab goes on keeping drafts. Two cases take longer:
+
+- A draft from before the app kept that time goes a week after the next visit, or as soon as its form is opened.
+- A draft stays in a browser that never opens the app again.

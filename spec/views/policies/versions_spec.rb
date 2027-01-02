@@ -122,6 +122,95 @@ RSpec.describe "How a policy version and its history look", type: :view do
     end
   end
 
+  describe "how long deleted things are kept" do
+    def kept(days) = { "deleted_after" => { "days" => days, "before" => 30 } }
+
+    # Every line between a heading and its words, with the heading.
+    def lines_shown(choice:, settings:)
+      deleted = section("deleted").merge("choice" => choice, "setting" => "deleted_after")
+      version = build(:policy_version, sections: [ section("about"), deleted ], settings: settings)
+      render("policies/versions/version", version: version)
+      page.all("h2 + p").map { |line| [ line.sibling("h2", match: :first, text: "Deleted").text, line.text ] }
+    end
+
+    [ [ 90, "days", 90 ], [ 1, "days", 1 ], [ "forever", "forever" ], [ "soon", "unreadable" ] ].each do |days, state, count|
+      it "has a line of its own beside an operator's own words, when it is #{days}" do
+        said = words("version.kept.#{state}", time: count && words("facts.days", count: count))
+
+        expect(lines_shown(choice: "own", settings: kept(days))).to eq([ [ "Deleted", said ] ])
+      end
+    end
+
+    [ { "deleted_after" => "soon" }, "soon", { "deleted" => 30 } ].each do |settings|
+      it "can't be read, which is no error, when the version holds #{settings.inspect}" do
+        expect(lines_shown(choice: "own", settings: settings)).to eq([ [ "Deleted", words("version.kept.unreadable") ] ])
+      end
+    end
+
+    it "is left to the standard wording, which says it" do
+      expect(lines_shown(choice: "standard", settings: kept(90))).to be_empty
+    end
+
+    it "is not guessed for a version that holds no time" do
+      expect(lines_shown(choice: "own", settings: {})).to be_empty
+    end
+  end
+
+  describe "what was deleted before the time got shorter" do
+    include RetentionPromises
+
+    def moment(time) = I18n.l(time, format: :account_activity)
+
+    def line(key, **values) = Capybara.string(words("version.kept_longer.#{key}_html", **values)).text
+
+    def lines_shown(version: build(:policy_version, sections: [ section("about"), section("deleted").merge("setting" => "deleted_after") ]), **options)
+      render("policies/versions/version", version: version, **options)
+      page.all("[data-kept-longer]").map { it.text.squish }
+    end
+
+    it "has a line for each time it is still kept, with the moment each ended" do
+      first, second = 20.days.ago, 10.days.ago
+      publish_retention_changes(90, [ 60, first ], [ 30, second ])
+
+      said = lines_shown
+
+      expect(said).to eq([
+        line("days", until: moment(first), time: days_in_words(90)),
+        line("days_between", from: moment(first), until: moment(second), time: days_in_words(60))
+      ])
+      expect(page.all("[data-kept-longer] time").pluck(:datetime)).to eq([ first, first, second ].map { it.utc.iso8601 })
+    end
+
+    it "says so when it is kept forever" do
+      ended = 10.days.ago
+      publish_retention_changes("forever", [ 30, ended ])
+
+      expect(lines_shown).to eq([ line("forever", until: moment(ended)) ])
+    end
+
+    it "says in every line that a deleted parent takes it along, in the app's own name for each", :template_only do
+      override = Tempfile.new([ "vocabulary", ".yml" ]).tap { it.write("workspace: { singular: course, plural: courses }\nproject: { singular: team, plural: teams }") }.tap(&:close)
+      Vocabulary.reload!(override: Pathname(override.path))
+      publish_retention_changes(90, [ 60, 20.days.ago ], [ 30, 10.days.ago ])
+      said = lines_shown
+      PolicyVersion.delete_all
+      publish_retention_changes("forever", [ 30, 10.days.ago ])
+      said += lines_shown
+
+      expect(said.size).to eq(3)
+      expect(said).to all(include("team").and(include("course")))
+    ensure
+      Vocabulary.reload!
+    end
+
+    it "is said only in what counts now, under the section that sets the time" do
+      publish_retention_changes(90, [ 30, 10.days.ago ])
+
+      expect(%i[superseded preview].flat_map { lines_shown(state: it) }).to be_empty
+      expect(lines_shown(version: build(:policy_version, sections: [ section("about") ]))).to be_empty
+    end
+  end
+
   describe "a history" do
     def show(versions, &block)
       render("policies/versions/history", versions: versions, path: ->(version) { "/read/#{version.number}" }, &block)

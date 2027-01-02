@@ -1,8 +1,10 @@
 require "rails_helper"
 
 RSpec.describe PolicyEdit do
+  include RetentionPromises
+
   def club_document
-    PolicyDocument.new("code_of_conduct", "sections" => {
+    PolicyDocument.new("code_of_conduct", "title" => "code_of_conducts.show.title", "agreement" => true, "sections" => {
       "welcome" => { "heading" => "spec_words.welcome", "paragraphs" => [ "spec_words.greeting" ] },
       "help" => { "heading" => "spec_words.help", "paragraphs" => [ "spec_words.reach" ] }
     })
@@ -50,6 +52,19 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "keeps a section switched off when the version it starts from doesn't have it" do
+      in_the_club do
+        emptied = create(:policy_version, number: 1, sections: [])
+        older = create(:policy_version, number: 2, sections: [ entry("welcome", source: "<p>First.</p>", included: false) ])
+        create(:policy_version, number: 3, sections: [ entry("welcome", source: "<p>Third.</p>"), entry("help", source: "<p>Ask.</p>", included: false) ])
+
+        starts = [ emptied, older ].map { |from| described_class.start(club_document, from: from).sections }
+
+        expect(starts.map { |sections| sections.map(&:included) }).to eq([ [ true, false ], [ false, false ] ])
+        expect(starts.flatten.map(&:choice)).to eq(%w[standard standard own standard])
+      end
+    end
+
     it "starts from the current version, with the headings and order of today" do
       in_the_club do
         create(:policy_version, number: 1, sections: [ entry("welcome", source: "<p>First.</p>") ])
@@ -62,6 +77,20 @@ RSpec.describe PolicyEdit do
         expect(edit.based_on).to eq(2)
         expect(edit.sections.map { |section| [ section.heading, section.choice, section.own_text, section.included ] })
           .to eq([ [ "Welcome", "own", "<p>Second.</p>", true ], [ "Help", "own", "<p>Ask Ana.</p>", false ] ])
+      end
+    end
+
+    it "switches a section on only when both the older version and the current one have it on" do
+      in_the_club do
+        kept = [ [ true, true ], [ true, false ], [ false, true ], [ false, false ] ].map do |was, is|
+          PolicyVersion.delete_all
+          older, _current = [ was, is ].each_with_index.map do |included, index|
+            create(:policy_version, number: index + 1, sections: [ entry("welcome", source: "<p>Hi.</p>", included: included) ])
+          end
+          described_class.start(club_document, from: older).sections.first.shown?
+        end
+
+        expect(kept).to eq([ true, false, false, false ])
       end
     end
 
@@ -144,6 +173,22 @@ RSpec.describe PolicyEdit do
         ])
 
         expect(described_class.start(club_document).app_changes).to eq(reworded: [ "Welcome" ], added: [], removed: [])
+      end
+    end
+
+    it "leaves out a section where only a value it was told of has changed, and keeps one that changed in another way too" do
+      in_the_club do
+        published = club_document.standard_version
+        create(:policy_version, sections: published.sections, facts: published.facts)
+        I18n.backend.store_translations(I18n.default_locale, application: { name: "New Club" })
+        allow(Rails.configuration.x.operator).to receive(:contact).and_return("help@example.org")
+
+        told = [ [], %w[app_name], %w[app_name operator_contact] ].map { |names| described_class.start(club_document).app_changes(apart_from: names)[:reworded] }
+        I18n.backend.store_translations(I18n.default_locale, spec_words: { greeting: "Welcome to %{app_name}." })
+        reworded = described_class.start(club_document).app_changes(apart_from: %w[app_name operator_contact])[:reworded]
+
+        expect(told).to eq([ %w[Welcome Help], %w[Help], [] ])
+        expect(reworded).to eq(%w[Welcome])
       end
     end
 
@@ -770,30 +815,6 @@ RSpec.describe PolicyEdit do
       expect(version.published_at).to eq(Time.current)
     end
 
-    it "is never dated before the last one that held a time, when it holds one too, even if the clock went back" do
-      freeze_time
-      ahead = 1.hour.from_now
-      kept = { "deleted_after" => { "days" => 30, "before" => 90 } }
-      create(:policy_version, policy: "privacy", number: 1, published_at: ahead, settings: kept)
-      create(:policy_version, policy: "privacy", number: 2, published_at: ahead + 1.year)
-      allow(PolicyVersion).to receive(:from_sections).and_wrap_original do |original, *args, **options|
-        original.call(*args, **options).tap { |version| version.settings = kept }
-      end
-
-      version = publishable_edit(agreement: "everyone").publish(by: create(:user))
-
-      expect(version).to have_attributes(published_at: ahead, agreement_since: Time.current)
-    end
-
-    it "has the real date when it holds no time, whatever the others say" do
-      freeze_time
-      create(:policy_version, policy: "privacy", published_at: 10.years.from_now, settings: { "deleted_after" => { "days" => 30, "before" => 90 } })
-
-      version = publishable_edit.publish(by: create(:user))
-
-      expect(version.published_at).to eq(Time.current)
-    end
-
     it "logs who published which version, for operators only" do
       operator = create(:user, first_name: "Ana", last_name: "Ruiz")
       workspace = create(:workspace)
@@ -825,6 +846,319 @@ RSpec.describe PolicyEdit do
       expect { edit.publish(by: operator) }.to raise_error(ActiveRecord::RecordInvalid)
 
       expect(PolicyVersion.count).to eq(0)
+    end
+  end
+
+  describe "how long deleted things are kept" do
+    def privacy_document
+      PolicyDocument.new("privacy", "title" => "spec_words.title", "sections" => {
+        "about" => { "heading" => "spec_words.about", "paragraphs" => [ "spec_words.hello" ] },
+        "deleted" => { "heading" => "spec_words.deleted", "paragraphs" => [ { "deleted_after" => "spec_words.gone" } ], "setting" => "deleted_after" }
+      })
+    end
+
+    def with_privacy_words
+      I18n.backend.store_translations(I18n.default_locale, spec_words: {
+        title: "Privacy", about: "About", hello: "Hello.", deleted: "Deleted things",
+        gone: { days: "Gone after %{deleted_after}.", forever: "Kept while the app runs.", unreadable: "Not removed now." }
+      })
+      yield
+    ensure
+      I18n.backend.reload!
+    end
+
+    def deployed_with(value) = stub_const("ENV", ENV.to_h.merge("DELETED_RETENTION_DAYS" => value.to_s))
+
+    def privacy_edit(**attributes)
+      described_class.start(privacy_document).tap { |edit| edit.assign_attributes(note: "Changed", **attributes) }
+    end
+
+    def publish_time(time) = privacy_edit(deleted_after: time.to_s, keep_forever: "1").publish(by: create(:user))
+
+    def kept_in(version) = version.settings.fetch("deleted_after").values_at("days", "before")
+
+    it "starts from the time in force, whatever version it was opened from" do
+      with_privacy_words do
+        deployed_with(45)
+        deployed = described_class.start(privacy_document).deleted_after
+        first = publish_time(90)
+        publish_time("forever")
+
+        expect(deployed).to eq("45")
+        expect(described_class.start(privacy_document, from: first).deleted_after).to eq("forever")
+      end
+    end
+
+    it "starts with nothing chosen when the time in force can't be read, and wants a choice, for a preview too" do
+      with_privacy_words do
+        deployed_with("soon")
+        edit = described_class.start(privacy_document)
+
+        expect(edit.deleted_after).to be_nil
+        expect([ mistakes_in(edit), mistakes_in(edit, :publish) ]).to all(eq([ [ :base, message("no_time"), "deleted_after" ] ]))
+      end
+    end
+
+    it "takes whole days or forever, and nothing else" do
+      with_privacy_words do
+        refused = [ "", "0", "-1", "1.5", "30 days", "never", "9" * 9, "30\n7" ].reject { |value| mistakes_in(privacy_edit(deleted_after: value)).any? }
+        taken = %w[1 45 99999 forever].select { |value| mistakes_in(privacy_edit(deleted_after: value)).empty? }
+
+        expect(refused).to be_empty
+        expect(taken).to eq(%w[1 45 99999 forever])
+      end
+    end
+
+    it "offers each time its standard words mention" do
+      deleted = { "heading" => "privacy_policy.deleted.heading", "setting" => "deleted_after", "paragraphs" => [ { "deleted_after" => "privacy_policy.deleted.body" } ] }
+      sales = { "heading" => "privacy_policy.sales.heading", "paragraphs" => [ "privacy_policy.sales.body" ] }
+
+      offered = [ deleted, sales ].map do |section|
+        described_class.start(PolicyDocument.new("privacy", "sections" => { "only" => section })).offered_facts.keys & PolicyFacts::TIMES
+      end
+
+      expect(offered).to eq([ %w[deleted_after changes_kept], [] ])
+    end
+
+    it "offers the usual times and forever last, with the one in force and the one chosen where they belong" do
+      with_privacy_words do
+        usual = [ 7, 14, 30, 60, 90, 180, 365 ]
+        deployed_with(30)
+        plain = privacy_edit.times_offered
+        deployed_with(45)
+
+        expect(plain).to eq([ *usual, "forever" ])
+        expect(privacy_edit(deleted_after: "400").times_offered).to eq([ 7, 14, 30, 45, 60, 90, 180, 365, 400, "forever" ])
+        expect(privacy_edit(deleted_after: "soon").times_offered).to eq([ 7, 14, 30, 45, 60, 90, 180, 365, "forever" ])
+      end
+    end
+
+    it "refuses a time while any stored version's time can't be read, says which one, and publishes once it is repaired" do
+      with_privacy_words do
+        publish_retention(0, before: 30, at: 1.day.ago, policy: "code_of_conduct")
+        broken = PolicyVersion.sole
+        title = PolicyDocument.find("code_of_conduct").title
+
+        edit = privacy_edit(deleted_after: "30")
+
+        expect(edit.publish(by: create(:user))).to be_nil
+        expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("broken_version", number: broken.number, name: title), nil ] ])
+        expect(mistakes_in(privacy_edit(deleted_after: "30"))).to be_empty
+        PolicyVersion.update_all(settings: { "deleted_after" => { "days" => 90, "before" => 30 } })
+        expect(publish_time(30)).to be_persisted
+      end
+    end
+
+    it "names a broken version by its key when the app no longer has that policy" do
+      with_privacy_words do
+        publish_retention("x", before: 30, at: 1.day.ago, policy: "old_rules")
+
+        expect(mistakes_in(privacy_edit(deleted_after: "30"), :publish).first[1]).to include("old_rules")
+      end
+    end
+
+    it "lets a policy without a time be published beside a broken version" do
+      in_the_club do
+        publish_retention(0, before: 30, at: 1.day.ago, policy: "privacy")
+        edit = described_class.start(club_document)
+        edit.agreement = "everyone"
+
+        expect(edit.publish(by: create(:user))).to be_persisted
+      end
+    end
+
+    describe "our own words that are still the standard ones" do
+      def own_words_mistakes(time, text, context = :publish, included: "1")
+        edit = privacy_edit(deleted_after: time, keep_forever: "1")
+        edit.sections_attributes = {
+          "about" => { choice: "standard", digest: edit.sections.first.digest }, "deleted" => { choice: "own", own_text: text, included: included }
+        }
+        mistakes_in(edit, context)
+      end
+
+      def another_time = [ [ :base, message("another_time", heading: "Deleted things"), "deleted_own_text" ] ]
+
+      it "are refused when they are about another kind of time than the chosen one" do
+        with_privacy_words do
+          days, forever, unreadable = [ 30, "forever", nil ].map { privacy_document.sections.last.source(deleted_after: it) }
+
+          expect([ [ "forever", days ], [ "30", forever ], [ "30", unreadable ], [ "forever", unreadable ] ].map { own_words_mistakes(*it) })
+            .to all(eq(another_time))
+          expect([ [ "60", days ], [ "forever", forever ] ].map { own_words_mistakes(*it) }).to all(be_empty)
+        end
+      end
+
+      it "are found however the editor writes their HTML, and not once they are changed" do
+        with_privacy_words do
+          expect(own_words_mistakes("30", "<p><strong>Kept</strong>&nbsp;while the\n app runs.</p><p><br></p>")).to eq(another_time)
+          expect(own_words_mistakes("30", "<p>Kept while the app runs, or 30 days.</p>")).to be_empty
+        end
+      end
+
+      it "can wait while the section is off, and in a preview" do
+        with_privacy_words do
+          words = "<p>Kept while the app runs.</p>"
+
+          expect(own_words_mistakes("30", words, included: "0")).to be_empty
+          expect(own_words_mistakes("30", words, nil)).to be_empty
+        end
+      end
+
+      it "are only called too deep to read when they are" do
+        with_privacy_words do
+          expect(own_words_mistakes("30", "<div>" * 500)).to eq([ [ :base, message("unreadable", heading: "Deleted things"), "deleted_own_text" ] ])
+        end
+      end
+    end
+
+    it "takes forever only with a confirmed reason when it isn't in force, and never stores the tick" do
+      with_privacy_words do
+        refused = [ "", "90", "soon" ].map do |deployed|
+          deployed_with(deployed)
+          [ nil, "0" ].map { mistakes_in(privacy_edit(deleted_after: "forever", keep_forever: it), :publish) }
+        end
+        confirmed = privacy_edit(deleted_after: "forever", keep_forever: "1").publish(by: create(:user))
+
+        expect(refused.flatten(1)).to all(eq([ [ :base, message("no_reason"), "keep_forever" ] ]))
+        expect(confirmed.attributes.to_json).not_to include("keep_forever")
+      end
+    end
+
+    it "asks for no reason for a preview, for forever once in force, or for a number after it" do
+      with_privacy_words do
+        expect(mistakes_in(privacy_edit(deleted_after: "forever"))).to be_empty
+        deployed_with("never")
+        expect(mistakes_in(privacy_edit(deleted_after: "forever"), :publish)).to be_empty
+        publish_time("forever")
+
+        expect(%w[forever 30].map { mistakes_in(privacy_edit(deleted_after: it), :publish) }).to all(be_empty)
+      end
+    end
+
+    [ [ "the default", "", 30 ], [ "a number", "90", 90 ], [ "never", "never", "forever" ], [ "a value it can't read", "soon", "forever" ] ]
+      .each do |what, deployed, before|
+      it "stores #{what} from the deploy setting as the time before the first version" do
+        with_privacy_words do
+          deployed_with(deployed)
+
+          expect(kept_in(publish_time(60))).to eq([ 60, before ])
+        end
+      end
+    end
+
+    it "stores the time before each later version, changed or not, and no longer asks the deploy setting" do
+      with_privacy_words do
+        deployed_with(90)
+        versions = [ publish_time(60), publish_time(60), publish_time("forever"), publish_time(7) ]
+
+        expect(versions.map { |version| kept_in(version) }).to eq([ [ 60, 90 ], [ 60, 60 ], [ "forever", 60 ], [ 7, "forever" ] ])
+      end
+    end
+
+    it "refuses the second of two at once, and the next version says the first one's time came before" do
+      with_privacy_words do
+        publish_time(90)
+        late = privacy_edit(deleted_after: "7")
+        first = privacy_edit(deleted_after: "14").publish(by: create(:user))
+
+        expect(late.publish(by: create(:user))).to be_nil
+        expect([ first, publish_time(60) ].map { |version| kept_in(version) }).to eq([ [ 14, 90 ], [ 60, 14 ] ])
+      end
+    end
+
+    it "reads the time before only after the checks, past the copy a request keeps" do
+      with_privacy_words do
+        publish_time(90)
+        edit = privacy_edit(deleted_after: "7")
+        allow(PolicyVersion).to receive(:from_sections).and_wrap_original do |original, *args, **options|
+          original.call(*args, **options).tap { create(:policy_version, policy: "another", settings: { "deleted_after" => { "days" => 180, "before" => 30 } }) }
+        end
+
+        version = PolicyVersion.cache { edit.publish(by: create(:user)) }
+
+        expect(kept_in(version)).to eq([ 7, 180 ])
+      end
+    end
+
+    it "fills in the time just chosen, not the one in force, in standard and in our own words" do
+      with_privacy_words do
+        publish_time(90)
+        edit = privacy_edit(deleted_after: "60")
+        submit(edit, "about", choice: "own", own_text: "<p>We wait {deleted_after}.</p>")
+
+        version = edit.to_version
+
+        expect(version.sections.pluck("html")).to eq([ "<p>We wait #{days_in_words(60)}.</p>", "<p>Gone after #{days_in_words(60)}.</p>" ])
+        expect(version.facts).to eq("deleted_after" => days_in_words(60))
+      end
+    end
+
+    it "uses the words for forever once it is chosen" do
+      with_privacy_words do
+        expect(privacy_edit(deleted_after: "forever").to_version.sections.last["html"]).to eq("<p>Kept while the app runs.</p>")
+      end
+    end
+
+    it "doesn't take a chosen time for standard wording that changed" do
+      with_privacy_words do
+        edit = privacy_edit(deleted_after: "60")
+        digests = described_class.start(privacy_document).sections.to_h { |section| [ section.key, { choice: "standard", digest: section.digest } ] }
+        edit.sections_attributes = digests
+
+        expect(mistakes_in(edit, :publish)).to be_empty
+      end
+    end
+
+    it "keeps the time of a section that is switched off" do
+      with_privacy_words do
+        edit = privacy_edit(deleted_after: "60")
+        edit.sections_attributes = edit.sections.to_h { |section| [ section.key, { choice: "standard", digest: section.digest } ] }
+        section_in(edit, "deleted").included = "0"
+
+        version = edit.publish(by: create(:user))
+
+        expect(version.shown_sections.pluck("key")).to eq(%w[about])
+        expect(kept_in(version).first).to eq(60)
+      end
+    end
+
+    it "asks nobody to agree, and stores no date for it" do
+      with_privacy_words do
+        version = publish_time(60)
+
+        expect(version).to be_persisted.and have_attributes(agreement_since: nil)
+      end
+    end
+
+    it "stores no time in a policy that has no such section" do
+      in_the_club do
+        edit = described_class.start(club_document)
+        edit.assign_attributes(agreement: "everyone", deleted_after: "7")
+
+        expect(edit.publish(by: create(:user)).settings).to eq({})
+      end
+    end
+
+    it "is never dated before the last one that held a time, even if the clock went back" do
+      with_privacy_words do
+        freeze_time
+        ahead = 1.hour.from_now
+        create(:policy_version, policy: "privacy", published_at: ahead, settings: { "deleted_after" => { "days" => 30, "before" => 90 } })
+        create(:policy_version, published_at: ahead + 1.year)
+
+        expect(publish_time(60).published_at).to eq(ahead)
+      end
+    end
+  end
+
+  it "has the real date when it holds no time, whatever the others say" do
+    in_the_club do
+      freeze_time
+      create(:policy_version, policy: "privacy", published_at: 10.years.from_now, settings: { "deleted_after" => { "days" => 30, "before" => 90 } })
+      edit = described_class.start(club_document)
+      edit.agreement = "everyone"
+
+      expect(edit.publish(by: create(:user)).published_at).to eq(Time.current)
     end
   end
 end

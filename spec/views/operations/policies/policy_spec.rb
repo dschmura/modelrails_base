@@ -92,11 +92,12 @@ RSpec.describe "How operators see a policy in their list", type: :view do
     end
 
     it "names everything that has changed, whatever a policy can mention" do
-      version = publish(facts: PolicyFacts.current.transform_values { "An earlier value" })
+      named = PolicyFacts.current.except(*PolicyFacts::TIMES)
+      version = publish(facts: named.transform_values { "An earlier value" })
 
       page = show(version)
 
-      names = PolicyFacts.current.keys.map { |name| words("policy.mentions.#{name}") }
+      names = named.keys.map { |name| words("policy.mentions.#{name}") }
       expect(names.size).to be >= 2
       expect(warning_on(page)).to eq([ changed(names.to_sentence) ])
     end
@@ -129,6 +130,81 @@ RSpec.describe "How operators see a policy in their list", type: :view do
 
       expect(page).to have_css("h2")
       expect(warning_on(page)).to be_empty
+    end
+  end
+
+  describe "a published policy whose app has changed since" do
+    # The template's own list, whatever an app replaces it with.
+    def privacy = PolicyDocument.find("privacy", paths: [ Rails.root.join("config/policies.yml") ])
+
+    def heading(key) = I18n.t("privacy_policy.#{key}.heading")
+
+    def set_up_app(contact: "help@example.com", passwords: :enabled, **settings)
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      allow(Rails.configuration.x.authentication).to receive(:passwords).and_return(passwords)
+      names = %w[DELETED_RETENTION_DAYS BACKUP_PATH BACKUP_RETENTION_DAYS OBJECT_STORAGE_BUCKET]
+      stub_const("ENV", ENV.to_h.except(*names).merge(settings.stringify_keys))
+    end
+
+    def publish_privacy
+      PolicyEdit.start(privacy).tap do |edit|
+        edit.sections_attributes = edit.sections.to_h { |section| [ section.key, { choice: "standard", digest: section.digest } ] }
+      end.publish(by: create(:user))
+    end
+
+    # What the list says has changed: the line about values, and the sections to read again.
+    def said_about(version)
+      page = Capybara.string(render("operations/policies/policy", document: privacy, version: version))
+      lines = page.all("p").map { |line| line.text.squish }
+      sections = page.all("p", text: words("policy.read_again_html", names: "").strip).flat_map { |line| line.all("[lang]").map(&:text) }
+      [ lines.grep(/#{Regexp.escape(words("policy.changed", names: "").strip)}/), sections ]
+    end
+
+    folder, bucket, off = { BACKUP_PATH: "/backups" }, { OBJECT_STORAGE_BUCKET: "example" }, {}
+    passwords_off = { passwords: :disabled }
+    {
+      "backups moved from a folder to a bucket" => [ folder, bucket, %w[others backups] ],
+      "backups moved from a bucket to a folder" => [ bucket, folder, %w[others backups] ],
+      "backups were switched off" => [ folder, off, %w[backups] ],
+      "backups were switched on" => [ off, folder, %w[backups] ],
+      "backups are kept for another number of days" => [ folder, folder.merge(BACKUP_RETENTION_DAYS: "60"), %w[backups] ],
+      "passwords were switched off" => [ off, passwords_off, %w[others] ],
+      "passwords were switched on" => [ passwords_off, off, %w[others] ],
+      "a contact was set" => [ { contact: nil }, off, %w[requests] ]
+    }.each do |what, (before, after, keys)|
+      it "names the sections to read again when #{what}, and no section else" do
+        set_up_app(**before)
+        version = publish_privacy
+        set_up_app(**after)
+
+        expect(said_about(version)).to eq([ [], keys.map { |key| heading(key) } ])
+      end
+    end
+
+    it "names a section the app has reworded" do
+      set_up_app
+      version = publish_privacy
+      I18n.backend.store_translations(I18n.default_locale, privacy_policy: { sales: { body: "We sell nothing." } })
+
+      expect(said_about(version)).to eq([ [], [ heading("sales") ] ])
+    ensure
+      I18n.backend.reload!
+    end
+
+    it "says another contact only once" do
+      set_up_app
+      version = publish_privacy
+      set_up_app(contact: "hello@example.com")
+
+      expect(said_about(version)).to eq([ [ words("policy.changed", names: words("policy.mentions.operator_contact")) ], [] ])
+    end
+
+    it "says nothing while nothing has changed, whatever the deploy setting for deleted things is now" do
+      set_up_app(**folder)
+      version = publish_privacy
+      set_up_app(**folder, DELETED_RETENTION_DAYS: "90")
+
+      expect(said_about(version)).to eq([ [], [] ])
     end
   end
 

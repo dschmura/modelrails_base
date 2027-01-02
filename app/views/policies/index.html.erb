@@ -1,0 +1,27 @@
+<% content_for(:title) { t("policy_documents.list.title") } %>
+<% link_style = "inline-flex min-h-input items-center text-interactive underline hover:no-underline focus-ring rounded" %>
+
+<section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+  <% if agreement_owed? %>
+    <%= link_to t("policy_documents.agreement.read"), code_of_conduct_path, class: "mb-6 #{link_style}" %>
+  <% end %>
+
+  <h1 class="text-4xl font-bold text-text-heading"><%= t("policy_documents.list.title") %></h1>
+  <ul role="list" class="mt-6 divide-y divide-border">
+    <% @versions.each do |document, version| %>
+      <li class="py-5 text-text-body">
+        <h2 class="text-xl font-semibold"><%= link_to document.title, page_of(document), lang: I18n.default_locale, class: link_style %></h2>
+        <% if version %>
+          <% published_on = version.published_at.to_date %>
+          <p class="text-sm">
+            <%= t("policy_documents.version.last_updated_html",
+                  date: tag.time(l(published_on, format: :long), datetime: published_on.iso8601)) %>
+          </p>
+          <%= link_to policy_versions_path(document), class: link_style do %>
+            <%= t("policy_documents.version.all") %><span class="sr-only">: <%= tag.span document.title, lang: I18n.default_locale %></span>
+          <% end %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</section>

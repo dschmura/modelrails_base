@@ -3,7 +3,7 @@ require "rails_helper"
 # A fork rewrites its public pages, so a template spec that opens one breaks there.
 RSpec.describe "Template specs and fork-owned pages" do
   def fork_page_visit
-    /(?:\b(?:visit|get)\b\(?\s*|\bpath:\s*)(?:root_path|root_url|page_path|page_url|["']\/(?:about|privacy|contact)?["'])/
+    /(?:\b(?:visit|get)\b\(?\s*|\bpath:\s*)(?:root_path|root_url|page_path|page_url|["']\/(?:about|contact)?["'])/
   end
 
   def fork_owned_specs
@@ -15,10 +15,10 @@ RSpec.describe "Template specs and fork-owned pages" do
 
   it "recognizes each way a spec opens one" do
     [ "visit root_path", "visit(root_path)", 'visit "/"', "visit '/'", 'get "/"', "get root_url",
-      "visit page_path(:about)", 'visit "/privacy"', "link_on(path: root_path)" ].each do |line|
+      "visit page_path(:about)", 'visit "/contact"', "link_on(path: root_path)" ].each do |line|
       expect(line).to match(fork_page_visit)
     end
-    [ "visit new_session_path", 'visit "/docs"', "get workspaces_path", "redirect_to(root_path)" ].each do |line|
+    [ "visit new_session_path", 'visit "/privacy"', 'visit "/docs"', "get workspaces_path", "redirect_to(root_path)" ].each do |line|
       expect(line).not_to match(fork_page_visit)
     end
   end

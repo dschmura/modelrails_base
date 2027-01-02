@@ -244,7 +244,7 @@ en:
       start_from: "Start from this version"
       index:
         title: "Policies"
-        description: "What people using this app are asked to follow, and the version that is current."
+        description: "What this app tells the people who use it, and the version of each that is current."
       policy:
         # _html: %{date} carries a <time> element.
         current_html: "Version %{number}, %{date}, by %{name}"
@@ -254,10 +254,13 @@ en:
         edit: "Edit"
         history: "History"
         public_page: "Public page"
-        # One for each name in PolicyFacts.
+        # One for each name in PolicyFacts, except its TIMES.
         mentions:
           app_name: "the app's name"
           operator_contact: "the contact for reports"
+        # _html: each heading carries its own language, and can hold a comma.
+        read_again_html: "The app has changed since this version was published. Edit it to read these sections again: %{names}"
+        section_html: "“%{heading}”"
       form:
         advice: "For each section, keep the standard wording or write your own. The standard wording is a starting point, not legal advice."
         # What the app would change even if the operator typed nothing.
@@ -276,6 +279,24 @@ en:
         becomes: "You can write %{marker}, which now becomes “%{phrase}”."
         left_out: "You can write %{marker}, but it is empty now, so any paragraph or list item that mentions it is left out."
         included: "Include this section"
+        promise: "This is a promise. People see it only once you publish it, and then you have to keep it."
+        kept:
+          label: "When deleted things are removed for good"
+          choose: "Choose a time"
+          after:
+            one: "After %{count} day"
+            other: "After %{count} days"
+          never: "Never"
+          warning:
+            title: "Think twice before choosing this"
+            text: "People who delete something expect it to be gone. Everything you keep takes up storage and could be exposed in a break-in, and some privacy laws don't allow keeping personal information without a good reason. Choose this only if you have a very strong reason, such as a legal duty to keep records."
+            confirm: "I have a very strong reason to keep deleted things for as long as this app is running"
+          # Deleted before forever ended, or at any time while a time can't be read.
+          forever:
+            one: "%{count} thing already deleted is kept forever, whatever you choose now, unless the %{project} or %{workspace} it is in is deleted too."
+            other: "%{count} things already deleted are kept forever, whatever you choose now, unless the %{project} or %{workspace} they are in is deleted too."
+          unused: "DELETED_RETENTION_DAYS is set to %{time} where this app is deployed. It is no longer used, because a published time replaces it."
+          hint: "A longer time also counts for what is already deleted. A shorter time counts only for what is deleted after you publish. What is inside a deleted %{project} or %{workspace} goes when that does. The standard wording follows your choice, and the preview shows it."
         agreement:
           heading: "Do people have to agree again?"
           everyone: "Ask everyone to agree again"

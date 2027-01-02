@@ -217,6 +217,7 @@ ignore_unused:
   # Named by config/policies.yml, and looked up by PolicyDocument at run time.
   - policy_documents.*
   - code_of_conduct.*
+  - privacy_policy.*
   - code_of_conducts.show.lede
   # Resolved dynamically at runtime, so no static call site exists.
   - notification_mailer.digest.subject.*

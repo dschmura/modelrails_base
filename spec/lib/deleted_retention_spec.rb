@@ -96,6 +96,15 @@ RSpec.describe DeletedRetention do
     expect([ after_ninety, described_class.days ]).to eq([ 90, nil ])
   end
 
+  it "tells a number, forever and a time it can't read apart" do
+    deployed = [ "90", "never", "30d" ].map { described_class.in_force({ "DELETED_RETENTION_DAYS" => it }) }
+    publish_retention("forever", before: 30, at: first_of_march)
+    published = described_class.in_force({ "DELETED_RETENTION_DAYS" => "30d" })
+    publish_retention("soon", before: 30, at: second_of_march)
+
+    expect([ *deployed, published, described_class.in_force ]).to eq([ 90, "forever", nil, "forever", nil ])
+  end
+
   it "keeps 90 days what was deleted before a change from 90 to 30, and 30 what came after" do
     publish_retention_changes(90, [ 30, first_of_march ])
 
@@ -283,5 +292,102 @@ RSpec.describe DeletedRetention do
 
     expect(reads.size).to eq(2)
     expect(reads.join).not_to match(/\*|sections|facts|note/)
+  end
+
+  describe "what is still kept longer than something deleted now" do
+    def kept_longer(at) = travel_to(at) { described_class.kept_longer.map { [ it.from, it.until, it.days ] } }
+
+    def day(number) = first_of_march + number.days
+
+    it "is nothing while only one time was told, or once a longer one is" do
+      untouched = kept_longer(day(0))
+      publish_retention_changes(30, [ 90, day(1) ])
+
+      expect([ untouched, kept_longer(day(2)) ]).to all(be_empty)
+    end
+
+    it "is what was deleted before the time got shorter, until the last of it has gone" do
+      publish_retention_changes(90, [ 30, day(0) ])
+
+      expect([ 1, 90, 91 ].map { kept_longer(day(it)) }).to eq([ [ [ nil, day(0), 90 ] ], [ [ nil, day(0), 90 ] ], [] ])
+    end
+
+    it "gives each time its own stretch after several changes, and starts again from what is left" do
+      publish_retention_changes(90, [ 60, day(0) ], [ 30, day(50) ])
+
+      expect(kept_longer(day(51))).to eq([ [ nil, day(0), 90 ], [ day(0), day(50), 60 ] ])
+      expect(kept_longer(day(100))).to eq([ [ nil, day(50), 60 ] ])
+    end
+
+    it "stretches to the last time that was as long" do
+      publish_retention_changes(90, [ 30, day(0) ], [ 90, day(1) ], [ 30, day(2) ])
+
+      expect(kept_longer(day(3))).to eq([ [ nil, day(2), 90 ] ])
+    end
+
+    it "never ends for what was deleted under forever" do
+      publish_retention_changes("forever", [ 30, day(0) ])
+
+      expect(kept_longer(day(40_000))).to eq([ [ nil, day(0), nil ] ])
+    end
+
+    it "remembers the time of a version that was removed" do
+      publish_retention_changes(30, [ 90, day(0) ], [ 14, day(1) ])
+      remove(1)
+
+      expect(kept_longer(day(2))).to eq([ [ nil, day(1), 90 ] ])
+    end
+
+    it "is nothing when forever is in force, or a time can't be read and nothing goes" do
+      publish_retention_changes(90, [ "forever", day(0) ])
+      forever = kept_longer(day(1))
+      publish_retention("soon", before: 30, at: day(1))
+
+      expect([ forever, kept_longer(day(2)) ]).to all(be_empty)
+    end
+
+    it "agrees with what is really kept, over random histories" do
+      random = Random.new(RSpec.configuration.seed)
+      3.times do
+        PolicyVersion.delete_all
+        times = Array.new(5) { [ 7, 14, 30, 60, 90 ].sample(random:) }
+        publish_retention_changes(times.first, *times.drop(1).each_with_index.map { |days, index| [ days, day(index) ] })
+
+        told = travel_to(day(4)) { described_class.kept_longer }
+
+        4.times do |index|
+          deleted_at = day(index) - 1.hour
+          line = told.find { deleted_at <= it.until && (it.from.nil? || deleted_at > it.from) }
+          expect(line&.days || times.last).to eq(days_kept(deleted_at)), times.inspect
+        end
+      end
+    end
+  end
+
+  describe "the deploy setting once a version holds a time" do
+    def unused(value) = described_class.unused_setting({ "DELETED_RETENTION_DAYS" => value }.compact)
+
+    it "is in use while nothing is published" do
+      expect([ nil, "45", "never", "soon" ].map { unused(it) }).to all(be_nil)
+    end
+
+    it "is named when it says something else, or can't be read" do
+      publish_retention(60, before: 30, at: 1.day.ago)
+
+      expect([ nil, " ", "60", " 60 " ].map { unused(it) }).to all(be_nil)
+      expect([ "45", "never", "soon" ].map { unused(it) }).to eq([ "45", "never", "soon" ])
+    end
+
+    it "tells forever from a value it can't read" do
+      publish_retention("forever", before: 30, at: 1.day.ago)
+
+      expect([ unused("never"), unused("soon"), unused("30") ]).to eq([ nil, "soon", "30" ])
+    end
+
+    it "is named while the published time can't be read either" do
+      publish_retention("x", before: 30, at: 1.day.ago)
+
+      expect([ unused("soon"), unused("30") ]).to eq([ "soon", "30" ])
+    end
   end
 end

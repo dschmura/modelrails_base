@@ -1,7 +1,7 @@
-<%# locals: (section:, error: nil, text_error: nil) -%>
+<%# locals: (section:, facts:, offered:, error: nil, text_error: nil) -%>
 <% id = "policy_edit_#{section.key}" %>
 <% name = "policy_edit[sections_attributes][#{section.key}]" %>
-<% filled_in = PolicyFacts.current.map do |fact, value|
+<% filled_in = offered.map do |fact, value|
      key = value.present? ? "becomes" : "left_out"
      t("operations.policies.form.#{key}", marker: "{#{fact}}", phrase: value)
    end %>
@@ -11,12 +11,15 @@
     <%# A draft must not bring back an older one: what counts is the wording this page shows. %>
     <%= hidden_field_tag "#{name}[digest]", section.digest, id: nil, autocomplete: "off", data: { form_draft_ignore: true } %>
     <div class="space-y-4">
+      <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.promise") if section.new_promise? %>
+      <%= render "operations/policies/versions/deleted_after", edit: section.edit if section.setting == "deleted_after" %>
+
       <%= ui :radio_group, name: "#{name}[choice]", label: t("operations.policies.form.wording"),
             items: PolicyEdit::Section::CHOICES.map { |choice|
               { value: choice, label: t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice }
             } %>
 
-      <%= tag.div sanitize(PolicyText.new(section.described.source).to_html, scrubber: PolicyText::Scrubber.new),
+      <%= tag.div sanitize(PolicyText.new(section.standard_source, facts: facts).to_html, scrubber: PolicyText::Scrubber.new),
             lang: I18n.default_locale, data: { standard_wording: "" },
             class: "lexxy-content group-has-[[value=own]:checked]/section:hidden" %>
 

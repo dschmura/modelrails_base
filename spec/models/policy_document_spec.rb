@@ -210,6 +210,192 @@ RSpec.describe PolicyDocument do
     end
   end
 
+  describe "what a section says about itself" do
+    def privacy_with(section) = document_from("privacy: { sections: { kept: { heading: spec_words.kept, paragraphs: [spec_words.gone]#{section} } } }", key: "privacy")
+
+    it "is a setting it carries, or that it is a promise, and is neither unless it says so" do
+      sections = [ "", ", setting: deleted_after", ", promise: true", ", promise: false" ].map { privacy_with(it).sections.sole }
+
+      expect(sections.map(&:setting)).to eq([ nil, "deleted_after", nil, nil ])
+      expect(sections.map(&:promise?)).to eq([ false, false, true, false ])
+    end
+
+    it "never reaches its words" do
+      with_words(:en, spec_words: { kept: "Kept", gone: "Gone." }) do
+        section = privacy_with(", setting: deleted_after, promise: true").sections.sole
+
+        expect([ section.heading, section.source ]).to eq([ "Kept", "<p>Gone.</p>" ])
+      end
+    end
+
+    it "is refused when the app doesn't know it, naming the policy and the section" do
+      [ "colour: red", "setting: theme", "promise: maybe", "setting: ", "needs: ", "needs: true" ].each do |unknown|
+        expect { privacy_with(", #{unknown}") }.to raise_error(ArgumentError, /privacy.*kept.*#{unknown[/\w+/]}/), unknown
+      end
+    end
+
+    it "is taken from an app's own list too" do
+      document = document_with_own("code_of_conduct: { sections: { kitchen: { heading: code_of_conduct.expected.heading, promise: true } } }")
+
+      expect(document.sections.sole).to be_promise
+    end
+  end
+
+  describe "a promise" do
+    def with_a_promise
+      document = document_from(<<~YAML, key: "privacy")
+        privacy:
+          title: spec_words.title
+          sections:
+            kept: { heading: spec_words.kept, paragraphs: [spec_words.gone] }
+            sold: { heading: spec_words.sold, paragraphs: [spec_words.never], promise: true }
+      YAML
+      words = { title: "Privacy", kept: "Kept", gone: "Gone.", sold: "Sold", never: "%{app_name} never sells it." }
+      with_words(I18n.default_locale, spec_words: words) { yield document }
+    end
+
+    it "isn't shown while nothing is published, nor are its facts mentioned" do
+      with_a_promise do |document|
+        version = document.standard_version
+
+        expect(version.shown_sections.pluck("heading")).to eq([ "Kept" ])
+        expect(version.facts).to be_empty
+      end
+    end
+
+    it "is offered to the operator, and shown once they publish it" do
+      with_a_promise do |document|
+        version = PolicyEdit.start(document).to_version
+
+        expect(version.shown_sections.pluck("heading")).to eq([ "Kept", "Sold" ])
+      end
+    end
+  end
+
+  describe "words that depend on how long something is kept" do
+    def kept_document = document_from(<<~YAML, key: "privacy")
+      privacy:
+        title: spec_words.title
+        sections:
+          deleted: { heading: spec_words.heading, paragraphs: [deleted_after: spec_words.gone] }
+          backups: { heading: spec_words.heading, paragraphs: [backups_kept: spec_words.copies_html], needs: backups_kept }
+    YAML
+
+    def with_kept_words
+      words = {
+        heading: "Kept", gone: { days: "Gone after %{deleted_after}.", forever: "Stays.", unreadable: "Not <now>." },
+        copies_html: { days: "<b>Copies</b> go after %{backups_kept}.", limited: "Copies go.", unreadable: "Copies stay." }
+      }
+      with_words(I18n.default_locale, spec_words: words) { yield kept_document }
+    end
+
+    def deleted_things_kept(time) = allow(DeletedRetention).to receive(:in_force).and_return(time)
+
+    def backups_go_to(destination) = allow(DatabaseBackup).to receive(:destination).and_return(destination)
+
+    it "read the ones for the state the app is in" do
+      with_kept_words do |document|
+        html = [ 7, "forever", nil ].map do |time|
+          deleted_things_kept(time)
+          document.standard_version.sections.first["html"]
+        end
+
+        expect(html).to eq([ "<p>Gone after 7 days.</p>", "<p>Stays.</p>", "<p>Not &lt;now&gt;.</p>" ])
+      end
+    end
+
+    it "read the ones for a time that was chosen, when given one" do
+      with_kept_words do |document|
+        deleted_things_kept("forever")
+
+        expect(document.sections.first.source(deleted_after: 60)).to eq("<p>Gone after {deleted_after}.</p>")
+      end
+    end
+
+    it "stay in the page when they can't be read, and go only when the app doesn't have the thing" do
+      with_kept_words do |document|
+        backups_go_to(DatabaseBackup::Folder.new("/backups", retention: nil, unreadable_retention: "soon"))
+        expect(document.standard_version.sections.last["html"]).to eq("<p>Copies stay.</p>")
+
+        backups_go_to(nil)
+        expect(kept_document.sections.map(&:key)).to eq(%w[deleted])
+      end
+    end
+  end
+
+  describe "a section about something the app may not have" do
+    def reaching_us = document_from(<<~YAML, key: "privacy")
+      privacy:
+        title: spec_words.title
+        sections:
+          kept: { heading: spec_words.kept, paragraphs: [spec_words.gone] }
+          reach: { heading: spec_words.reach, paragraphs: [spec_words.write], needs: operator_contact }
+    YAML
+
+    def with_contact(contact)
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      words = { title: "Privacy", kept: "Kept", gone: "Gone.", reach: "Reach us", write: "Write to us." }
+      with_words(I18n.default_locale, spec_words: words) { yield reaching_us }
+    end
+
+    it "is there while the app has it" do
+      with_contact("conduct@example.org") do |document|
+        expect(document.sections.map(&:key)).to eq(%w[kept reach])
+      end
+    end
+
+    it "is left out of the page, the editor and what is published while the app doesn't" do
+      with_contact(nil) do |document|
+        edit = PolicyEdit.start(document)
+
+        expect(document.standard_version.sections.pluck("key")).to eq(%w[kept])
+        expect(edit.sections.map(&:key)).to eq(%w[kept])
+        expect(edit.to_version.sections.pluck("key")).to eq(%w[kept])
+      end
+    end
+
+    it "stays in the history, and is said to be gone from the next version, once the app no longer has it" do
+      with_contact("conduct@example.org") { |document| PolicyEdit.start(document).to_version.update!(published_at: Time.current) }
+
+      with_contact(nil) do |document|
+        expect(PolicyVersion.current("privacy").shown_sections.pluck("heading")).to eq([ "Kept", "Reach us" ])
+        expect(PolicyEdit.start(document).app_changes[:removed]).to eq([ "Reach us" ])
+      end
+    end
+
+    it "is refused when the app has no such name, naming the policy" do
+      document = document_from("privacy: { sections: { reach: { heading: spec_words.reach, needs: backup } } }", key: "privacy")
+
+      expect { document.sections }.to raise_error(ArgumentError, /privacy.*reach.*backup/)
+    end
+  end
+
+  describe "a line about something the app may not have" do
+    def words_about_reaching_us(contact, needs: "operator_contact")
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      document = document_from(<<~YAML, key: "privacy")
+        privacy:
+          sections:
+            reach:
+              heading: spec_words.reach
+              paragraphs: [spec_words.gone, { needs: #{needs}, words: spec_words.write }]
+              list: [{ needs: #{needs}, words: { deleted_after: spec_words.kept } }]
+      YAML
+      words = { reach: "Reach us", gone: "Gone.", write: "Write to us.", kept: { days: "Days.", forever: "Always.", unreadable: "Unknown." } }
+      with_words(I18n.default_locale, spec_words: words) { document.sections.sole.source(deleted_after: 7) }
+    end
+
+    it "is there only while the app has it, and takes its list along when nothing else is in it" do
+      sources = [ "conduct@example.org", nil ].map { words_about_reaching_us(it) }
+
+      expect(sources).to eq([ "<p>Gone.</p><p>Write to us.</p><ul><li>Days.</li></ul>", "<p>Gone.</p>" ])
+    end
+
+    it "is refused when the app has no such name, naming the section" do
+      expect { words_about_reaching_us(nil, needs: "backup") }.to raise_error(ArgumentError, /reach.*backup/)
+    end
+  end
+
   describe "#available?" do
     it "follows the setting for the code of conduct" do
       require_code_of_conduct(false)

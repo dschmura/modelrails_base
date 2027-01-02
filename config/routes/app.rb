@@ -2,9 +2,7 @@
 # freezes this file after creation — add and rewrite routes freely in a fork
 # without merge conflicts on config/routes.rb. See /docs/developer/forking.
 
-# Static pages are one resource, shown by name: the constraint keeps the URLs
-# at the top level, and the templates under app/views/pages are the allowlist
-# (PagesController::PAGES). Add a page by adding its template, its name here,
-# and its name to PAGES.
+# A page is its template, its name here and its name in PagesController::PAGES.
+# privacy is only for page_path(:privacy): the privacy policy, drawn earlier, answers that address.
 root to: "pages#show", defaults: { id: "home" }
 resources :pages, only: :show, path: "", constraints: { id: /about|privacy|contact/ }

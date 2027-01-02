@@ -471,7 +471,9 @@ your app had changed:
   `policy_documents.*` and `operations.policies.*`. Policies are read in the
   default language, and a section whose words are missing there raises an error.
 - **A `/policies` page of your own.** Nothing: `config/routes/app.rb` is drawn
-  before the template's `/policies` routes, so yours comes first. A route of your
+  before the template's `/policies` routes, so yours comes first. The footer's
+  “All policies” link then leads to it, so link `code_of_conduct_path` and
+  `privacy_policy_path` from there. A route of your
   own at `/operations/policies` loses to the template's, which is drawn before
   that file.
 
@@ -479,6 +481,10 @@ To let a policy's text mention something else about your app, as it can with
 `{app_name}`, add the name to `PolicyFacts` in `app/models/policy_facts.rb`. Add
 words for it under `operations.policies.policy.mentions` too. The Policies page
 uses them to say what has changed since a version was published.
+
+To show one line only while your app has something, write it in the list as
+`{ needs: passwords, words: my_app.privacy.passwords }`, and give `needs` a name
+that `PolicyFacts.state` answers. A whole section takes `needs:` too.
 
 If you list your own sections, the template's specs expect some of them:
 
@@ -488,6 +494,54 @@ If you list your own sections, the template's specs expect some of them:
   list leaves one out, change the examples that look for it.
 - The specs for the editor take the first two sections of your list, whatever
   their names. With only one section, change the examples that use the second.
+
+### Your own privacy page
+
+`/privacy` shows the privacy policy, whose words operators
+[edit in the app](operations#editing-a-policy). The page that used to be in
+`app/views/pages/privacy.html.erb` is gone. Its address, `page_path(:privacy)`
+and the cookie banner's link still work. What you do on the sync that brings
+this depends on what your app had changed:
+
+- **Nothing.** The standard wording shows at once. Read it before you deploy, in
+  `config/locales/en/privacy_policy.en.yml`, then publish it. If `bin/fork` put
+  your app's name in `pages.en.yml`, delete `pages.privacy` from it; the tests
+  name it as unused.
+- **Only the words in `config/locales/en/pages.en.yml`.** The file is yours, so
+  there is no conflict, but nothing shows those words any more. The suite then
+  fails in `spec/i18n_spec.rb`, which counts `pages.privacy.*` as unused and says
+  to delete them. Copy them somewhere safe first: they are your only copy
+  outside git's history. Then carry them over as below.
+- **The page.** Git stops with a `modify/delete` conflict. Carry its words over
+  as below, then `git rm app/views/pages/privacy.html.erb`.
+
+To carry your words over:
+
+1. Keep a copy of them before you finish the merge. Check each sentence against
+   the standard wording: the old page said things the app doesn't do, such as
+   storing OAuth tokens.
+2. Deploy, open **Policies** in the operations area and edit the privacy policy.
+   For each section, choose "Write our own" and paste. Preview it, then publish.
+   Until you do, visitors read the standard wording.
+3. To show your own words from the first moment, or sections of your own, list
+   them for `privacy` in `config/policies.local.yml` instead, with your own
+   locale keys. Keep a section with `setting: deleted_after`, or operators can't
+   choose how long deleted things are kept.
+4. Delete `pages.privacy` from `pages.en.yml`, `privacy` from `PAGES` in your
+   `PagesController`, and the examples in `spec/requests/pages_spec.rb` and
+   `spec/system/pages/static_pages_spec.rb` that look for the old words. Keep
+   `privacy` in `config/routes/app.rb`, or `page_path(:privacy)` raises.
+
+A route of your own at `/privacy` loses to the template's, which is drawn before
+`config/routes/app.rb`.
+
+Set `OPERATOR_CONTACT` too. Without it the policy has no section on closing an
+account or getting a copy, since that section says who to write to.
+
+If your default language isn't English, translate `privacy_policy.*`, the new
+`policy_documents.*` and `operations.policies.*` keys and `footer.policies`
+before you deploy. Until then `/privacy` shows an error, and so does the code of
+conduct page if no version of it is published.
 
 ### Fork seams — method overrides
 
@@ -694,6 +748,7 @@ idle limit; nothing is lost.
 | `Gemfile` | Keep **both** sides' gems, then regenerate the lockfile |
 | `Gemfile.lock` | Never hand-merge: `git checkout --theirs Gemfile.lock`, then `bundle install`, commit the regenerated result |
 | A file you deleted and upstream changed (`modify/delete`) | To keep it deleted, `git rm <path>`. It conflicts again the next time upstream changes it |
+| `app/views/pages/privacy.html.erb` (`modify/delete`) | Carry your words over, then delete it ([Your own privacy page](#your-own-privacy-page)) |
 | Behavior (app code, specs, config) | Take theirs — unless you deliberately diverged, in which case consider sending your version upstream instead |
 | Two migrations, same timestamp | Keep both; rename yours to a later timestamp with `git mv`, then re-run `bin/rails db:migrate` |
 | `db/schema.rb` | Never hand-merge: `git checkout --theirs db/schema.rb`, then `bin/rails db:schema:regenerate`, which rebuilds it from both sides' migrations |

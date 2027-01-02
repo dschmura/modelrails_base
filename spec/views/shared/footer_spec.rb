@@ -81,6 +81,21 @@ RSpec.describe "shared/_footer", type: :view do
       expect(rendered).to have_css("#{legal_nav} a", text: I18n.t("footer.privacy"))
     end
 
+    it "leads to every policy, and to privacy by its own name" do
+      render "shared/footer"
+
+      links = Capybara.string(rendered).all("#{legal_nav} a").map { |link| [ link.text, link[:href] ] }
+      expect(links).to include([ I18n.t("footer.privacy"), "/privacy" ], [ I18n.t("footer.policies"), "/policies" ])
+    end
+
+    it "has no more links when the code of conduct is on" do
+      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
+
+      render "shared/footer"
+
+      expect(rendered).to have_css("#{legal_nav} a", count: 3)
+    end
+
     it "contains the Contact link" do
       render "shared/footer"
 
@@ -112,7 +127,7 @@ RSpec.describe "shared/_footer", type: :view do
       render "shared/footer"
 
       # min-h-input is the one spelling (#1105).
-      expect(rendered).to have_css("#{legal_nav} a.min-h-input", count: 2)
+      expect(rendered).to have_css("#{legal_nav} a.min-h-input", count: 3)
       expect(rendered).to have_css("#{legal_nav} button.min-h-input", count: 1)
     end
   end

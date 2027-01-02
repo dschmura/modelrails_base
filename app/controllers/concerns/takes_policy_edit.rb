@@ -14,7 +14,8 @@ module TakesPolicyEdit
   end
 
   def sent_edit
-    fields = sent_fields.to_h.reverse_merge(sections_attributes: {})
+    # Without a time of its own the edit would keep the one in force, which nobody chose.
+    fields = sent_fields.to_h.reverse_merge(sections_attributes: {}, deleted_after: nil)
     raise ActionController::BadRequest unless fields[:based_on].to_s.match?(/\A\d+\z/)
     raise ActionController::BadRequest unless [ nil, *PolicyEdit::AGREEMENTS ].include?(fields[:agreement])
 
@@ -25,6 +26,6 @@ module TakesPolicyEdit
 
   def sent_fields
     sections = @document.sections.to_h { |section| [ section.key, %i[choice own_text included digest] ] }
-    params.expect(policy_edit: [ :based_on, :note, :agreement, sections_attributes: sections ])
+    params.expect(policy_edit: [ :based_on, :note, :agreement, :deleted_after, :keep_forever, sections_attributes: sections ])
   end
 end
