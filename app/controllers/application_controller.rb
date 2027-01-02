@@ -3,7 +3,7 @@ class ApplicationController < ActionController::Base
   include Authenticatable
   include Reauthenticatable
   # Declared here so it runs ahead of the onboarding gate.
-  before_action :require_code_of_conduct
+  include RequiresAgreement
   include RequiresOnboarding
   include Pundit::Authorization
   include Toastable
@@ -57,16 +57,6 @@ class ApplicationController < ActionController::Base
 
     biscuit = Biscuit.configuration
     cookies.delete(biscuit.cookie_name, path: biscuit.cookie_path, domain: biscuit.cookie_domain)
-  end
-
-  def require_code_of_conduct
-    return unless Rails.configuration.x.code_of_conduct.required
-    # Pages open to visitors skip authentication, so the session is loaded here or they'd pass unseen.
-    return unless resume_session && !Current.user.accepted_code_of_conduct?
-    return head(:forbidden) unless request.format.html?
-
-    # main_app, because an engine's controllers inherit this and can't name the app's routes alone.
-    redirect_to main_app.code_of_conduct_path, status: :see_other
   end
 
   def signups_open_for?(email)
