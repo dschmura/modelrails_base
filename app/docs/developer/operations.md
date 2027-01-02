@@ -1,7 +1,7 @@
 ---
 title: Instance operations
 description: Who an operator is, how the first one comes to exist, what the operations area can and cannot do, and the security posture around it
-keywords: operator operations admin instance bootstrap invite-only suspend lock workspace activity owner policies code of conduct publish version history
+keywords: operator operations admin instance bootstrap invite-only suspend lock workspace activity owner policies code of conduct content copyright publish version history
 ---
 
 # Instance operations
@@ -172,8 +172,8 @@ Reach for `bin/kamal console` only when you mean to change something.
   up, decline closes the request. Operators get a daily count by email; see
   [Access requests](users-and-workspaces#access-requests).
 - **Policies** (`/operations/policies`) — the code of conduct, the privacy
-  policy and the cookies page: which version is current, when it was published and by whom, with its
-  editor and its history.
+  policy, the cookies page and the content policy: which version is current, when
+  it was published and by whom, with its editor and its history.
   See [Editing a policy](#editing-a-policy).
 - **Operators** (`/operations/operatorships`) — who can do all this, and who
   granted them. Granting takes an email that must already belong to a user;
@@ -241,7 +241,7 @@ the switch.
 
 ## Editing a policy
 
-Open **Policies** and choose **Edit**. For each section, keep the standard
+Open **Policies** and choose **Edit**. For each section, use a ready-made
 wording, write your own, or switch the section off. **Preview** opens the result
 in a new tab and publishes nothing. From the second version on, say what changed
 before you publish.
@@ -268,26 +268,31 @@ before you publish.
   on `/cookies` changes at once, and your published words don't. Read them again
   then, and publish if they are no longer true. An earlier version shows the
   cookies as they were when it was published.
+- **The content policy,** called "Content and copyright", says who owns what people
+  post and what you and others may do with it. See
+  [The content policy](#the-content-policy).
 
-The standard wording is a starting point, not legal advice.
+Ready-made wordings are a starting point, not legal advice.
 
 An update can change the standard wording or your app's list of sections. The
 Policies page then names each section that no longer matches the current version,
 and so does the editor, so you can read it before you publish. A section dropped
 from the list is left out at the next publish, even if its words were your own;
-they stay in the history.
+they stay in the history. If you picked a wording the app no longer offers, the
+section opens under "Write our own" with the words you published.
 
 What publishing does:
 
 - **The new version becomes the current one.** People read the privacy policy at
-  `/privacy`, the cookies page at `/cookies` and the code of conduct at
-  `/code-of-conduct`. You can publish the
+  `/privacy`, the cookies page at `/cookies`, the content policy at
+  `/content-policy` and the code of conduct at `/code-of-conduct`. You can publish the
   code of conduct while `CODE_OF_CONDUCT` is off, and only operators can open its
   versions until you turn it on.
 - **A version is never edited.** To fix a mistake, publish another version.
   Earlier ones stay in the history. While `CODE_OF_CONDUCT` is on, anyone can
-  read them at `/policies/code-of-conduct/versions`. Those of the other two are at
-  `/policies/privacy/versions` and `/policies/cookies/versions` at any time, each with its note and any
+  read them at `/policies/code-of-conduct/versions`. Those of the others are at
+  `/policies/privacy/versions`, `/policies/cookies/versions` and
+  `/policies/content/versions` at any time, each with its note and any
   contact address it showed. Those pages don't say who published; the
   operators' history does.
 - **The sections stay as they read that day,** apart from the table of cookies. A
@@ -301,17 +306,44 @@ The words the template adds for policies, such as "Last updated", are in
 `config/locales/en/policy_documents.en.yml` under `policy_documents.*`. The
 labels on the operators' own pages are under `operations.policies.*`. The
 standard wording is in `config/locales/en/code_of_conduct.en.yml`,
-`config/locales/en/privacy_policy.en.yml` and
-`config/locales/en/cookie_policy.en.yml`. What the table says about each cookie is
+`config/locales/en/privacy_policy.en.yml`,
+`config/locales/en/cookie_policy.en.yml` and
+`config/locales/en/content_policy.en.yml`. What the table says about each cookie is
 in `config/locales/en/cookie_list.en.yml`.
+
+### The content policy
+
+Most of this policy is promises, so only operators see it until you publish it.
+Until then `/content-policy` is not found, the list at `/policies` leaves it out,
+and your own list says "Not published, so nobody sees it".
+
+- **Some sections offer several wordings.** Each is shown in full beside its
+  name, so you can compare them. Pick one, or choose "Write our own", which starts
+  from the one you picked.
+- **You have to pick how old people have to be,** or switch that section off. The
+  app doesn't ask or check anyone's age.
+- **Two sections depend on `OPERATOR_CONTACT`.** Without it, the one on reporting a
+  problem is left out, and the one on leaving names nobody to write to. The editor
+  says so. Publish again after you set or change it.
+- **Choose whether people have to agree.** "Don't ask anyone" publishes it for
+  people to read. "Ask everyone to agree" stops each person the next time they use
+  the app, you included, until they agree. You can start asking with a later
+  version.
+- **Once you have asked, newcomers are always asked.** "Don't ask anyone again" only
+  spares people who already agreed. No choice in the editor goes back to asking
+  nobody.
+
+Someone who owes more than one policy reads them all on one page and agrees once.
+See [Code of conduct](users-and-workspaces#code-of-conduct) for what they can still
+open until then.
 
 ### After a bad publish
 
 1. Open **Policies**, then **History**.
 2. Under the last good version, choose **Start from this version**. The editor
    opens with the sections your app has now, filled in from that version.
-3. Read each section that used the standard wording. It starts with today's
-   standard wording, which may not be what that version said. To bring back the
+3. Read each section that used a ready-made wording. It starts with today's
+   version of that wording, which may not be what that version said. To bring back the
    old words, copy them from that version's page into "Write our own".
 4. Say what changed, choose whether to ask people again, and publish.
 

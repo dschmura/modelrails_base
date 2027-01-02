@@ -27,9 +27,10 @@ RSpec.describe "The form for editing a policy", type: :view do
   def summary(page) = page.find("[data-slot='error-summary']")
 
   describe "a promise" do
-    def document_with_a_promise
+    def document_with_a_promise(**options)
       said = { "heading" => "privacy_policy.sales.heading", "paragraphs" => [ "privacy_policy.sales.body" ] }
-      PolicyDocument.new("privacy", "title" => "privacy_policy.title", "sections" => { "about" => said, "sales" => said.merge("promise" => true) })
+      PolicyDocument.new("privacy", "title" => "privacy_policy.title", **options.stringify_keys,
+        "sections" => { "about" => said, "sales" => said.merge("promise" => true) })
     end
 
     # The sections that say so, by key.
@@ -50,6 +51,24 @@ RSpec.describe "The form for editing a policy", type: :view do
       publish_sales(false, number: 2)
 
       expect([ unpublished, published, said_in ]).to eq([ [ "sales" ], [], [ "sales" ] ])
+    end
+
+    it "is said once, before the sections, for a policy nobody sees until it is published" do
+      edit = -> { PolicyEdit.start(document_with_a_promise(hidden_until_published: true)) }
+      notes = ->(page) { %w[hidden promise].map { page.all("[role=note]", text: words(it)).size } }
+
+      unpublished = show(edit.call)
+      publish_sales(false, number: 1)
+      published = show(edit.call)
+
+      expect(unpublished).to have_css("[role=note]:has(~ div fieldset)", text: words("hidden"))
+      expect([ unpublished, published ].map(&notes)).to eq([ [ 1, 0 ], [ 0, 1 ] ])
+    end
+
+    it "is never said before the sections for a policy people see already" do
+      page = show(PolicyEdit.start(document_with_a_promise))
+
+      expect(page).to have_no_text(words("hidden"))
     end
   end
 
@@ -168,6 +187,104 @@ RSpec.describe "The form for editing a policy", type: :view do
 
       expect(page).to have_css("p[id$='-hint']", visible: :all, text: words("left_out", marker: "{operator_contact}"),
         count: described_sections.size)
+    end
+  end
+
+  describe "a section with several wordings" do
+    def show_wordings(**attributes)
+      add_policy_with_wordings
+      show(edit_with(policy: "cookies", **attributes))
+    end
+
+    def section(page, key) = page.find("#policy_edit_#{key}_section")
+
+    # Each choice's label and what is said beside it.
+    def choices_in(section)
+      section.all("input[type=radio]").map do |radio|
+        described_by = radio["aria-describedby"]
+        [ section.find("label[for='#{radio[:id]}']").text, (section.find("##{described_by}").text if described_by) ]
+      end
+    end
+
+    it "shows each one's label and words, filled in, so they can be compared" do
+      page = show_wordings
+
+      name = I18n.t("application.name")
+      own = [ words("choices.own"), nil ]
+      expect(choices_in(section(page, "use"))).to eq([
+        [ wordings_words(:app_only), "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}" ],
+        [ wordings_words(:ask), wordings_words(:ask_text, app_name: name) ], own
+      ])
+      expect(choices_in(section(page, "age")).map(&:last)).to eq([ *%i[thirteen_text sixteen_text].map { wordings_words(it, app_name: name) }, nil ])
+      expect(section(page, "use")).to have_no_css("[data-standard-wording]")
+    end
+
+    it "marks each one's words with their language, and keeps what looks like markup as text" do
+      add_policy_with_wordings
+      reword_wording(:ask_text, "Use <b>bold</b> words.")
+
+      described = section(show(edit_with(policy: "cookies")), "use").all("[id$=_description] > [lang='#{I18n.default_locale}']")
+
+      expect(described.map(&:text)).to eq([ "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}", "Use <b>bold</b> words." ])
+    end
+
+    it "says nothing beside one whose words are about something the app doesn't have" do
+      add_policy_with_wordings
+      described = PolicyDocument.find("cookies")
+      wordings = described.sections.first.wordings.merge("ask" => {
+        "label" => "wordings_policy_words.ask", "paragraphs" => [ { "needs" => "no_operator_contact", "words" => "wordings_policy_words.ask_text" } ]
+      })
+      allow(described).to receive(:sections).and_return([ described.sections.first.with(wordings: wordings) ])
+      allow(Operator).to receive(:contact).and_return("help@example.com")
+
+      page = show(PolicyEdit.start(described))
+
+      expect(choices_in(section(page, "use")).map(&:last)).to eq([ "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}", nil, nil ])
+    end
+
+    it "looks as it always did where there is only one" do
+      leaving = section(show_wordings, "leaving")
+
+      expect(choices_in(leaving)).to eq([ [ words("choices.standard"), nil ], [ words("choices.own"), nil ] ])
+      expect(leaving.find("[data-standard-wording]")).to have_text(wordings_words(:leaving_text), exact: true)
+    end
+
+    it "has the first picked, or none where the operator has to pick" do
+      page = show_wordings
+
+      picked = %w[use age leaving].map { |key| section(page, key).all("input[type=radio][checked]").map(&:value) }
+
+      expect(picked).to eq([ %w[app_only], [], %w[standard] ])
+    end
+
+    it "has what was picked" do
+      page = show_wordings(sections_attributes: { use: { choice: "ask" }, age: { choice: "sixteen" } })
+
+      picked = %w[use age].map { |key| section(page, key).find("input[type=radio][checked]").value }
+
+      expect(picked).to eq(%w[ask sixteen])
+    end
+
+    it "shows its note to the operator, and no other section has one" do
+      page = show_wordings
+
+      expect(page.all("fieldset [role=note]").map { it.text.squish }).to eq([ wordings_words(:age_note) ])
+      expect(section(page, "age")).to have_css("[role=note]")
+    end
+
+    it "says under its heading that one has to be picked, where the link moves focus" do
+      add_policy_with_wordings
+      edit = edit_with(policy: "cookies")
+      edit.validate
+
+      page = show(edit)
+
+      message = mistake("no_choice", heading: wordings_words(:age))
+      target = page.find(summary(page).find_link(message)[:href])
+      expect(target[:id]).to eq("policy_edit_age_section")
+      expect(page.find("##{target["aria-describedby"]}").text).to eq(message)
+      expect(page.all("[role=radiogroup][aria-invalid=true]").size).to eq(1)
+      expect(section(page, "age")).to have_css("[role=radiogroup][aria-invalid=true]")
     end
   end
 
@@ -311,6 +428,45 @@ RSpec.describe "The form for editing a policy", type: :view do
       page = show(edit_with(agreement: "nobody"))
 
       expect(page.find("#{field("[agreement]")}[checked]").value).to eq("nobody")
+    end
+
+    # Its heading, and each answer with what is said beside it.
+    def agreement_question(page)
+      question = page.find("#policy_edit_agreement").find(:xpath, "..")
+      answers = question.all("input[type=radio]").to_h do |radio|
+        [ radio.value, [ question.find("label[for='#{radio[:id]}']").text, question.find("##{radio["aria-describedby"]}").text ] ]
+      end
+      [ question.find("h2").text, answers ]
+    end
+
+    def first_question
+      [ words("first_agreement.heading"), {
+        "everyone" => [ words("first_agreement.everyone"), words("first_agreement.everyone_hint") ],
+        "nobody" => [ words("first_agreement.nobody"), words("first_agreement.nobody_hint") ]
+      } ]
+    end
+
+    def question_again
+      [ words("agreement.heading"), {
+        "everyone" => [ words("agreement.everyone"), words("agreement.everyone_hint") ],
+        "nobody" => [ words("agreement.nobody"), words("agreement.nobody_hint") ]
+      } ]
+    end
+
+    it "asks whether people have to agree at all until they were asked once, and then whether they have to again" do
+      add_content_policy(hidden_until_published: true)
+      asked = -> { agreement_question(show(edit_with(policy: "content"))) }
+
+      unpublished = asked.call
+      create(:policy_version, policy: "content", number: 1, agreement_since: nil)
+      never_asked = asked.call
+      create(:policy_version, policy: "content", number: 2)
+
+      expect([ unpublished, never_asked, asked.call ]).to eq([ first_question, first_question, question_again ])
+    end
+
+    it "asks whether people have to agree again to the code of conduct, which asks them before anything is published" do
+      expect(agreement_question(show)).to eq(question_again)
     end
 
     it "asks nothing about agreeing for a policy nobody has to agree to" do

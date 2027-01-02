@@ -1,10 +1,11 @@
-<%# locals: (version:, state: nil) -%>
+<%# locals: (version:, state: nil, level: 1) -%>
 <% if state %>
   <%= render UI::AlertComponent.new(tone: :info, role: :note, class: "mb-8",
         description: { superseded: t("policy_documents.version.superseded"), preview: t("policy_documents.version.preview") }.fetch(state)) %>
 <% end %>
 
-<%= tag.h1 version.document.title, lang: version.locale, class: "text-4xl font-bold text-text-heading" %>
+<%= content_tag "h#{level}", version.document.title, lang: version.locale,
+      class: "font-bold text-text-heading #{level == 1 ? "text-4xl" : "text-3xl"}" %>
 <% if version.published_at && state != :preview %>
   <% published_on = version.published_at.to_date %>
   <p class="mt-2 text-sm text-text-body">
@@ -15,7 +16,7 @@
 
 <%= tag.div lang: version.locale do %>
   <% version.shown_sections.each do |section| %>
-    <h2 class="mt-10 text-2xl font-semibold text-text-heading"><%= section["heading"] %></h2>
+    <%= content_tag "h#{level + 1}", section["heading"], class: "mt-10 text-2xl font-semibold text-text-heading" %>
     <% if (kept = version.time_beside(section["key"])) %>
       <% time = PolicyFacts.current(deleted_after: version.time_kept)["deleted_after"] %>
       <%= tag.p t("policy_documents.version.kept.#{kept}", locale: version.locale, time: time), class: "mt-4 font-medium text-text-body" %>
@@ -26,7 +27,7 @@
     <% end %>
     <% unless PolicyText.empty?(section["html"]) %>
       <%# Not through PolicyText.new, which would fill in the published words a second time. %>
-      <div class="lexxy-content mt-4"><%= sanitize(section["html"], scrubber: PolicyText::Scrubber.new) %></div>
+      <div class="lexxy-content mt-4"><%= sanitize(section["html"], scrubber: PolicyText::Scrubber.new(heading: "h#{level + 2}")) %></div>
     <% end %>
     <% if state.nil? && version.sets_time_in?(section["key"]) %>
       <%= render "policies/versions/kept_longer", locale: version.locale %>

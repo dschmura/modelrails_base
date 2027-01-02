@@ -55,11 +55,11 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     end
   end
 
-  def expect_good_on_desktop_and_phone(path = nil)
+  def expect_good_on_desktop_and_phone(path = nil, phone: ResponsiveViewport::PHONE)
     visit path if path
     yield if block_given?
     expect_aaa_in_both_themes
-    with_viewport(ResponsiveViewport::PHONE) do
+    with_viewport(phone) do
       expect_no_sideways_scrolling
       expect_aaa_in_both_themes
     end
@@ -76,13 +76,13 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     type_words("Bring cake. ")
     choose form_words("agreement.everyone")
     publish_it
-    expect(page).to have_button(I18n.t("code_of_conducts.show.agree"))
+    expect(page).to have_button(I18n.t("policy_agreements.show.agree"))
 
     sign_in_via_cookie(member)
     visit workspaces_path
     expect(page).to have_css("p", text: "Bring cake.")
-    click_button I18n.t("code_of_conducts.show.agree")
-    expect(page).to have_text(I18n.t("code_of_conducts.update.agreed"))
+    click_button I18n.t("policy_agreements.show.agree")
+    expect(page).to have_text(I18n.t("policy_agreements.create.agreed"))
 
     visit workspaces_path
     expect(page).to have_current_path(workspaces_path)
@@ -384,6 +384,144 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
         publish_it
         expect(page).to have_mistake(I18n.t("policy_documents.policy_edit.no_reason"))
       end
+    end
+  end
+
+  describe "a section with several wordings" do
+    def open_wordings_editor(**options)
+      add_policy_with_wordings(**options)
+      sign_in_policy_operator
+      visit editor_path("cookies")
+    end
+
+    def in_section(key, &block) = within("#policy_edit_#{key}_section", &block)
+
+    def pick(key, label) = in_section(key) { choose label }
+
+    def editor_in(key) = find("#policy_edit_#{key}_own_text-content")
+
+    def add_words(key, text)
+      editor_in(key).click
+      press(text)
+    end
+
+    def keep_a_draft
+      wait_out_draft_autosave_window
+      wait_for_draft("policy_edit_cookies")
+    end
+
+    it "has each button level with its label, with words beside it or not" do
+      open_wordings_editor
+
+      apart = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("#policy_edit_age_section input[type=radio]"), (radio) => {
+          const [ button, label ] = [ radio, radio.labels[0] ].map((part) => part.getBoundingClientRect())
+          return Math.abs(button.top + button.height / 2 - label.top - label.height / 2)
+        })
+      JS
+
+      expect(apart).to match([ be < 2, be < 2, be < 2 ])
+    end
+
+    it "sends an operator who picked none to the section, and publishes the one they pick" do
+      open_wordings_editor(hidden_until_published: true)
+      expect_good_on_desktop_and_phone(phone: 320)
+
+      publish_it
+      mistake = I18n.t("policy_documents.policy_edit.no_choice", heading: wordings_words(:age))
+      expect(page).to have_mistake(mistake)
+      expect_good_on_desktop_and_phone(phone: 320)
+      click_link mistake
+      expect(page).to have_css("#policy_edit_age_section:focus")
+      pick "age", wordings_words(:sixteen)
+      publish_it
+      expect(page).to have_text(I18n.t("operations.policies.versions.create.success", number: 1))
+
+      visit app_cookies_path
+      expect(page).to have_css("p", exact_text: "Be at least 16 to use #{I18n.t("application.name")}.")
+      expect(page).to have_no_text("Be at least 13")
+    end
+
+    it "starts our own words from the last wording picked, with its names still in braces" do
+      open_wordings_editor
+
+      pick "use", wordings_words(:ask)
+      pick "use", form_words("choices.own")
+      expect(editor_in("use")).to have_text("{app_name} asks you first.", exact: true)
+      pick "use", wordings_words(:app_only)
+      pick "use", form_words("choices.own")
+      expect(editor_in("use").all("p, li").map(&:text)).to eq([ "We store what you post.", "Nothing else." ])
+
+      pick "age", form_words("choices.own")
+      expect(editor_in("age")).to have_text("Be at least 13 to use {app_name}.", exact: true)
+    end
+
+    it "keeps what someone typed while they look at the wordings again" do
+      open_wordings_editor
+      pick "use", form_words("choices.own")
+      add_words "use", "Typed. "
+
+      pick "use", wordings_words(:ask)
+      expect(page).to have_no_css("#policy_edit_use_own_text")
+      pick "use", form_words("choices.own")
+
+      expect(editor_in("use")).to have_text("Typed.").and have_no_text("asks you first")
+    end
+
+    it "keeps our own words that are published already" do
+      add_policy_with_wordings
+      stored = { "key" => "use", "heading" => "Use", "choice" => "own", "included" => true, "source" => "<p>Ours.</p>", "html" => "<p>Ours.</p>" }
+      publish_quietly(1, policy: "cookies", sections: [ stored ])
+      open_wordings_editor
+
+      pick "use", wordings_words(:ask)
+      pick "use", form_words("choices.own")
+
+      expect(editor_in("use")).to have_text("Ours.", exact: true)
+    end
+
+    it "keeps the words of a recovered draft" do
+      open_wordings_editor
+      pick "use", form_words("choices.own")
+      add_words "use", "Kept words. "
+      pick "use", wordings_words(:ask)
+      keep_a_draft
+      visit operations_policies_path
+
+      visit editor_path("cookies")
+      click_button I18n.t("form_draft.recover")
+      in_section("use") { expect(page).to have_checked_field(wordings_words(:ask)) }
+      pick "use", form_words("choices.own")
+
+      expect(editor_in("use")).to have_text("Kept words.").and have_no_text("asks you first")
+    end
+
+    it "still knows the wording picked, and still keeps typed words, after a refused publish" do
+      open_wordings_editor
+      pick "use", wordings_words(:ask)
+      pick "age", form_words("choices.own")
+      add_words "age", "{city} "
+      publish_it
+      expect(page).to have_mistake("{city}")
+
+      pick "age", wordings_words(:sixteen)
+      pick "age", form_words("choices.own")
+      pick "use", form_words("choices.own")
+
+      expect(editor_in("age")).to have_text("{city}").and have_no_text("16")
+      expect(editor_in("use")).to have_text("{app_name} asks you first.", exact: true)
+      page.execute_script("window.scrollTo(0, 0)")
+    end
+
+    it "goes on working after the page refreshes itself, with a wording picked before or after" do
+      open_wordings_editor
+      refresh_this_page
+      pick "use", wordings_words(:ask)
+      refresh_this_page
+
+      pick "use", form_words("choices.own")
+
+      expect(editor_in("use")).to have_text("{app_name} asks you first.", exact: true)
     end
   end
 

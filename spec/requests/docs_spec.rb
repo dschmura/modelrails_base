@@ -22,13 +22,13 @@ RSpec.describe "Documentation", type: :request do
       allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(required)
     end
 
-    it "sends someone who still has to agree from a page to the code of conduct" do
+    it "sends someone who still has to agree from a page to where they can" do
       code_of_conduct(required: true)
       sign_in(create(:user))
 
       get "/docs"
 
-      expect(response).to redirect_to("/code-of-conduct")
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "sends them there from the switch between audiences too, without acting on it" do
@@ -37,7 +37,7 @@ RSpec.describe "Documentation", type: :request do
 
       patch "/docs/preference", params: { mode: "developer" }
 
-      expect(response).to redirect_to("/code-of-conduct")
+      expect(response).to redirect_to(agreement_page)
       expect(cookies[:markdowndocs_mode]).to be_blank
     end
 

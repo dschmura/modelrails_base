@@ -194,12 +194,12 @@ RSpec.describe "Pages", type: :request do
       expect(response).to have_http_status(:forbidden)
     end
 
-    it "sends them from another page to the code of conduct" do
+    it "sends them from another page to where they can" do
       sign_in_owing_agreement
 
       get page_path(:about)
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
   end
 

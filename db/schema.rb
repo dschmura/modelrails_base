@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.2].define(version: 2027_01_01_230000) do
+ActiveRecord::Schema[8.2].define(version: 2027_01_02_120000) do
   create_table "access_requests", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "note"
@@ -416,6 +416,7 @@ ActiveRecord::Schema[8.2].define(version: 2027_01_01_230000) do
     t.datetime "passkey_prompt_seen_at"
     t.datetime "suspended_at"
     t.datetime "code_of_conduct_accepted_at"
+    t.datetime "content_policy_accepted_at"
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
     t.index ["pending_email_token"], name: "index_users_on_pending_email_token", unique: true
     t.index ["personal_workspace_id"], name: "index_users_on_personal_workspace_id"

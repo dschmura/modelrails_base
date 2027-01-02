@@ -1,4 +1,10 @@
 module PageHelpers
+  # No scrolling sideways, and no accessibility problem in either theme.
+  def expect_a_readable_page
+    expect(page.evaluate_script("document.documentElement.scrollWidth <= document.documentElement.clientWidth")).to be(true)
+    expect_aaa_in_both_themes
+  end
+
   def focused_text
     page.evaluate_script("document.activeElement.textContent.trim()")
   end

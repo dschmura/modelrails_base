@@ -36,6 +36,7 @@ data:
     - ['authentication.session_expired', 'config/locales/%{locale}/authentication.%{locale}.yml']
     - ['authentication_mailer.*', 'config/locales/%{locale}/mailers.%{locale}.yml']
     - ['clientside.*', 'config/locales/%{locale}/clientside.%{locale}.yml']
+    - ['content_policy.*', 'config/locales/%{locale}/content_policy.%{locale}.yml']
     - ['cookie_consent.*', 'config/locales/%{locale}/cookie_consent.%{locale}.yml']
     - ['cookie_list.*', 'config/locales/%{locale}/cookie_list.%{locale}.yml']
     - ['cookie_policy.*', 'config/locales/%{locale}/cookie_policy.%{locale}.yml']
@@ -221,6 +222,7 @@ ignore_unused:
   - code_of_conduct.*
   - privacy_policy.*
   - cookie_policy.*
+  - content_policy.*
   - code_of_conducts.show.lede
   # Looked up by CookieList from each cookie's `words:`; cookie_list_spec reads every one.
   - cookie_list.*

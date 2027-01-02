@@ -70,6 +70,10 @@ app does what the line says, or leaves it to you, and no test checks it.
   of conduct is on.
   Tests: `spec/models/policy_version_spec.rb`,
   `spec/requests/policies/versions_spec.rb`
+- **[Counting agreement to one policy as agreement to
+  another](/docs/developer/users-and-workspaces#code-of-conduct).** Each policy
+  that asks people to agree keeps a date of its own on the person.
+  Test: `spec/models/concerns/agrees_to_policies_spec.rb`
 - **[A cookie nobody is told
   about](/docs/developer/security#cookie-classification).** A cookie missing from
   the app's list fails the suite, if it is written in one of the usual ways. The
@@ -184,6 +188,10 @@ app does what the line says, or leaves it to you, and no test checks it.
   follows the app's settings, and promises stay hidden until an operator
   publishes them.
   Test: `spec/models/privacy_policy_spec.rb`
+- **[Promises nobody
+  made](/docs/developer/operations#the-content-policy).** The content policy is
+  mostly promises, so only operators see it until they publish it.
+  Tests: `spec/requests/policies_spec.rb`, `spec/models/content_policy_spec.rb`
 - **[Old drafts left in a
   browser](/docs/developer/form-drafts#expiry-and-cleanup).** A draft is removed when any page is
   opened after it has expired.

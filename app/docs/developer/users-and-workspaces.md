@@ -106,16 +106,23 @@ strangers out, and a form anyone can reach changes that promise.
 An app can ask everyone who signs in to agree to its code of conduct before
 they use it. Set `CODE_OF_CONDUCT: "on"` under `env.clear` in
 `config/deploy.yml`. It is off by default, and while it is off nobody is asked
-anything and `/code-of-conduct` returns 404.
+to agree to it and `/code-of-conduct` returns 404.
 
-With it on, a signed-in person who hasn't agreed is sent to `/code-of-conduct`
+With it on, a signed-in person who hasn't agreed is sent to `/policies/agreement`
 from every page but the few listed below, however they signed in. The page shows
 the words, a "Last updated" date, an "I agree" button and "Sign out
 instead", without the app's navigation. Agreeing records the time on the
 person's account and takes them to their usual home.
 
-The words stay readable at the same address afterwards. The footer's "All
-policies" link leads to `/policies`, which lists them with every other policy.
+An operator can ask people to agree to [the content
+policy](/docs/developer/operations#the-content-policy) too, whether or not
+`CODE_OF_CONDUCT` is on. Someone who owes both reads both on that page, and one
+button agrees to both. If the words of either change while they read, nothing is
+recorded and the page says what changed. Each policy has a date of its own, so
+agreeing to one never counts for the other.
+
+The code of conduct stays readable at `/code-of-conduct`. The footer's "All
+policies" link leads to `/policies`, which lists it with the other policies.
 Visitors who aren't signed in can read it too, so someone can see what they would
 be agreeing to before they sign up.
 
@@ -147,22 +154,26 @@ be agreeing to before they sign up.
   tomorrow.
 - **The app refuses to boot with the setting on and a `revised_on` that is
   missing, blank or not a date.** The message names the key.
-- **Only nine things stay reachable before someone agrees:** the page itself,
-  the privacy policy at `/privacy`, the cookies page at `/cookies`, the list of policies at `/policies`, the list
-  of a policy's published versions, each of those versions, signing out, confirming an email address, and asking
-  for a fresh confirmation email. Any other form submission is redirected to the
+- **Only eleven things stay reachable before someone agrees:** the page itself,
+  the code of conduct at `/code-of-conduct`, the privacy policy at `/privacy`, the
+  cookies page at `/cookies`, the content policy at `/content-policy`, the list of
+  policies at `/policies`, the list of a policy's published versions, each of those
+  versions, signing out, confirming an email address, and asking for a fresh
+  confirmation email. Any other form submission is redirected to the
   page without being acted on, and any other request that isn't for a page gets
   403. Addresses that don't go through `ApplicationController`, such as `/up` and
   the cookie banner's, aren't checked.
 - **It runs ahead of onboarding.** Under the `none` preset a new person agrees
   first and then starts the [onboarding wizard](/docs/developer/onboarding).
+  While a policy asks somebody to agree, someone who hasn't finished the wizard is
+  also sent to it from pages visitors can read.
 - **The app keeps when each person last agreed, and every published version.**
-  The time is `users.code_of_conduct_accepted_at`. It doesn't keep the earlier
+  The time is `users.code_of_conduct_accepted_at`, and
+  `users.content_policy_accepted_at` for the content policy. It doesn't keep the earlier
   times or the number of the version someone agreed to, and no operator page
   lists who has agreed.
 - **People who aren't signed in are never asked.** Public pages stay open to
-  visitors, and the code of conduct is one of them: a visitor sees the words
-  without the buttons.
+  visitors, and the code of conduct is one of them.
 
 ## For forks
 

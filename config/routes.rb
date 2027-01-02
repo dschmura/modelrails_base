@@ -181,7 +181,7 @@ Rails.application.routes.draw do
   # own invitation email; the token travels as a query parameter (#951/#916).
   resource :invitation_block, only: [ :show, :create ]
 
-  resource :code_of_conduct, only: %i[show update], path: "code-of-conduct"
+  resource :code_of_conduct, only: :show, path: "code-of-conduct"
 
   # The editor sends a declared file's bytes here. Rails' log filters the token in the query string; a proxy's request log
   # doesn't, so it works for the uploader alone and for an hour (#916).
@@ -244,6 +244,8 @@ Rails.application.routes.draw do
     end
   end
 
+  resource :policy_agreement, only: %i[show create], path: "policies/agreement"
+
   # Before the app's own routes, whose pages used to hold this address.
   get "privacy", to: "policies#show", as: :privacy_policy, defaults: { key: "privacy" }
 
@@ -251,9 +253,10 @@ Rails.application.routes.draw do
   # the fork-owned config/routes/app.rb. See /docs/developer/forking.
   draw(:app)
 
-  # After the fork's routes, so an app's own /policies or /cookies page comes first.
+  # After the fork's routes, so an app's own page at one of these addresses comes first.
   # Rails refuses a name already taken, so these avoid the names an app is likely to use.
   get "cookies", to: "policies#show", as: :app_cookies, defaults: { key: "cookies" }
+  get "content-policy", to: "policies#show", as: :app_content_policy, defaults: { key: "content" }
   get "policies", to: "policies#index", as: :all_policies
   resources :policies, param: :key, only: [] do
     resources :versions, only: %i[index show], module: :policies,
