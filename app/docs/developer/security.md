@@ -407,7 +407,7 @@ Content Security Policy lives in `content_security_policy.rb` (enforced in devel
 
 Rails 8.2 verifies every write by the browser's `Sec-Fetch-Site` header rather than by an authenticity token (`load_defaults 8.2`, strategy `:header_only`). It first compares the request's `Origin` with the app's own URL. Then a request the header marks `same-origin` or `same-site` is allowed, and anything else is rejected with `ActionController::InvalidCrossOriginRequest`, a 422. A request with no header at all is allowed only over plain HTTP with SSL not forced, which in this app means development, and refused everywhere `force_ssl` is on. An authenticity token no longer rescues a request without the header.
 
-Every browser that `allow_browser versions: :modern` admits sends the header, so a form or a `fetch` call needs no token. Under `:header_only`, Rails renders no token in forms, `button_to` or `csrf_meta_tags`, so the layout's `csrf_meta_tags` outputs nothing and a Stimulus controller that looks for the meta tag finds none and sends no token. The cookie banner still calls `form_authenticity_token` for its own endpoint, but only when it shows. No provider is listed in `protect_from_forgery trusted_origins:`, because the Google and GitHub callbacks are GET requests and the OmniAuth request phase is a same-origin POST. A fork whose provider posts its callback cross-site lists that provider's origin there.
+Every browser that `allow_browser versions: :modern` admits sends the header, so a form or a `fetch` call needs no token. Under `:header_only`, Rails renders no token in forms, `button_to` or `csrf_meta_tags`, so the layout's `csrf_meta_tags` outputs nothing and a Stimulus controller that looks for the meta tag finds none and sends no token. The cookie banner still calls `form_authenticity_token` for its own endpoint, but it is on the page only while the app lists a cookie people can refuse. No provider is listed in `protect_from_forgery trusted_origins:`, because the Google and GitHub callbacks are GET requests and the OmniAuth request phase is a same-origin POST. A fork whose provider posts its callback cross-site lists that provider's origin there.
 
 `spec/requests/csrf_protection_spec.rb` is the one file that runs with forgery protection on. Codespaces turns off the Origin comparison only; see [Codespaces](codespaces).
 
@@ -436,7 +436,7 @@ per-request nonce would have stopped. Nonces apply to `script-src` only.
 **Without a session, the nonce changes on every request.** The generator then
 makes up a random one. An empty nonce would be invalid: browsers would block
 every inline script, including the one that starts Stimulus. While the cookie
-banner shows, it starts a session on a visitor's first page. Without the banner,
+banner is on the page, shown or hidden, it starts a session on a visitor's first page. Without the banner,
 a page such as `/session/new` never starts one. The same goes for someone who
 comes back signed in after closing the browser, because Rails' session cookie
 ended when the browser closed.

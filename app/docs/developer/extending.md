@@ -496,7 +496,8 @@ cookie tests don't notice a script without it.
 The script loads from the next page someone opens after they accept. Refusing
 doesn't stop a script that is already running. Turbo changes what the page shows
 without loading a new one, so the script's timers and its `turbo:load` listeners
-go on. Step 6 loads the page again in full, this time without the script. The
+go on. Step 6 loads the page again in full, this time without the script. That
+loses whatever is typed in a form that keeps no draft. The
 banner sends `biscuit:consent-given` each time it saves an answer. Another open
 tab keeps running the script until it is loaded again. A cookie the script has
 already set stays in the browser until it runs out or the person deletes it.
