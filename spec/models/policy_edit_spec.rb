@@ -893,6 +893,17 @@ RSpec.describe PolicyEdit do
       end
     end
 
+    it "offers each time its standard words mention" do
+      deleted = { "heading" => "privacy_policy.deleted.heading", "setting" => "deleted_after", "paragraphs" => [ { "deleted_after" => "privacy_policy.deleted.body" } ] }
+      sales = { "heading" => "privacy_policy.sales.heading", "paragraphs" => [ "privacy_policy.sales.body" ] }
+
+      offered = [ deleted, sales ].map do |section|
+        described_class.start(PolicyDocument.new("privacy", "sections" => { "only" => section })).offered_facts.keys & PolicyFacts::TIMES
+      end
+
+      expect(offered).to eq([ %w[deleted_after changes_kept], [] ])
+    end
+
     it "offers the usual times and forever last, with the one in force and the one chosen where they belong" do
       with_privacy_words do
         usual = [ 7, 14, 30, 60, 90, 180, 365 ]

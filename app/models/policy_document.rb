@@ -8,7 +8,8 @@ class PolicyDocument
   OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ] }.freeze
 
   MARKERS = {
-    app_name: "{app_name}", contact: "{operator_contact}", deleted_after: "{deleted_after}", backups_kept: "{backups_kept}"
+    app_name: "{app_name}", contact: "{operator_contact}", deleted_after: "{deleted_after}", backups_kept: "{backups_kept}",
+    changes_kept: "{changes_kept}"
   }.freeze
 
   Section = Data.define(:key, :parts, :setting, :promise, :needs) do

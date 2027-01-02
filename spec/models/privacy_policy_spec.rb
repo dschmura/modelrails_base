@@ -23,7 +23,7 @@ RSpec.describe "The privacy policy's words", type: :model do
     said = [ "", "90", "never", "soon" ].map { words_with(DELETED_RETENTION_DAYS: it)["deleted"] }
 
     expect(said).to eq([
-      words("deleted.body.days", deleted_after: days_in_words(30)), words("deleted.body.days", deleted_after: days_in_words(90)),
+      *[ 30, 90 ].map { |days| words("deleted.body.days", deleted_after: days_in_words(days), changes_kept: I18n.t("policy_documents.facts.months", count: 12)) },
       words("deleted.body.forever"), words("deleted.body.unreadable")
     ])
   end

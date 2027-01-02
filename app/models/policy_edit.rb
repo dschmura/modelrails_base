@@ -124,7 +124,7 @@ class PolicyEdit
 
   # What the editor says can be written in this policy. Any other name still works in it.
   def offered_facts
-    described = document.sections.flat_map { |section| [ section.setting, section.needs ] }
+    described = document.sections.flat_map { |section| [ section.setting, section.needs, *section.source.scan(PolicyText::MARKER).flatten ] }
     facts.except(*(PolicyFacts::TIMES - described))
   end
 
