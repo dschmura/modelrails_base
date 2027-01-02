@@ -89,6 +89,18 @@ RSpec.describe CookieList do
     expect { described_class.rows }.to raise_error(I18n::MissingTranslationData, /cookie_list\.cookies\.visits\.purpose/)
   end
 
+  it "looks for the words under the cookie's own name when none are given" do
+    list_also(_visits: visits.except(:words))
+
+    expect { described_class.rows }.to raise_error(I18n::MissingTranslationData, /cookie_list\.cookies\._visits\.purpose/)
+  end
+
+  it "fails, naming the cookie and what to give, when nothing says how long it stays" do
+    list_also(theme: { category: :necessary, words: "theme" })
+
+    expect { described_class.rows }.to raise_error(ArgumentError, /theme.*lasts:.*nil/)
+  end
+
   it "reads the default locale while another is active" do
     purpose = words("cookies.theme.purpose")
 

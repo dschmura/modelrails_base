@@ -15,17 +15,24 @@ module CookieList
     def optional_cookie?(cookie) = cookie.fetch(:category) != :necessary
 
     def row(name, cookie)
-      key = "cookies.#{cookie.fetch(:words)}"
+      key = "cookies.#{cookie.fetch(:words, name)}"
       {
         "name" => name.to_s,
         "purpose" => word("#{key}.purpose"),
-        "lasts" => word("#{key}.lasts", time: length(cookie.fetch(:lasts))).upcase_first,
+        "lasts" => word("#{key}.lasts", time: length(lasts_of(name, cookie))).upcase_first,
         "refusal" => word(optional_cookie?(cookie) ? "can_refuse" : "#{key}.refusal")
       }
     end
 
+    def lasts_of(name, cookie)
+      lasts = cookie.fetch(:lasts) do
+        raise ArgumentError, "The cookie #{name} needs lasts: in config/initializers/biscuit.rb, " \
+                             "a length such as 1.year, or nil for until the browser closes"
+      end
+      lasts.is_a?(Proc) ? lasts.call : lasts
+    end
+
     def length(lasts)
-      lasts = lasts.call if lasts.is_a?(Proc)
       return word("length.browser") unless lasts
 
       # A calendar year is 365.2425 days.

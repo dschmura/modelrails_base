@@ -8,14 +8,14 @@ en:
       days:
         one: "%{count} day"
         other: "%{count} days"
-    # Keyed by `words:` in config/initializers/biscuit.rb. A cookie people can refuse needs no `refusal`.
+    # Keyed by `words:` in config/initializers/biscuit.rb, or the cookie's name without it. A cookie people can refuse needs no `refusal`.
     cookies:
       session_id:
         purpose: "Keeps you signed in"
         lasts: "Up to %{time}, or until you sign out"
         refusal: "No"
       rails_session:
-        purpose: "Protects forms, shows messages such as \"Saved\", and remembers where you were while you sign in"
+        purpose: "Protects forms, shows messages such as \"Saved\", and remembers what you were doing while you sign in"
         lasts: "%{time}"
         refusal: "No"
       biscuit_consent:
