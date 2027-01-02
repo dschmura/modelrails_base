@@ -538,9 +538,9 @@ only in `config/policies.yml`.
 
 The app reads the file when it starts, and a mistake in it stops the deploy with an
 error that names the policy and the section. A locale key without words, or a
-`needs` the app doesn't know, is found only when a page is drawn, so open the
-operators' Policies page before you deploy. In development an edited file shows at
-once.
+`needs` the app doesn't know, is found only when a page is drawn, so open that
+policy in the operators' editor before you deploy. In development an edited file
+shows at once.
 
 If you list your own sections, the template's specs expect some of them:
 
@@ -563,7 +563,24 @@ People agree on one page, `/policies/agreement`, to every policy they still owe.
 - **You override `accepted_code_of_conduct?` or `accept_code_of_conduct!`** to change
   who is stopped. Both still work when you call them, but the check asks
   `policies_owed`, and the page saves through `agree_to!`. Override those two in
-  `User` instead, and call `super`.
+  `User` instead, and call `super`. This one never stops anybody for the content
+  policy, and keeps a record of its own (`consents` stands for your table):
+
+  ```ruby
+  # app/models/user.rb
+  def policies_owed(...)
+    super - %w[content]
+  end
+
+  def agree_to!(numbers)
+    transaction do
+      super.tap { |agreed| consents.create!(numbers: numbers) if agreed }
+    end
+  end
+  ```
+
+  Keep the `(...)`: the check passes an argument. `agree_to!` answers `false` when
+  the words changed while the page was open, and then nothing may be saved.
 - **Your app uses the onboarding wizard.** While a policy asks somebody to agree,
   someone who hasn't finished the wizard is sent to it from pages visitors can read
   too, even if they agreed. That was already so with `CODE_OF_CONDUCT` on. A page
