@@ -280,6 +280,8 @@ en:
         left_out: "You can write %{marker}, but it is empty now, so any paragraph or list item that mentions it is left out."
         included: "Include this section"
         table: "This table comes from the app, so it can't be edited here."
+        # Said once for a whole policy, in place of the line below.
+        hidden: "People don't see this page until you publish it. Most of it is promises, and then you have to keep them."
         promise: "This is a promise. People see it only once you publish it, and then you have to keep it."
         kept:
           label: "When deleted things are removed for good"

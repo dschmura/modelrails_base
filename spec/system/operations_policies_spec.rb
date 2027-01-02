@@ -55,11 +55,11 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     end
   end
 
-  def expect_good_on_desktop_and_phone(path = nil)
+  def expect_good_on_desktop_and_phone(path = nil, phone: ResponsiveViewport::PHONE)
     visit path if path
     yield if block_given?
     expect_aaa_in_both_themes
-    with_viewport(ResponsiveViewport::PHONE) do
+    with_viewport(phone) do
       expect_no_sideways_scrolling
       expect_aaa_in_both_themes
     end
@@ -384,6 +384,48 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
         publish_it
         expect(page).to have_mistake(I18n.t("policy_documents.policy_edit.no_reason"))
       end
+    end
+  end
+
+  describe "a section with several wordings" do
+    def open_wordings_editor(**options)
+      add_policy_with_wordings(**options)
+      sign_in_policy_operator
+      visit editor_path("cookies")
+    end
+
+    def in_section(key, &block) = within("#policy_edit_#{key}_section", &block)
+
+    it "has each button level with its label, with words beside it or not" do
+      open_wordings_editor
+
+      apart = page.evaluate_script(<<~JS)
+        Array.from(document.querySelectorAll("#policy_edit_age_section input[type=radio]"), (radio) => {
+          const [ button, label ] = [ radio, radio.labels[0] ].map((part) => part.getBoundingClientRect())
+          return Math.abs(button.top + button.height / 2 - label.top - label.height / 2)
+        })
+      JS
+
+      expect(apart).to match([ be < 2, be < 2, be < 2 ])
+    end
+
+    it "sends an operator who picked none to the section, and publishes the one they pick" do
+      open_wordings_editor(hidden_until_published: true)
+      expect_good_on_desktop_and_phone(phone: 320)
+
+      publish_it
+      mistake = I18n.t("policy_documents.policy_edit.no_choice", heading: wordings_words(:age))
+      expect(page).to have_mistake(mistake)
+      expect_good_on_desktop_and_phone(phone: 320)
+      click_link mistake
+      expect(page).to have_css("#policy_edit_age_section:focus")
+      in_section("age") { choose wordings_words(:sixteen) }
+      publish_it
+      expect(page).to have_text(I18n.t("operations.policies.versions.create.success", number: 1))
+
+      visit app_cookies_path
+      expect(page).to have_css("p", exact_text: "Be at least 16 to use #{I18n.t("application.name")}.")
+      expect(page).to have_no_text("Be at least 13")
     end
   end
 

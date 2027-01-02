@@ -27,9 +27,10 @@ RSpec.describe "The form for editing a policy", type: :view do
   def summary(page) = page.find("[data-slot='error-summary']")
 
   describe "a promise" do
-    def document_with_a_promise
+    def document_with_a_promise(**options)
       said = { "heading" => "privacy_policy.sales.heading", "paragraphs" => [ "privacy_policy.sales.body" ] }
-      PolicyDocument.new("privacy", "title" => "privacy_policy.title", "sections" => { "about" => said, "sales" => said.merge("promise" => true) })
+      PolicyDocument.new("privacy", "title" => "privacy_policy.title", **options.stringify_keys,
+        "sections" => { "about" => said, "sales" => said.merge("promise" => true) })
     end
 
     # The sections that say so, by key.
@@ -50,6 +51,24 @@ RSpec.describe "The form for editing a policy", type: :view do
       publish_sales(false, number: 2)
 
       expect([ unpublished, published, said_in ]).to eq([ [ "sales" ], [], [ "sales" ] ])
+    end
+
+    it "is said once, before the sections, for a policy nobody sees until it is published" do
+      edit = -> { PolicyEdit.start(document_with_a_promise(hidden_until_published: true)) }
+      notes = ->(page) { %w[hidden promise].map { page.all("[role=note]", text: words(it)).size } }
+
+      unpublished = show(edit.call)
+      publish_sales(false, number: 1)
+      published = show(edit.call)
+
+      expect(unpublished).to have_css("[role=note]:has(~ div fieldset)", text: words("hidden"))
+      expect([ unpublished, published ].map(&notes)).to eq([ [ 1, 0 ], [ 0, 1 ] ])
+    end
+
+    it "is never said before the sections for a policy people see already" do
+      page = show(PolicyEdit.start(document_with_a_promise))
+
+      expect(page).to have_no_text(words("hidden"))
     end
   end
 
@@ -168,6 +187,80 @@ RSpec.describe "The form for editing a policy", type: :view do
 
       expect(page).to have_css("p[id$='-hint']", visible: :all, text: words("left_out", marker: "{operator_contact}"),
         count: described_sections.size)
+    end
+  end
+
+  describe "a section with several wordings" do
+    def show_wordings(**attributes)
+      add_policy_with_wordings
+      show(edit_with(policy: "cookies", **attributes))
+    end
+
+    def section(page, key) = page.find("#policy_edit_#{key}_section")
+
+    # Each choice's label and what is said beside it.
+    def choices_in(section)
+      section.all("input[type=radio]").map do |radio|
+        described_by = radio["aria-describedby"]
+        [ section.find("label[for='#{radio[:id]}']").text, (section.find("##{described_by}").text if described_by) ]
+      end
+    end
+
+    it "shows each one's label and words, filled in, so they can be compared" do
+      page = show_wordings
+
+      name = I18n.t("application.name")
+      own = [ words("choices.own"), nil ]
+      expect(choices_in(section(page, "use"))).to eq([
+        [ "Only what the app needs", "We store what you post. Nothing else." ], [ "Ask each time", "#{name} asks you first." ], own
+      ])
+      expect(choices_in(section(page, "age")).map(&:last)).to eq([ "Be at least 13 to use #{name}.", "Be at least 16 to use #{name}.", nil ])
+      expect(section(page, "use")).to have_no_css("[data-standard-wording]")
+    end
+
+    it "looks as it always did where there is only one" do
+      leaving = section(show_wordings, "leaving")
+
+      expect(choices_in(leaving)).to eq([ [ words("choices.standard"), nil ], [ words("choices.own"), nil ] ])
+      expect(leaving.find("[data-standard-wording]")).to have_text("What you posted stays.", exact: true)
+    end
+
+    it "has the first picked, or none where the operator has to pick" do
+      page = show_wordings
+
+      picked = %w[use age leaving].map { |key| section(page, key).all("input[type=radio][checked]").map(&:value) }
+
+      expect(picked).to eq([ %w[app_only], [], %w[standard] ])
+    end
+
+    it "has what was picked" do
+      page = show_wordings(sections_attributes: { use: { choice: "ask" }, age: { choice: "sixteen" } })
+
+      picked = %w[use age].map { |key| section(page, key).find("input[type=radio][checked]").value }
+
+      expect(picked).to eq(%w[ask sixteen])
+    end
+
+    it "shows its note to the operator, and no other section has one" do
+      page = show_wordings
+
+      expect(page.all("fieldset [role=note]").map { it.text.squish }).to eq([ wordings_words(:age_note) ])
+      expect(section(page, "age")).to have_css("[role=note]")
+    end
+
+    it "says under its heading that one has to be picked, where the link moves focus" do
+      add_policy_with_wordings
+      edit = edit_with(policy: "cookies")
+      edit.validate
+
+      page = show(edit)
+
+      message = mistake("no_choice", heading: wordings_words(:age))
+      target = page.find(summary(page).find_link(message)[:href])
+      expect(target[:id]).to eq("policy_edit_age_section")
+      expect(page.find("##{target["aria-describedby"]}").text).to eq(message)
+      expect(page.all("[role=radiogroup][aria-invalid=true]").size).to eq(1)
+      expect(section(page, "age")).to have_css("[role=radiogroup][aria-invalid=true]")
     end
   end
 

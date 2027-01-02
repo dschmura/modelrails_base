@@ -23,6 +23,9 @@
 
   <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.advice") %>
 
+  <% unseen = edit.document.hidden_until_published? && based_on.zero? %>
+  <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.hidden") if unseen %>
+
   <% differs = edit.app_changes %>
   <% if differs.values.any?(&:any?) %>
     <%= ui :alert, tone: :warning, role: :note, title: t("operations.policies.form.differs.title") do |alert| %>
@@ -44,7 +47,7 @@
   <% facts = edit.facts %>
   <% offered = edit.offered_facts %>
   <% edit.sections.each do |section| %>
-    <%= render "operations/policies/versions/section", section: section, facts: facts, offered: offered,
+    <%= render "operations/policies/versions/section", section: section, facts: facts, offered: offered, promised: unseen,
           error: mistakes_in.("#{section.key}_section"), text_error: mistakes_in.("#{section.key}_own_text") %>
   <% end %>
 

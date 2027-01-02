@@ -1,17 +1,20 @@
-<%# locals: (section:, facts:, offered:, error: nil, text_error: nil) -%>
+<%# locals: (section:, facts:, offered:, promised: false, error: nil, text_error: nil) -%>
 <% id = "policy_edit_#{section.key}" %>
 <% name = "policy_edit[sections_attributes][#{section.key}]" %>
 <% filled_in = offered.map do |fact, value|
      key = value.present? ? "becomes" : "left_out"
      t("operations.policies.form.#{key}", marker: "{#{fact}}", phrase: value)
    end %>
+<% wordings = section.choices.to_h { |choice| [ choice, section.label(choice) ] } %>
+<% several = wordings.values.any? %>
 <div class="rounded-lg border border-border p-4 sm:p-6">
   <%= ui :fieldset, id: "#{id}_section", class: "group/section scroll-mt-28 rounded-sm focus-ring", tabindex: "-1", error: error,
         legend: tag.h2(section.heading, lang: I18n.default_locale, class: "text-xl") do %>
     <%# A draft must not bring back an older one: what counts is the wording this page shows. %>
     <%= hidden_field_tag "#{name}[digest]", section.digest, id: nil, autocomplete: "off", data: { form_draft_ignore: true } %>
     <div class="space-y-4">
-      <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.promise") if section.new_promise? %>
+      <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.promise") if section.new_promise? && !promised %>
+      <%= ui :alert, tone: :info, role: :note, description: section.note if section.note %>
       <%= render "operations/policies/versions/deleted_after", edit: section.edit if section.setting == "deleted_after" %>
 
       <% if section.table %>
@@ -20,12 +23,14 @@
       <% end %>
 
       <%= ui :radio_group, name: "#{name}[choice]", label: t("operations.policies.form.wording"),
-            items: section.choices.map { |choice|
-              { value: choice, label: section.label(choice) || t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice }
+            invalid: section.unpicked? && error.present?, class: ("[&_input]:shrink-0 [&_input[aria-describedby]]:mt-3.5" if several),
+            items: wordings.map { |choice, label|
+              { value: choice, label: label || t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice,
+                description: (PolicyText.new(section.standard_source(choice), facts: facts).to_text if label) }
             } %>
 
-      <% standard = PolicyText.new(section.standard_source, facts: facts) %>
-      <% unless standard.blank? %>
+      <% standard = PolicyText.new(section.standard_source, facts: facts) unless several %>
+      <% if standard.present? %>
         <%= tag.div sanitize(standard.to_html, scrubber: PolicyText::Scrubber.new),
               lang: I18n.default_locale, data: { standard_wording: "" },
               class: "lexxy-content group-has-[[value=own]:checked]/section:hidden" %>
