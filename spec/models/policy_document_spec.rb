@@ -525,9 +525,11 @@ RSpec.describe PolicyDocument do
 
     it "shows the first while nothing is published" do
       with_ages do
+        name_in_html = Nokogiri::HTML5.fragment(ERB::Util.html_escape(I18n.t("application.name"))).to_html
+
         section = three_ages.standard_version.sections.sole
 
-        expect(section).to include("choice" => "13", "html" => "<p>Be 13 for #{I18n.t("application.name")}.</p>")
+        expect(section).to include("choice" => "13", "html" => "<p>Be 13 for #{name_in_html}.</p>")
       end
     end
 

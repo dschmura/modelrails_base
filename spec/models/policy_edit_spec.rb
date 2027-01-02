@@ -470,9 +470,9 @@ RSpec.describe PolicyEdit do
       version = send_wordings(wordings_edit, use: { choice: "ask" }, age: { choice: "sixteen" }).publish(by: publisher)
       again = wordings_edit.sections
 
-      name = I18n.t("application.name")
+      name_in_html = Nokogiri::HTML5.fragment(ERB::Util.html_escape(I18n.t("application.name"))).to_html
       expect(version.sections.map { it.values_at("choice", "html") }).to eq([
-        [ "ask", "<p>#{name} asks you first.</p>" ], [ "sixteen", "<p>Be at least 16 to use #{name}.</p>" ], [ "standard", "<p>What you posted stays.</p>" ]
+        [ "ask", "<p>#{name_in_html} asks you first.</p>" ], [ "sixteen", "<p>Be at least 16 to use #{name_in_html}.</p>" ], [ "standard", "<p>What you posted stays.</p>" ]
       ])
       expect(again.map(&:choice)).to eq(%w[ask sixteen standard])
       expect(again.first.own_text).to eq("<p>{app_name} asks you first.</p>")
