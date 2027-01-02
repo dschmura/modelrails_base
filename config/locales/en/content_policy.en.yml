@@ -1,0 +1,56 @@
+en:
+  content_policy:
+    title: "Content and copyright"
+    ownership:
+      heading: "Who owns what you post"
+      body: "What you write and upload stays yours. Posting it here doesn't give it to us. Only post things you made, or have permission to share."
+    use:
+      heading: "What we may do with it"
+      app_only:
+        label: "Only what the app needs"
+        body: "We store, copy and resize what you post so the app can show it to the people you share it with. We don't use it for anything else."
+      ask:
+        label: "Ask each time"
+        body: "We store, copy and resize what you post so the app can show it to the people you share it with. We may ask to use something of yours to tell others about %{app_name}. We only do that if you say yes, and you can say no."
+    members:
+      heading: "What other members may do with it"
+      look:
+        label: "Look, don't reuse"
+        body: "You can read, watch and listen to what others share with you. Ask the person who made it before you copy it, post it somewhere else or change it."
+      inside:
+        label: "Share inside only"
+        body: "You can reuse what others post inside the same %{workspace}, if you say who made it. Ask before you share it anywhere else."
+      free:
+        label: "Free to reuse"
+        body: "You can copy, share and change what others post here, if you say who made it."
+    leaving:
+      heading: "What happens when you leave"
+      stays: "What you posted in a %{workspace} stays there after you leave, so other people's work isn't broken."
+      delete_or_write: "If you want something removed, delete it before you go, or write to %{contact}."
+      # In place of the line above while OPERATOR_CONTACT is unset, with the note for operators.
+      delete: "If you want something removed, delete it before you go."
+      no_contact: "This app has no contact address, so nobody is told whom to write to, and the section on reporting a problem is left out. A developer can set OPERATOR_CONTACT."
+    training:
+      heading: "Training AI"
+      never:
+        label: "Never"
+        body: "We don't use what you post to train AI, and we don't give it to anyone else to do that."
+      if_agreed:
+        label: "Only if you agree"
+        body: "We don't use what you post to train AI unless we ask you first and you say yes."
+    age:
+      heading: "How old you have to be"
+      note: "The app doesn't ask or check anyone's age. Which number is right also depends on the country."
+      thirteen:
+        label: "13"
+        body: "You have to be at least 13 to use %{app_name}."
+      sixteen:
+        label: "16"
+        body: "You have to be at least 16 to use %{app_name}."
+      eighteen:
+        label: "18"
+        body: "You have to be at least 18 to use %{app_name}."
+    reporting:
+      heading: "Reporting a problem"
+      note: "In the United States, legal protection from copyright claims about what people post also requires registering a contact with the Copyright Office. This page alone isn't enough."
+      body: "If something here is yours and was posted without permission, or shouldn't be here, write to %{contact}. Say where it is and what's wrong. A person reads it, and we may take it down while we look into it."
