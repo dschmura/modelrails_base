@@ -40,7 +40,8 @@ The crop view saves with `fetch`, asking for JSON before a turbo stream. The sav
 
 ### Storage
 
-- `avatar` is the cropped image everyone sees, drawn by the browser (max 5 MB).
+- `avatar` is the cropped image everyone sees, drawn by the browser (under 5 MB).
+- **It carries no details, however it arrives.** `CleansPictures` (`app/models/concerns/cleans_pictures.rb`) works as the picture is assigned, so a form, `avatar.attach` and `User.create` all go through it. A PNG that only draws, such as the cropper's, is kept as it is. Anything else becomes a cleaned PNG or JPEG through `StoredFile::Cleaning.clean_image`, in the request: upright, a still, with no location, camera, author or original file name. What can't be cleaned is a validation error, and the earlier picture stays. `update_columns` and code that writes attachment rows itself skip this. A picture saved before this check is not cleaned by it.
 - The full upload, kept for re-cropping, is a [stored file](files-images.md#avatar-originals) the user holds, encrypted before it's stored and cleaned like any image. Its crop coordinates are in the stored file's `edits["crop"]`.
 - Users who uploaded before stored files still have an `avatar_original` attachment, with the crop in its blob's metadata, until `StoredFile::RehomeOriginalsJob` moves it onto a stored file the user holds and uploaded, keeping the crop. The attachment is purged only once that file is ready, and stays for good if processing refuses it ([Avatar and logo originals from before stored files](files-upgrading.md#avatar-and-logo-originals-from-before-stored-files)). A new upload purges it too.
 
@@ -56,7 +57,7 @@ This allowlist is also what keeps avatars and logos clear of the libvips loaders
 
 **Sources:** upload, initials
 
-Same pattern as user avatars but without Gravatar. The cropped `logo` is an attachment everyone in the workspace sees, drawn by the browser (max 5 MB). The full upload, kept for re-cropping, is a [stored file](files-images.md#workspace-logo-originals) the workspace holds, uploaded by the admin who saved it, with its crop in `edits["crop"]`. Workspaces that uploaded before stored files keep a `logo_original` attachment until `StoredFile::RehomeOriginalsJob` moves it onto a stored file the workspace holds, once that file is ready. Nobody recorded which admin uploaded it, so that file has no uploader and its original goes to nobody; members re-crop from its cleaned copy. A new upload purges it too.
+Same pattern as user avatars but without Gravatar. The cropped `logo` is an attachment everyone in the workspace sees, drawn by the browser (under 5 MB), and cleaned like an avatar if it arrives any other way. The full upload, kept for re-cropping, is a [stored file](files-images.md#workspace-logo-originals) the workspace holds, uploaded by the admin who saved it, with its crop in `edits["crop"]`. Workspaces that uploaded before stored files keep a `logo_original` attachment until `StoredFile::RehomeOriginalsJob` moves it onto a stored file the workspace holds, once that file is ready. Nobody recorded which admin uploaded it, so that file has no uploader and its original goes to nobody; members re-crop from its cleaned copy. A new upload purges it too.
 
 - **One original.** A new upload by any admin replaces (destroys) the earlier original, whoever uploaded it.
 - **No original until it is ready.** It's encrypted before it's stored, and no one can download it until the job has cleaned the file.

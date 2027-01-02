@@ -4,6 +4,8 @@ class Workspace < ApplicationRecord
     extend ActiveSupport::Concern
 
     included do
+      include CleansPictures
+
       has_one_attached :logo
       has_one_attached :logo_original
 
@@ -17,6 +19,10 @@ class Workspace < ApplicationRecord
         size: { less_than: 10.megabytes }
       validates :primary_color, inclusion: { in: 0..360 }, allow_nil: true
       validates :logo_source, inclusion: { in: %w[upload initials] }
+    end
+
+    def logo=(attachable)
+      assign_clean_picture(:logo, attachable) { super(it) }
     end
 
     def initials
