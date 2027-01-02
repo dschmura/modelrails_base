@@ -46,12 +46,21 @@ class StoredFile < ApplicationRecord
       Dir.mktmpdir("pdf") do |directory|
         decrypted, structure, scrubbed_json, cleaned, checked = %w[decrypted.pdf structure.json scrubbed.json cleaned.pdf checked.json].map { File.join(directory, it) }
         step("open", [ source ], [ decrypted, structure ])
-        File.write(scrubbed_json, JSON.generate(scrubbed(JSON.parse(File.read(structure)))))
+        json = JSON.parse(File.read(structure))
+        blank_photos(decrypted, json)
+        File.write(scrubbed_json, JSON.generate(scrubbed(json)))
         step("rewrite", [ decrypted, scrubbed_json ], [ cleaned, checked ])
-        raise Refused.new(:not_cleaned) unless cleaned?(JSON.parse(File.read(checked)))
+        checked_json, bytes = JSON.parse(File.read(checked)), File.binread(cleaned)
+        raise Refused.new(:not_cleaned) unless cleaned?(checked_json) && PdfPhotos.blank?(bytes, checked_json.fetch("qpdf").last, size_before: File.size(decrypted))
 
-        File.binread(cleaned)
+        bytes
       end
+    end
+
+    def blank_photos(decrypted, json)
+      bytes = File.binread(decrypted)
+      PdfPhotos.blank!(bytes, json.fetch("qpdf").last)
+      File.binwrite(decrypted, bytes)
     end
 
     # In the Hot Cell when it is on, here otherwise; the cell runs the same two steps with the same arguments.
@@ -198,6 +207,6 @@ class StoredFile < ApplicationRecord
       Marcel::MimeType.for(source)
     end
 
-    private_class_method :rewritten, :step, :step_in_cell, :decrypt, :rewrite, :locked?, :scrubbed, :without, :dropped?, :signature?, :signature_place?, :details_in, :note_details, :resolved, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
+    private_class_method :rewritten, :blank_photos, :step, :step_in_cell, :decrypt, :rewrite, :locked?, :scrubbed, :without, :dropped?, :signature?, :signature_place?, :details_in, :note_details, :resolved, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
   end
 end
