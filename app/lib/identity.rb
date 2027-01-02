@@ -47,13 +47,8 @@ class Identity
     image? ? image.blob.created_at : nil
   end
 
-  # Re-crop source: the original when stored, so quality isn't progressively
-  # degraded; falls back to the cropped image for older records.
-  def croppable_image
-    image_original.attached? ? image_original : image
-  end
-
-  def cropper_url(&attachment_url) = attachment_url.call(croppable_image)
+  # Never image_original: it is raw, and its address opens for anyone who has it.
+  def cropper_url(&attachment_url) = attachment_url.call(image)
 
   def gravatar_url(size: 256) = nil
 

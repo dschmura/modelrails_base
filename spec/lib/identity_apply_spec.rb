@@ -198,12 +198,12 @@ RSpec.describe "Identity#apply" do
         expect(loaded).to eq(user.avatar)
       end
 
-      it "is an original from before stored files, until it is re-homed" do
+      it "is the current avatar while an original from before stored files has not been moved" do
         user = create(:user, :with_avatar)
 
         loaded = user.identity.cropper_url { |attachment| attachment }
 
-        expect(loaded).to eq(user.avatar_original)
+        expect(loaded).to eq(user.avatar)
       end
     end
 
@@ -743,12 +743,12 @@ RSpec.describe "Identity#apply" do
         expect(loaded).to eq(workspace.logo)
       end
 
-      it "is a logo original from before stored files, until it is re-homed" do
+      it "is the current logo while an original from before stored files has not been moved, since nobody knows whose it is" do
         workspace = create(:workspace, :with_logo)
 
         loaded = workspace.identity.cropper_url { |attachment| attachment }
 
-        expect(loaded).to eq(workspace.logo_original)
+        expect(loaded).to eq(workspace.logo)
       end
     end
 
