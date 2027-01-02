@@ -11,6 +11,7 @@
     <%# A draft must not bring back an older one: what counts is the wording this page shows. %>
     <%= hidden_field_tag "#{name}[digest]", section.digest, id: nil, autocomplete: "off", data: { form_draft_ignore: true } %>
     <div class="space-y-4">
+      <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.promise") if section.new_promise? %>
       <%= render "operations/policies/versions/deleted_after", edit: section.edit if section.setting == "deleted_after" %>
 
       <%= ui :radio_group, name: "#{name}[choice]", label: t("operations.policies.form.wording"),

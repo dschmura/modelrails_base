@@ -17,17 +17,21 @@ class PolicyEdit
     attribute :own_text, :string
     attribute :included, :boolean, default: true
 
-    attr_accessor :described, :edit, :left_out, :reworded
-    delegate :key, :heading, :setting, to: :described
+    attr_accessor :described, :edit, :left_out, :reworded, :published
+    delegate :key, :heading, :setting, :promise?, to: :described
 
     # What the current version switched off stays off, so an older one doesn't bring its promise back unseen.
     def self.start(described, earlier, current)
       included = [ earlier, current ].compact.all? { |section| section["included"] }
-      return new(described: described, own_text: described.source, included: included) unless earlier
+      published = current.present? && current["included"]
+      return new(described: described, own_text: described.source, included: included, published: published) unless earlier
 
       own_text = earlier["choice"] == "own" ? earlier["source"] : described.source
-      new(described: described, choice: earlier["choice"], own_text: own_text, included: included)
+      new(described: described, choice: earlier["choice"], own_text: own_text, included: included, published: published)
     end
+
+    # People don't see it now, so nobody is held to it yet.
+    def new_promise? = promise? && !published
 
     def choice=(value)
       raise ArgumentError, "no such choice: #{value.inspect}" unless CHOICES.include?(value.to_s)

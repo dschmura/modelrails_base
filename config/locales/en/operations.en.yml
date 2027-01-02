@@ -278,6 +278,7 @@ en:
         becomes: "You can write %{marker}, which now becomes “%{phrase}”."
         left_out: "You can write %{marker}, but it is empty now, so any paragraph or list item that mentions it is left out."
         included: "Include this section"
+        promise: "This is a promise. People see it only once you publish it, and then you have to keep it."
         kept:
           label: "When deleted things are removed for good"
           choose: "Choose a time"

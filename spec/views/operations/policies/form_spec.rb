@@ -26,6 +26,33 @@ RSpec.describe "The form for editing a policy", type: :view do
 
   def summary(page) = page.find("[data-slot='error-summary']")
 
+  describe "a promise" do
+    def document_with_a_promise
+      said = { "heading" => "privacy_policy.sales.heading", "paragraphs" => [ "privacy_policy.sales.body" ] }
+      PolicyDocument.new("privacy", "title" => "privacy_policy.title", "sections" => { "about" => said, "sales" => said.merge("promise" => true) })
+    end
+
+    # The sections that say so, by key.
+    def said_in
+      page = show(PolicyEdit.start(document_with_a_promise))
+      %w[about sales].select { |key| page.has_css?("#policy_edit_#{key}_section [role=note]", text: words("promise")) }
+    end
+
+    def publish_sales(included, number:)
+      sections = [ { "key" => "sales", "heading" => "Sales", "choice" => "standard", "included" => included, "source" => "", "html" => "" } ]
+      create(:policy_version, policy: "privacy", number: number, sections: sections)
+    end
+
+    it "says what publishing it means until people can see it, and again once it is switched off" do
+      unpublished = said_in
+      publish_sales(true, number: 1)
+      published = said_in
+      publish_sales(false, number: 2)
+
+      expect([ unpublished, published, said_in ]).to eq([ [ "sales" ], [], [ "sales" ] ])
+    end
+  end
+
   describe "its sections" do
     it "has a choice, an editor and a switch for each, under a heading" do
       page = show
