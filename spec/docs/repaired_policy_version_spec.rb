@@ -52,6 +52,14 @@ RSpec.describe "A time the app can't read, repaired as the docs say to", type: :
     expect(PolicyVersion.find_by!(number: 3).settings).to eq(intact)
   end
 
+  it "is where the editor's message links to" do
+    page, place = PolicyEdit::REPAIR_GUIDE.delete_prefix("/docs/").split("#")
+
+    html = Markdowndocs::MarkdownRenderer.render(Rails.root.join("app/docs/#{page}.md").read)
+
+    expect(Capybara.string(html)).to have_css("h3##{place}")
+  end
+
   [
     { times: [ 30, 90, 30 ], removed: [ 2 ] }, { times: [ 30, 90, 30 ], removed: [] },
     { times: [ 30, 90, 30, 7 ], removed: [ 2 ] }, { times: [ 30, 90, "forever", 30, 7 ], removed: [ 2, 4 ] }
