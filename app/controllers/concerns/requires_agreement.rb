@@ -4,19 +4,19 @@ module RequiresAgreement
   extend ActiveSupport::Concern
 
   included do
-    before_action :require_code_of_conduct
+    before_action :require_agreement
     helper_method :agreement_owed?
   end
 
   class_methods do
     def skip_agreement_requirement(**options)
-      skip_before_action :require_code_of_conduct, **options
+      skip_before_action :require_agreement, **options
     end
   end
 
   private
 
-  def require_code_of_conduct
+  def require_agreement
     return unless Rails.configuration.x.code_of_conduct.required && agreement_owed?
     return head(:forbidden) unless request.format.html?
 

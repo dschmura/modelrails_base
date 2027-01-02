@@ -29,7 +29,7 @@ RSpec.describe PolicyDocument do
     I18n.backend.reload!
   end
 
-  def require_code_of_conduct(value)
+  def switch_code_of_conduct(value)
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(value)
   end
 
@@ -614,15 +614,15 @@ RSpec.describe PolicyDocument do
 
   describe "#available?" do
     it "follows the setting for the code of conduct" do
-      require_code_of_conduct(false)
+      switch_code_of_conduct(false)
       expect(template_document.available?).to be(false)
 
-      require_code_of_conduct(true)
+      switch_code_of_conduct(true)
       expect(template_document.available?).to be(true)
     end
 
     it "is true for any other policy" do
-      require_code_of_conduct(false)
+      switch_code_of_conduct(false)
       document = document_from("privacy: { sections: {} }", key: "privacy")
 
       expect(document.available?).to be(true)

@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "The code of conduct", type: :request do
-  def require_code_of_conduct
+  def ask_for_agreement
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
   end
 
@@ -38,7 +38,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "shows the words to a visitor who isn't signed in, with nothing to press" do
-      require_code_of_conduct
+      ask_for_agreement
 
       get code_of_conduct_path
 
@@ -50,7 +50,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "links the operator's contact where it says to tell them" do
-      require_code_of_conduct
+      ask_for_agreement
       allow(Rails.configuration.x.operator).to receive(:contact).and_return("conduct@example.org")
 
       get code_of_conduct_path
@@ -60,7 +60,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "shows a contact that can't be linked as words" do
-      require_code_of_conduct
+      ask_for_agreement
       allow(Rails.configuration.x.operator).to receive(:contact).and_return("javascript:alert(1)")
 
       get code_of_conduct_path
@@ -71,7 +71,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "names no contact while none is configured" do
-      require_code_of_conduct
+      ask_for_agreement
       allow(Rails.configuration.x.operator).to receive(:contact).and_return(nil)
 
       get code_of_conduct_path
@@ -82,7 +82,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "is one click from the footer's policies, so anyone can read it again" do
-      require_code_of_conduct
+      ask_for_agreement
 
       get code_of_conduct_path
       get Capybara.string(response.body).find("footer").find_link(I18n.t("footer.policies"))[:href]
@@ -91,7 +91,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "does not let a visitor agree" do
-      require_code_of_conduct
+      ask_for_agreement
 
       patch code_of_conduct_path
 
@@ -99,7 +99,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "shows the words, when they were last revised, and a button to agree" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member
 
       get code_of_conduct_path
@@ -112,7 +112,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "puts the app's name and its own nouns into the words" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member
 
       get code_of_conduct_path
@@ -124,7 +124,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "leaves out the app's navigation and banners until they agree, since none of it would work" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member
 
       get code_of_conduct_path
@@ -133,7 +133,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "reads a revised date a fork wrote without quotes" do
-      require_code_of_conduct
+      ask_for_agreement
       allow(I18n).to receive(:t).and_call_original
       allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return(Date.new(2026, 12, 15))
       member = signed_in_member(code_of_conduct_accepted_at: Time.utc(2026, 12, 14))
@@ -145,7 +145,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "loads for someone who hasn't finished onboarding" do
-      require_code_of_conduct
+      ask_for_agreement
       allow(TenancyConfig).to receive(:none?).and_return(true)
       signed_in_member(onboarded_at: nil)
 
@@ -157,7 +157,7 @@ RSpec.describe "The code of conduct", type: :request do
 
   describe "agreeing" do
     it "records when, and goes on to the person's usual home with a thank-you" do
-      require_code_of_conduct
+      ask_for_agreement
       member = signed_in_member
 
       freeze_time do
@@ -170,7 +170,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "keeps the first date when someone agrees twice" do
-      require_code_of_conduct
+      ask_for_agreement
       first = words_revised_on.in_time_zone + 1.day
       member = signed_in_member(code_of_conduct_accepted_at: first)
 
@@ -180,7 +180,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "shows the words without the button to someone who has agreed" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone)
 
       get code_of_conduct_path
@@ -191,7 +191,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "asks again once the words have been revised since" do
-      require_code_of_conduct
+      ask_for_agreement
       member = signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone - 1.day)
 
       get code_of_conduct_path
@@ -211,7 +211,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "sends someone who hasn't agreed to the page" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member
 
       get edit_settings_profile_path
@@ -220,7 +220,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "sends a form submission there too, without acting on it" do
-      require_code_of_conduct
+      ask_for_agreement
       member = signed_in_member
       first_name = member.first_name
 
@@ -232,7 +232,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "refuses a request that isn't for a page, without acting on it" do
-      require_code_of_conduct
+      ask_for_agreement
       member = signed_in_member
       first_name = member.first_name
 
@@ -243,7 +243,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "covers actions open to visitors, such as joining through a link, once someone is signed in" do
-      require_code_of_conduct
+      ask_for_agreement
       permit_open_join_links
       workspace = create(:workspace, :open_link)
       link = create(:workspace_join_link, workspace:, created_by: create(:membership, :owner, workspace:).user)
@@ -256,7 +256,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "covers the operations area, which the onboarding gate leaves alone" do
-      require_code_of_conduct
+      ask_for_agreement
       sign_in(create(:user, :operator))
 
       get operations_root_path
@@ -265,7 +265,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "comes before onboarding for someone who has done neither" do
-      require_code_of_conduct
+      ask_for_agreement
       allow(TenancyConfig).to receive(:none?).and_return(true)
       signed_in_member(onboarded_at: nil)
 
@@ -275,7 +275,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "still lets them sign out" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member
 
       delete session_path
@@ -284,7 +284,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "lets them ask for a fresh email confirmation, as the banner on the page offers" do
-      require_code_of_conduct
+      ask_for_agreement
       member = create(:user, :unverified_email)
       sign_in(member)
 
@@ -296,7 +296,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "lets them confirm their email address from the emailed link" do
-      require_code_of_conduct
+      ask_for_agreement
       member = create(:user, :unverified_email)
       sign_in(member)
       address = member.authentications.email.first
@@ -310,7 +310,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "lets them through once they agree" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member
       patch code_of_conduct_path
 
@@ -320,7 +320,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "stops them again once the words have been revised since" do
-      require_code_of_conduct
+      ask_for_agreement
       signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone - 1.day)
 
       get edit_settings_profile_path
@@ -329,7 +329,7 @@ RSpec.describe "The code of conduct", type: :request do
     end
 
     it "leaves a visitor who isn't signed in alone" do
-      require_code_of_conduct
+      ask_for_agreement
 
       get new_session_path
 
