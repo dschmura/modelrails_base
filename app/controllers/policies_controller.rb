@@ -4,7 +4,7 @@ class PoliciesController < ApplicationController
 
   allow_unauthenticated_access
   skip_onboarding_requirement
-  skip_before_action :require_code_of_conduct
+  skip_agreement_requirement
 
   helper_method :page_of
 
