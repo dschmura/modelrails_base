@@ -22,6 +22,9 @@ module DeletedRetention
     def covers(deleted_at) = ended_at ? deleted_at.lteq(ended_at) : deleted_at.not_eq(nil)
   end
 
+  # What was deleted up to a time, and after another unless from is nil. Nil days is forever.
+  Longer = Data.define(:from, :until, :days)
+
   Stored = Data.define(:policy, :number, :settings, :published_at) do
     # Any setting counts, so one under a misspelled name is found and can't be read.
     def time? = settings != {}
@@ -76,6 +79,17 @@ module DeletedRetention
     setting unless deployed && deployed == in_force(env)
   end
 
+  # What earlier promises keep longer than something deleted now, oldest first. One goes once the last thing it kept has gone.
+  def kept_longer
+    told = promises
+    ends = told.filter_map(&:ended_at).uniq.sort
+    longest = [ *ends, nil ].map { |time| [ time, longest_of(told.select { it.ended_at.nil? || (time && it.ended_at >= time) }) ] }
+    shortened = longest.each_cons(2).filter_map { |(time, days), (_, next_days)| [ time, days ] if days != next_days }
+    left = shortened.reject { |time, days| days && time < days.days.ago }
+
+    [ nil, *left.map(&:first) ].zip(left).filter_map { |from, (time, days)| Longer.new(from:, until: time, days:) if time }
+  end
+
   def last_published_at = stored.last&.published_at
 
   # The first version whose time can't be read, with its policy and number.
@@ -97,6 +111,8 @@ module DeletedRetention
     days.uniq.map { |kept| Promise.new(days: kept, ended_at: newer&.published_at) }
   end
 
+  def longest_of(promises) = promises.any?(&:forever?) ? nil : promises.map(&:days).max
+
   # Uncached, so a job's transaction sees what was published since its last look.
   def stored
     columns = Stored.members
@@ -116,5 +132,5 @@ module DeletedRetention
 
     "#{SETTING} is #{env[SETTING].inspect}, so nothing deleted is removed. Use a whole number of days, 1 or more, or never."
   end
-  private_class_method :made_between, :stored, :deployed_days, :deployed_problem
+  private_class_method :made_between, :longest_of, :stored, :deployed_days, :deployed_problem
 end
