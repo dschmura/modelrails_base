@@ -212,17 +212,27 @@ RSpec.describe "The form for editing a policy", type: :view do
       name = I18n.t("application.name")
       own = [ words("choices.own"), nil ]
       expect(choices_in(section(page, "use"))).to eq([
-        [ "Only what the app needs", "We store what you post. Nothing else." ], [ "Ask each time", "#{name} asks you first." ], own
+        [ wordings_words(:app_only), "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}" ],
+        [ wordings_words(:ask), wordings_words(:ask_text, app_name: name) ], own
       ])
-      expect(choices_in(section(page, "age")).map(&:last)).to eq([ "Be at least 13 to use #{name}.", "Be at least 16 to use #{name}.", nil ])
+      expect(choices_in(section(page, "age")).map(&:last)).to eq([ *%i[thirteen_text sixteen_text].map { wordings_words(it, app_name: name) }, nil ])
       expect(section(page, "use")).to have_no_css("[data-standard-wording]")
+    end
+
+    it "marks each one's words with their language, and keeps what looks like markup as text" do
+      add_policy_with_wordings
+      reword_wording(:ask_text, "Use <b>bold</b> words.")
+
+      described = section(show(edit_with(policy: "cookies")), "use").all("[id$=_description] > [lang='#{I18n.default_locale}']")
+
+      expect(described.map(&:text)).to eq([ "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}", "Use <b>bold</b> words." ])
     end
 
     it "looks as it always did where there is only one" do
       leaving = section(show_wordings, "leaving")
 
       expect(choices_in(leaving)).to eq([ [ words("choices.standard"), nil ], [ words("choices.own"), nil ] ])
-      expect(leaving.find("[data-standard-wording]")).to have_text("What you posted stays.", exact: true)
+      expect(leaving.find("[data-standard-wording]")).to have_text(wordings_words(:leaving_text), exact: true)
     end
 
     it "has the first picked, or none where the operator has to pick" do

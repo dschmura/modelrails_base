@@ -28,7 +28,7 @@
             invalid: section.unpicked? && error.present?, class: ("[&_input]:shrink-0 [&_input[aria-describedby]]:mt-3.5" if several),
             items: wordings.map { |choice, label|
               { value: choice, label: label || t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice,
-                description: (PolicyText.new(section.standard_source(choice), facts: facts).to_text if label) }
+                description: (tag.span(PolicyText.new(section.standard_source(choice), facts: facts).to_text, lang: I18n.default_locale) if label) }
             } %>
 
       <% standard = PolicyText.new(section.standard_source, facts: facts) unless several %>

@@ -7,7 +7,7 @@ module WordingsPolicyDocument
     end
   end
 
-  def wordings_words(key) = I18n.t("wordings_policy_words.#{key}")
+  def wordings_words(key, **values) = I18n.t("wordings_policy_words.#{key}", **values)
 
   def reword_wording(key, words)
     I18n.backend.store_translations(I18n.default_locale, wordings_policy_words: { key => words })
