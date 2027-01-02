@@ -613,6 +613,39 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.count).to eq(0)
     end
 
+    def fill_wordings(page, **choices)
+      names = choices.transform_keys { |key| "policy_edit[sections_attributes][#{key}][choice]" }
+      fields_in(page).merge(names)
+    end
+
+    it "asks for a pick in a preview and when publishing, then publishes the wording that was picked" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      mistake = I18n.t("policy_documents.policy_edit.no_choice", heading: wordings_words(:age))
+
+      preview = send_form(fill_wordings(open_form("cookies")), to: operations_policy_preview_path("cookies"))
+      expect(preview).to have_css("li", exact_text: mistake)
+      page = send_form(fill_wordings(open_form("cookies"), use: "ask"), to: operations_policy_versions_path("cookies"))
+      expect(mistakes_on(page)).to eq([ mistake ])
+      expect(page).to have_css(page.find_link(mistake)[:href], text: wordings_words(:age))
+      send_form(fill_wordings(page, age: "sixteen"), to: operations_policy_versions_path("cookies"))
+
+      expect(response).to redirect_to(operations_policies_path)
+      expect(PolicyVersion.sole.sections.pluck("choice")).to eq(%w[ask sixteen standard])
+    end
+
+    it "refuses a wording the section doesn't have" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      page = open_form("cookies")
+
+      %w[standard thirteen].each do |choice|
+        send_form(fill_wordings(page, use: choice, age: "sixteen"), to: operations_policy_versions_path("cookies"))
+        expect(response).to have_http_status(:bad_request), choice
+      end
+      expect(PolicyVersion.count).to eq(0)
+    end
+
     it "sends an operator to confirm who they are once that has run out, and saves nothing" do
       operator = sign_in_agreed_operator
       fields = fill(open_form, agreement: "nobody")

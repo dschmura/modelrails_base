@@ -20,8 +20,8 @@
       <% end %>
 
       <%= ui :radio_group, name: "#{name}[choice]", label: t("operations.policies.form.wording"),
-            items: PolicyEdit::Section::CHOICES.map { |choice|
-              { value: choice, label: t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice }
+            items: section.choices.map { |choice|
+              { value: choice, label: section.label(choice) || t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice }
             } %>
 
       <% standard = PolicyText.new(section.standard_source, facts: facts) %>

@@ -16,6 +16,7 @@ en:
       changed: "These words changed while you were reading, so please read them again. Nothing was recorded."
     policy_edit:
       no_sections: "Keep at least one section."
+      no_choice: "Choose a wording for %{heading}, or write your own."
       empty: "%{heading} is empty. Write something, or switch the section off."
       unknown_word: "%{heading} mentions %{marker}, which the app doesn't know."
       unreadable: "%{heading} can't be read. Paste it again as plain text."
