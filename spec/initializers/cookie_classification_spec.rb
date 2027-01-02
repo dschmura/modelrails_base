@@ -16,14 +16,10 @@ RSpec.describe "Cookie classification" do
   end
 
   it "classifies exactly the cookies the app sets" do
-    # session_id is the app's own signed cookie (Authenticatable); Rails' own
-    # cookie-store session (flash, CSRF, pending-join/invitation tokens) rides
-    # under a different name — the app's configured key — so it gets its own
-    # entry rather than being folded into session_id.
     rails_session_cookie = Rails.application.config.session_options[:key].to_sym
 
     expect(classification.keys).to contain_exactly(
-      :session_id, rails_session_cookie, :biscuit_consent, :theme, :sidebar_collapsed
+      :session_id, rails_session_cookie, :biscuit_consent, :theme, :sidebar_collapsed, :markdowndocs_mode
     )
     expect(classification.values.map { |v| v.fetch(:category) }.uniq).to eq([ :necessary ])
     classification.each_value { |v| expect(v.fetch(:reason)).to be_present }

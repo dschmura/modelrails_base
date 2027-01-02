@@ -467,9 +467,12 @@ one of the two fails the suite.
 | `biscuit_consent` | necessary | the consent record itself |
 | `theme` | necessary | display choice made through a control; no identifier; first-party |
 | `sidebar_collapsed` | necessary | layout choice made through a control; no identifier; first-party |
+| `markdowndocs_mode` | necessary | choice of help pages made through a control; no identifier; first-party (set by the docs gem) |
 
 The next cookie goes in `config/initializers/biscuit.rb` and here; the spec
-fails otherwise.
+fails otherwise. `spec/code_smells/cookies_are_classified_spec.rb` reads the
+app's source and its gems' engines for cookies they write, and fails on one that
+isn't listed.
 
 ### Password Security
 
