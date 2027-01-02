@@ -220,6 +220,43 @@ RSpec.describe StoredFile::Cleaning do
       expect(read_back(cleaned).bands).to eq(3)
     end
 
+    # A muted red: with libvips's own Display P3 profile it is 217, 69, 52 in sRGB, and without a profile 200, 80, 60.
+    def red(format, bands: [], **saver)
+      pixel = Vips::Image.black(64, 64).new_from_image([ 200, 80, 60, *bands ]).cast(:uchar).copy(interpretation: :srgb)
+      StringIO.new(pixel.write_to_buffer(format, **saver))
+    end
+
+    def pixel_of(cleaned) = read_back(cleaned).getpoint(32, 32)
+
+    it "keeps a wide-gamut photo's colours once its profile is gone" do
+      cleaned = described_class.clean_image(red(".jpg", Q: 100, profile: "p3"))
+
+      expect(pixel_of(cleaned)).to match([ a_value_within(2).of(217), a_value_within(2).of(69), a_value_within(2).of(52) ])
+      expect(read_back(cleaned).get_typeof("icc-profile-data")).to eq(0)
+    end
+
+    it "keeps a wide-gamut picture's colours and its transparency" do
+      cleaned = described_class.clean_image(red(".png", bands: [ 128 ], profile: "p3"))
+
+      expect(pixel_of(cleaned)).to match([ a_value_within(2).of(217), a_value_within(2).of(69), a_value_within(2).of(52), 128 ])
+      expect(described_class.metadata_free?(cleaned.bytes, "image/png")).to be(true)
+    end
+
+    it "leaves the colours of a picture without a profile alone" do
+      cleaned = described_class.clean_image(red(".png"))
+
+      expect(pixel_of(cleaned)).to match([ a_value_within(2).of(200), a_value_within(2).of(80), a_value_within(2).of(60) ])
+    end
+
+    it "strips where a wide-gamut photo was taken" do
+      tagged = Vips::Image.new_from_buffer(fixture_bytes("gps.jpg"), "").write_to_buffer(".jpg", profile: "p3")
+
+      cleaned = described_class.clean_image(StringIO.new(tagged))
+
+      expect(described_class.metadata_free?(tagged, "image/jpeg")).to be(false)
+      expect(described_class.metadata_free?(cleaned.bytes, "image/jpeg")).to be(true)
+    end
+
     it "caps the longest side at the configured longest side" do
       longest_side = StoredFiles.config.image.longest_side
       wide = Vips::Image.xyz(longest_side * 2, 40).extract_band(0).cast(:uchar).write_to_buffer(".png")
