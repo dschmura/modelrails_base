@@ -15,7 +15,7 @@ en:
         lasts: "Up to %{time}, or until you sign out"
         refusal: "No"
       rails_session:
-        purpose: "Protects forms, shows messages such as \"Saved\", and remembers what you were doing while you sign in"
+        purpose: "Shows messages such as \"Saved\", and remembers what you were doing while you sign in"
         lasts: "%{time}"
         refusal: "No"
       biscuit_consent:

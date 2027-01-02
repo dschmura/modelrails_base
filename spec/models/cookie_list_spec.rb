@@ -11,9 +11,16 @@ RSpec.describe CookieList do
 
   def listed(name) = described_class.rows.find { it["name"] == name }
 
+  def consent_cookie = Biscuit.configuration.cookie_name
+
   def list_also(**cookies)
     listed = Rails.application.config.cookie_classification.merge(cookies)
     allow(Rails.application.config).to receive(:cookie_classification).and_return(listed)
+  end
+
+  def keep_rails_session_for(length)
+    options = Rails.application.config.session_options.merge(expire_after: length)
+    allow(Rails.application.config).to receive(:session_options).and_return(options)
   end
 
   def visits = { category: :analytics, reason: "counts visits", words: "visits", lasts: 30.days }
@@ -30,6 +37,7 @@ RSpec.describe CookieList do
 
   it "says what each of the template's cookies is for, how long it stays and whether it can be refused" do
     rails_session = Rails.application.config.session_options[:key]
+    keep_rails_session_for(nil)
 
     rows = described_class.rows
 
@@ -65,6 +73,17 @@ RSpec.describe CookieList do
     expect(lasts).to eq(words("cookies.session_id.lasts", time: words("length.days", count: 14)))
   end
 
+  it "follows the length an app gives Rails' own session, as a length or in seconds" do
+    rails_session = Rails.application.config.session_options[:key]
+
+    said = [ 14.days, 14.days.to_i ].map do |length|
+      keep_rails_session_for(length)
+      listed(rails_session)["lasts"]
+    end
+
+    expect(said).to all(eq(words("length.days", count: 14)))
+  end
+
   it "says one year for 365 days and for a calendar year, and whole days, never none, for any other length" do
     said = [ 365.days, 1.year, 8.hours, 400.days ].map do |length|
       list_also(theme: { category: :necessary, words: "theme", lasts: length })
@@ -78,7 +97,7 @@ RSpec.describe CookieList do
     list_only_necessary_cookies
 
     expect(described_class.optional?).to be false
-    expect(listed("biscuit_consent")).to be_nil
+    expect(listed(consent_cookie)).to be_nil
   end
 
   it "lists an optional cookie as one people can refuse, and the cookie that remembers their choices" do
@@ -86,11 +105,11 @@ RSpec.describe CookieList do
     allow(Biscuit.configuration).to receive(:cookie_expires_days).and_return(180)
 
     optional, consent, counted = with_words(:visits, purpose: "Counts visits", lasts: "%{time}") do
-      [ described_class.optional?, listed("biscuit_consent"), listed("_visits") ]
+      [ described_class.optional?, listed(consent_cookie), listed("_visits") ]
     end
 
     expect(optional).to be true
-    expect(consent).to eq(row("biscuit_consent", "biscuit_consent", lasts: words("length.days", count: 180)))
+    expect(consent).to eq(row(consent_cookie, "biscuit_consent", lasts: words("length.days", count: 180)))
     expect(counted).to eq("name" => "_visits", "purpose" => "Counts visits", "lasts" => words("length.days", count: 30), "refusal" => words("can_refuse"))
   end
 

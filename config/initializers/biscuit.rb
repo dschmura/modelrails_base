@@ -12,10 +12,10 @@ Rails.application.config.after_initialize do
     },
     Rails.application.config.session_options[:key].to_sym => {
       category: :necessary,
-      reason: "Rails' encrypted session cookie: CSRF token, flash messages, and short-lived flow " \
-              "state (pending join/invitation tokens, post-auth redirect target)",
+      reason: "Rails' encrypted session cookie: flash messages and short-lived flow state " \
+              "(pending join/invitation tokens, post-auth redirect target)",
       words: "rails_session",
-      lasts: nil
+      lasts: -> { Rails.application.config.session_options[:expire_after]&.seconds }
     },
     biscuit_consent: {
       category: :necessary,
