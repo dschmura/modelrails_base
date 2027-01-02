@@ -452,6 +452,19 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(page).to have_field(words("note"))
     end
 
+    it "links to how a time the app can't read is repaired, at the place on that page" do
+      create(:policy_version, policy: "privacy").then { PolicyVersion.where(id: it.id).update_all(settings: { "deleted_after" => "soon" }) }
+      edit = edit_with(policy: "privacy", deleted_after: "30")
+      edit.validate(:publish)
+
+      link = summary(show(edit)).find("li", text: mistake("broken_version", number: 1, name: edit.document.title)).find("a[target=_blank]")
+
+      expect(link).to have_text(mistake("repair"))
+      page, place = link[:href].delete_prefix("/docs/").split("#")
+      html = Markdowndocs::MarkdownRenderer.render(Rails.root.join("app/docs/#{page}.md").read)
+      expect(Capybara.string(html)).to have_css("h3##{place}")
+    end
+
     it "lists none on a form just opened" do
       expect(show).to have_no_css("[data-slot='error-summary'], [aria-invalid]", visible: :all)
     end

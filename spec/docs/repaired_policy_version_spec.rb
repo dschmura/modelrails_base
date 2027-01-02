@@ -5,7 +5,7 @@ RSpec.describe "A time the app can't read, repaired as the docs say to", type: :
 
   def guide = File.read(Rails.root.join("app/docs/developer/operations.md"))
 
-  def heading = I18n.t("policy_documents.policy_edit.broken_version", number: 3, name: "Example")[/“(.+)”/, 1]
+  def heading = I18n.t("policy_documents.policy_edit.repair")[/“(.+)”/, 1]
 
   def documented_repair
     guide[/^### #{Regexp.escape(heading)}\n(.+?)^## /m, 1][/```ruby\n\s*(PolicyVersion[^`]*update_all[^`]*)```/, 1]

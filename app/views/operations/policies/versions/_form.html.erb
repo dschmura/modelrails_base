@@ -8,7 +8,8 @@
 <% items = edit.errors.map do |error|
      read_newer = ui(:link, t("operations.policies.form.read_newer", number: newer.number), external: true,
        href: operations_policy_version_path(edit.document, newer)) if error.options[:newer]
-     { message: safe_join([ error.message, read_newer ].compact, " "),
+     read_guide = ui(:link, t("policy_documents.policy_edit.repair"), external: true, href: error.options[:guide]) if error.options[:guide]
+     { message: safe_join([ error.message, read_newer, read_guide ].compact, " "),
        href: address_of.(error.options[:field]) }
    end %>
 

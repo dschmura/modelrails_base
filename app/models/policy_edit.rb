@@ -5,6 +5,7 @@ class PolicyEdit
 
   AGREEMENTS = %w[nobody everyone].freeze
   USUAL_DAYS = [ 7, 14, 30, 60, 90, 180, 365 ].freeze
+  REPAIR_GUIDE = "/docs/developer/operations#repairing-a-time-the-app-cant-read"
 
   class Section
     include ActiveModel::Model
@@ -299,7 +300,7 @@ class PolicyEdit
     broken = (DeletedRetention.unreadable_version if sets_time?) or return
 
     name = PolicyDocument.all.find { |document| document.key == broken.policy }&.title || broken.policy
-    errors.add(:base, I18n.t("policy_documents.policy_edit.broken_version", number: broken.number, name: name))
+    errors.add(:base, I18n.t("policy_documents.policy_edit.broken_version", number: broken.number, name: name), guide: REPAIR_GUIDE)
   end
 
   def forever_has_a_reason
