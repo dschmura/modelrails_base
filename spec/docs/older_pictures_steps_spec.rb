@@ -104,6 +104,22 @@ RSpec.describe "The steps for an app with older pictures" do
     expect(user.stored_files.sole.state).to eq("ready")
   end
 
+  it "moves an original that was over a size limit, once the limit is raised and its file released" do
+    user = user_with_older_original
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(StoredFile::Cleaning::Refused.new(:too_large))
+    move_originals
+    allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
+    travel(2.days) { move_originals }
+    expect(user.reload.avatar_original).to be_attached
+
+    user.stored_files.sole.release!
+    move_originals
+
+    expect(user.reload.avatar_original).not_to be_attached
+    expect(user.stored_files.sole.state).to eq("ready")
+    expect(step_text(2)).to include("raise the limit, call `release!` on those files, and go back to step 1")
+  end
+
   it "removes an original that can never be cleaned, and keeps the picture people see" do
     users = %i[not_cleaned too_many_pixels too_large].map do |reason|
       allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(StoredFile::Cleaning::Refused.new(reason))
