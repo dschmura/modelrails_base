@@ -24,6 +24,7 @@ module PolicyFacts
       when "backup_bucket" then backups_in_bucket?
       when "optional_cookies" then CookieList.optional?
       when "only_needed_cookies" then !CookieList.optional?
+      when "operator_contact" then Operator.contact
       when "no_operator_contact" then Operator.contact.blank?
       else current(**chosen).fetch(name)
       end
