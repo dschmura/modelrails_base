@@ -4,6 +4,24 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.02-5
+
+### Fixed
+
+- A fork's tests no longer fail after `bin/deploy-setup` keeps the server address in fnox: `KAMAL_HOST` is now in the list of production settings.
+- Wide-colour pictures in documents from before stored files no longer look duller than the photo that was uploaded.
+- Photos in wide colour, as many phones take them, no longer look duller once cleaned. A picture cleaned before this keeps its dull copy; with its original kept, `stored_file.reprocess!(by: stored_file.owner)` in a console makes it again.
+
+### Security
+
+- Notes in an uploaded PDF no longer tell other people who wrote them or when. Some digital signatures kept their signer's name and date too, and no longer do. A PDF cleaned before this keeps both; with its original kept, `stored_file.reprocess!(by: stored_file.owner)` in a console cleans it again.
+- Photos inside an uploaded PDF no longer tell other people where they were taken, when or with which camera, unless the photo is drawn straight into a page (an inline image). A PDF cleaned before this still does; with its original kept, `stored_file.reprocess!(by: stored_file.owner)` in a console cleans it again.
+- A PDF is now refused when a photo in it is wrapped in LZW or RunLength, or unpacks to far more than it takes up in the PDF. Ordinary scans and photo books are well under the limits.
+
+### Changed
+
+- The standard privacy policy says that some PDFs keep a few hidden details, where it said that photos and notes inside a PDF keep their own.
+
 ## v2027.01.02-4
 
 ### Added
