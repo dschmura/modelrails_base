@@ -77,3 +77,26 @@ privacy:
       promise: true
       needs: operator_contact
       paragraphs: [privacy_policy.requests.body]
+cookies:
+  title: cookie_policy.title
+  sections:
+    about:
+      heading: cookie_policy.about.heading
+      paragraphs: [cookie_policy.about.body]
+    list:
+      heading: cookie_policy.list.heading
+      table: cookies
+      paragraphs:
+        - { needs: only_needed_cookies, words: cookie_policy.list.only_needed }
+        - { needs: optional_cookies, words: cookie_policy.list.optional }
+    browser:
+      heading: cookie_policy.browser.heading
+      paragraphs: [cookie_policy.browser.drafts, cookie_policy.browser.help_pages]
+    players:
+      heading: cookie_policy.players.heading
+      paragraphs: [cookie_policy.players.body]
+    choices:
+      heading: cookie_policy.choices.heading
+      paragraphs:
+        - cookie_policy.choices.browser
+        - { needs: optional_cookies, words: cookie_policy.choices.change }

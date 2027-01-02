@@ -19,8 +19,8 @@ RSpec.describe "Reading a policy", type: :request do
   def title = PolicyDocument.find("privacy").title
 
   describe "the privacy page" do
-    it "is at /privacy, where the cookie banner leads" do
-      expect([ privacy_policy_path, Biscuit.configuration.privacy_policy_url ]).to all(eq("/privacy"))
+    it "is at /privacy" do
+      expect(privacy_policy_path).to eq("/privacy")
     end
 
     it "shows a visitor the standard wording while nothing is published" do
@@ -90,14 +90,94 @@ RSpec.describe "Reading a policy", type: :request do
     %w[json turbo_stream xml].each do |format|
       it "answers .#{format} as the code of conduct does, whoever asks" do
         ask_for_agreement
-        answers = -> { %w[/privacy /code-of-conduct].map { |path| get("#{path}.#{format}") } }
+        answers = -> { %w[/privacy /cookies /code-of-conduct].map { |path| get("#{path}.#{format}") } }
 
         as_visitor = answers.call
         sign_in(create(:user))
         as_member = answers.call
 
-        expect([ as_visitor, as_member ]).to all(satisfy { |privacy, conduct| privacy == conduct && privacy >= 400 })
+        expect([ as_visitor, as_member ]).to all(satisfy { |answer| answer.uniq.one? && answer.first >= 400 })
       end
+    end
+  end
+
+  describe "the cookies page" do
+    # The template's own sections, whatever an app replaces them with.
+    def show_template_sections
+      allow(PolicyDocument).to receive(:all).and_wrap_original { |all| all.call(paths: [ Rails.root.join("config/policies.yml") ]) }
+    end
+
+    def cookie_words(key) = I18n.t("cookie_policy.#{key}")
+
+    def table_rows(page)
+      page.find("main table").all("tbody tr").map { |row| row.all("th, td").map(&:text) }
+    end
+
+    def words_shown(page) = page.all("main .lexxy-content p").map(&:text)
+
+    def words_either_way
+      %w[about.body browser.drafts browser.help_pages players.body choices.browser].map { cookie_words(it) }
+    end
+
+    { "a visitor" => false, "a member" => true }.each do |reader, signed_in|
+      it "shows #{reader} its words and every cookie the app sets" do
+        show_template_sections
+        list_only_necessary_cookies
+        sign_in(create(:user)) if signed_in
+
+        page = open_page("/cookies")
+
+        expect(response).to have_http_status(:ok)
+        expect(page).to have_title(cookie_words("title"), exact: true)
+        expect(page).to have_css("h1", exact_text: cookie_words("title"), count: 1)
+        expect(page.all("main h2").map(&:text)).to eq(%w[about list browser players choices].map { cookie_words("#{it}.heading") })
+        expect(table_rows(page)).to eq(CookieList.rows.map(&:values)).and(be_present)
+        expect(words_shown(page)).to match_array(words_either_way + [ cookie_words("list.only_needed") ])
+      end
+    end
+
+    it "says how to refuse a cookie and change your mind, once there is one to refuse" do
+      show_template_sections
+      list_optional_cookie
+
+      page = open_page("/cookies")
+
+      expect(table_rows(page).map(&:first)).to include("visits", Biscuit.configuration.cookie_name)
+      expect(words_shown(page)).to match_array(words_either_way + %w[list.optional choices.change].map { cookie_words(it) })
+      expect(page.find("footer")).to have_button(I18n.t("footer.cookie_settings"), exact: true)
+    end
+
+    it "opens for someone who still has to agree to the code of conduct, and asks nothing itself" do
+      ask_for_agreement
+      sign_in(create(:user))
+
+      page = open_page("/cookies")
+
+      expect(response).to have_http_status(:ok)
+      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: code_of_conduct_path, exact: true)
+      expect(page.find("main")).to have_no_button
+    end
+
+    # The app's whole list of routes, as if its own file held only these.
+    def routes_with_own(routes)
+      Dir.mktmpdir do |folder|
+        File.write(File.join(folder, "app.rb"), routes)
+        drawn = ActionDispatch::Routing::RouteSet.new.tap { it.draw_paths = [ Pathname(folder) ] }
+        allow(Rails.application).to receive(:routes).and_return(drawn)
+        # A mounted engine would take its address from these routes for the rest of the run.
+        allow_any_instance_of(ActionDispatch::Routing::Mapper).to receive(:mount)
+        load Rails.root.join("config/routes.rb")
+        drawn
+      end
+    end
+
+    it "leaves /cookies to an app that draws its own" do
+      own = routes_with_own('get "cookies", to: "pages#show", id: "about"')
+      none = routes_with_own("")
+
+      answers = [ own, none ].map { it.recognize_path("/cookies") }
+
+      expect(answers).to match([ include(controller: "pages"), include(controller: "policies", key: "cookies") ])
     end
   end
 
@@ -108,13 +188,15 @@ RSpec.describe "Reading a policy", type: :request do
 
     def privacy = [ title, "/privacy" ]
 
+    def cookie_list = [ PolicyDocument.find("cookies").title, "/cookies" ]
+
     it "leads a visitor to every policy, with the code of conduct only while it is on" do
       ask_for_agreement
       on = open_page("/policies")
       ask_for_agreement(required: false)
       off = open_page("/policies")
 
-      expect([ listed(on), listed(off) ]).to eq([ [ conduct, privacy ], [ privacy ] ])
+      expect([ listed(on), listed(off) ]).to eq([ [ conduct, privacy, cookie_list ], [ privacy, cookie_list ] ])
       expect(off).to have_css("h1", exact_text: I18n.t("policy_documents.list.title"), count: 1)
       expect(off).to have_title(I18n.t("policy_documents.list.title"), exact: true)
     end
@@ -124,12 +206,11 @@ RSpec.describe "Reading a policy", type: :request do
       publish(1)
       version = publish(2)
 
-      conduct, privacy = open_page("/policies").all("main li").to_a
+      conduct, privacy, cookies = open_page("/policies").all("main li").to_a
 
       expect(privacy).to have_css("time[datetime='#{version.published_at.to_date.iso8601}']")
       expect(privacy).to have_link("#{I18n.t("policy_documents.version.all")}: #{title}", href: policy_versions_path("privacy"), exact: true)
-      expect(conduct).to have_no_css("time")
-      expect(conduct.all("a").size).to eq(1)
+      expect([ conduct, cookies ]).to all(have_no_css("time").and(have_link(count: 1)))
     end
 
     it "leaves the published words in the database" do

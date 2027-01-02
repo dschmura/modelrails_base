@@ -20,5 +20,7 @@ class PoliciesController < ApplicationController
 
   private
 
-  def page_of(document) = { "code_of_conduct" => code_of_conduct_path, "privacy" => privacy_policy_path }.fetch(document.key)
+  def page_of(document)
+    { "code_of_conduct" => code_of_conduct_path, "privacy" => privacy_policy_path, "cookies" => cookie_policy_path }.fetch(document.key)
+  end
 end
