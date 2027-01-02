@@ -17,11 +17,12 @@ RSpec.describe "Cookie classification" do
 
   it "classifies exactly the cookies the app sets, each in its category" do
     rails_session_cookie = Rails.application.config.session_options[:key].to_sym
+    consent_cookie = Biscuit.configuration.cookie_name.to_sym
 
     expect(classification.transform_values { |cookie| cookie.fetch(:category) }).to eq(
       session_id: :necessary,
       rails_session_cookie => :necessary,
-      biscuit_consent: :necessary,
+      consent_cookie => :necessary,
       theme: :necessary,
       sidebar_collapsed: :necessary,
       markdowndocs_mode: :necessary

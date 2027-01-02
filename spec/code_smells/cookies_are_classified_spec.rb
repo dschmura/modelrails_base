@@ -1,7 +1,6 @@
 require "rails_helper"
 
-# See /docs/developer/security (Cookie classification). Not seen: set_cookie, a Set-Cookie header, += and &&=, a jar or document by another name,
-# scripts from vendor/ or other sites, gems without an engine, a consent category held in a variable, and consent read in JavaScript.
+# What this can't see: /docs/developer/security (Cookie classification).
 RSpec.describe "Every cookie is classified" do
   # Names the source doesn't spell out, by the file that writes them. A file with two such writes has a list of two.
   def names_made_by_code

@@ -81,7 +81,7 @@ RSpec.describe "Footer: Cookie settings reopens Biscuit banner", type: :system d
     def visit_with_consent_given
       visit new_session_path # establish the domain before setting a cookie on it
       page.driver.browser.cookies.set(
-        name: "biscuit_consent",
+        name: Biscuit.configuration.cookie_name,
         value: Biscuit::Consent.build_value(analytics: true, marketing: false, preferences: false).to_json,
         domain: URI.parse(page.current_url).host
       )

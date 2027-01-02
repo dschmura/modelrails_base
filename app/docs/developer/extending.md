@@ -423,7 +423,7 @@ cookies are in:
 
 | Category | Required | Purpose |
 |----------|:--------:|---------|
-| `necessary` | Yes | Session, CSRF, theme preference |
+| `necessary` | Yes | Staying signed in, short messages, light or dark |
 | `analytics` | No | Counting visits and how the app is used |
 | `preferences` | No | Non-essential preference cookies |
 | `marketing` | No | Advertising and retargeting pixels |
@@ -468,9 +468,9 @@ stays for a year.
    remote = script_src.grep(%r{\Ahttps?://}) - [ "https://analytics.example.com" ]
    ```
 
-5. Add the script to `app/views/shared/_layout_tail.html.erb`, which the app's
-   layouts share, inside `biscuit_allowed?`. The docs pages have a layout of
-   their own, `app/views/layouts/markdowndocs/application.html.erb`.
+5. Add the script to the `<head>`, inside `biscuit_allowed?`. The app's layouts
+   share theirs, `app/views/shared/_layout_head.html.erb`. The docs pages have a
+   layout of their own, `app/views/layouts/markdowndocs/application.html.erb`.
 
    ```erb
    <% if biscuit_allowed?(:analytics) %>
@@ -478,14 +478,40 @@ stays for a year.
    <% end %>
    ```
 
+6. Stop the script when someone changes their mind. Add this to
+   `app/javascript/application.js`:
+
+   ```javascript
+   document.addEventListener("biscuit:consent-given", (event) => {
+     const script = document.querySelector("script[src^='https://analytics.example.com']")
+     if (script && !event.detail.categories.analytics) location.reload()
+   })
+   ```
+
 **Don't leave out `biscuit_allowed?`.** The cookies page says that the cookies
 people can refuse "are used only if you allow them". The banner only records the
 answer. The check in step 5 is what makes the sentence true, and the template's
 cookie tests don't notice a script without it.
 
-The script loads from the next page someone opens after they accept, and stops
-the same way after they change their mind. A cookie it has already set stays in
-their browser until it runs out or they delete it.
+The script loads from the next page someone opens after they accept. Refusing
+doesn't stop a script that is already running. Turbo changes what the page shows
+without loading a new one, so the script's timers and its `turbo:load` listeners
+go on. Step 6 loads the page again in full, this time without the script. The
+banner sends `biscuit:consent-given` each time it saves an answer. Another open
+tab keeps running the script until it is loaded again. A cookie the script has
+already set stays in the browser until it runs out or the person deletes it.
+
+**Where the script goes decides how often it runs.** In the `<head>`, it runs once,
+however many pages Turbo opens after that. So it must notice new pages itself,
+for example by listening for `turbo:load`. If yours counts only when it loads, put
+it in `app/views/shared/_layout_tail.html.erb` instead, and in the body of the docs
+layout. A script in the body runs again on every Turbo visit. It can even run
+twice for one visit, because Turbo may show its saved copy of a page before the
+fresh one. To count each visit once, turn those copies off in both `<head>`s:
+
+```erb
+<meta name="turbo-cache-control" content="no-preview">
+```
 
 In a controller, ask the same question with:
 
