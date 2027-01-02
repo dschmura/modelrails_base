@@ -24,8 +24,6 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
   def all_versions = I18n.t("policy_documents.version.all")
 
-  def version_sent_by(button) = button.ancestor("form").find("input[name=version]", visible: :all).value
-
   def reads_of_versions
     reads = []
     record = lambda do |event|
@@ -48,17 +46,6 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(page).to have_link(all_versions, href: policy_versions_path("code-of-conduct"))
       expect(page).to have_no_text("Be kind.")
       expect(page).to have_no_text(standard_opening)
-    end
-
-    it "sends the number shown with someone's agreement" do
-      publish_with_opening("Be kind.", number: 1)
-      publish_with_opening("Be kinder.", number: 2)
-      sign_in(create(:user))
-
-      page = read_page
-
-      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("2")
-      expect(page).to have_button(I18n.t("code_of_conducts.show.sign_out"))
     end
 
     it "is not found while the setting is off" do
@@ -86,14 +73,6 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       page = read_page
 
       expect(page.find("main")).to have_text(I18n.t("code_of_conducts.show.lede", app_name: I18n.t("application.name")))
-    end
-
-    it "sends 0 with someone's agreement, for the standard words" do
-      sign_in(create(:user))
-
-      page = read_page
-
-      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("0")
     end
   end
 

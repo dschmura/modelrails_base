@@ -82,7 +82,6 @@ RSpec.describe "btn-text is action-row-only" do
     # Each sits beside a primary or secondary button. Look at the page before adding one here.
     def beside_a_real_button
       %w[
-        code_of_conducts/show
         email_verifications/show
         invitation_blocks/show
         magic_link_callbacks/confirm

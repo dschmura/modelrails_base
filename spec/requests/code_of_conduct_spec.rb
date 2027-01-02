@@ -15,10 +15,6 @@ RSpec.describe "The code of conduct", type: :request do
     User.code_of_conduct_revised_on
   end
 
-  def agree_label
-    I18n.t("code_of_conducts.show.agree")
-  end
-
   describe "the page" do
     it "does not exist for a visitor while the setting is off" do
       get code_of_conduct_path
@@ -45,8 +41,8 @@ RSpec.describe "The code of conduct", type: :request do
       expect(response).to have_http_status(:ok)
       page = Capybara.string(response.body)
       expect(page).to have_text(I18n.t("code_of_conduct.expected.heading"))
-      expect(page).to have_no_button(agree_label)
-      expect(page).to have_no_button(I18n.t("code_of_conducts.show.sign_out"))
+      expect(page.find("main")).to have_no_button
+      expect(page.find("main")).to have_no_link(href: policy_agreement_path)
     end
 
     it "links the operator's contact where it says to tell them" do
@@ -90,7 +86,7 @@ RSpec.describe "The code of conduct", type: :request do
       expect(Capybara.string(response.body).find("main")).to have_link(I18n.t("code_of_conducts.show.title"), href: code_of_conduct_path)
     end
 
-    it "shows the words, when they were last revised, and a button to agree" do
+    it "shows the words, when they were last revised, and the way to agree, and asks nothing itself" do
       ask_for_agreement
       signed_in_member
 
@@ -99,8 +95,8 @@ RSpec.describe "The code of conduct", type: :request do
       page = Capybara.string(response.body)
       expect(page).to have_text(I18n.t("code_of_conduct.expected.heading"))
       expect(page).to have_text(I18n.l(words_revised_on, format: :long))
-      expect(page).to have_button(agree_label)
-      expect(page).to have_button(I18n.t("code_of_conducts.show.sign_out"))
+      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: policy_agreement_path, exact: true)
+      expect(page.find("main")).to have_no_button
     end
 
     it "puts the app's name and its own nouns into the words" do
@@ -161,7 +157,7 @@ RSpec.describe "The code of conduct", type: :request do
       expect(flash[:notice]).to eq(I18n.t("code_of_conducts.update.agreed"))
     end
 
-    it "shows the words without the button to someone who has agreed" do
+    it "shows the words without that link to someone who has agreed" do
       ask_for_agreement
       signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone)
 
@@ -169,16 +165,16 @@ RSpec.describe "The code of conduct", type: :request do
 
       page = Capybara.string(response.body)
       expect(page).to have_text(I18n.t("code_of_conduct.expected.heading"))
-      expect(page).to have_no_button(agree_label)
+      expect(page.find("main")).to have_no_link(href: policy_agreement_path)
     end
 
-    it "asks again once the words have been revised since" do
+    it "has the link again once the words have been revised since" do
       ask_for_agreement
       member = signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone - 1.day)
 
       get code_of_conduct_path
 
-      expect(Capybara.string(response.body)).to have_button(agree_label)
+      expect(Capybara.string(response.body).find("main")).to have_link(href: policy_agreement_path)
       expect(member.accepted_code_of_conduct?).to be(false)
     end
   end
