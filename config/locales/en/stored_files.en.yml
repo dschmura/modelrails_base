@@ -1,6 +1,8 @@
 en:
   activerecord:
     errors:
+      messages:
+        not_cleaned: "couldn't be prepared. Try again, or choose another picture."
       models:
         document:
           attributes:

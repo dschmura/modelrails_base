@@ -5,6 +5,8 @@ class User < ApplicationRecord
     extend ActiveSupport::Concern
 
     included do
+      include CleansPictures
+
       has_one_attached :avatar
       has_one_attached :avatar_original
 
@@ -21,6 +23,10 @@ class User < ApplicationRecord
         content_type: ApplicationRecord::IMAGE_CONTENT_TYPES,
         size: { less_than: 10.megabytes }
       validates :primary_color, inclusion: { in: 0..360 }, allow_nil: true
+    end
+
+    def avatar=(attachable)
+      assign_clean_picture(:avatar, attachable) { super(it) }
     end
 
     def gravatar_url(size: 128)
