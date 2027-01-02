@@ -553,9 +553,9 @@ RSpec.describe "Operations policies", type: :request do
       send_form(fill(open_form, own: "<p>Be kind.</p>", agreement: "everyone"))
       follow_redirect!
 
-      expect(response).to redirect_to(code_of_conduct_path)
-      expect(open_page(code_of_conduct_path)).to have_css("p", exact_text: "Be kind.")
-        .and have_button(I18n.t("code_of_conducts.show.agree"))
+      expect(response).to redirect_to(agreement_page)
+      expect(open_page(agreement_page)).to have_css("p", exact_text: "Be kind.")
+        .and have_button(I18n.t("policy_agreements.show.agree"))
     end
 
     it "saves only clean HTML, whatever is sent" do
