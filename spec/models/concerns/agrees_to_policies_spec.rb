@@ -172,6 +172,18 @@ RSpec.describe User do
       expect(member.reload.policies_owed).to be_empty
     end
 
+    it "records nothing for the code of conduct while it is off" do
+      conduct_required(false)
+      add_content_policy
+      publish_content
+      member = create(:user)
+
+      answers = [ { "code_of_conduct" => 0 }, { "code_of_conduct" => 0, "content" => 1 } ].map { member.agree_to!(it) }
+
+      expect(answers).to eq([ false, true ])
+      expect(dates_agreed_by(member)).to match([ nil, be_present ])
+    end
+
     it "answers false when nothing was agreed to" do
       conduct_required
       member = create(:user)

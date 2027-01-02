@@ -78,4 +78,16 @@ RSpec.describe RequiresAgreement, type: :controller do
 
     expect(response).to have_http_status(:ok)
   end
+
+  it "has them finish onboarding first, on such a page too, once a policy asks somebody, whoever agreed" do
+    conduct_required(false)
+    add_content_policy
+    publish_content
+    allow(TenancyConfig).to receive(:none?).and_return(true)
+    sign_in_someone(onboarded_at: nil, content_policy_accepted_at: Time.current)
+
+    get :show, params: { id: 1 }
+
+    expect(response).to redirect_to(onboarding_path)
+  end
 end
