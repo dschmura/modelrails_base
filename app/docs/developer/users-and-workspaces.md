@@ -114,9 +114,10 @@ the words, a "Last updated" date, an "I agree" button and "Sign out
 instead", without the app's navigation. Agreeing records the time on the
 person's account and takes them to their usual home.
 
-The words stay readable at the same address afterwards. The footer's Policies
-link leads to `/policies`, which lists them with every other policy. Visitors who aren't signed in can read it too, so
-someone can see what they would be agreeing to before they sign up.
+The words stay readable at the same address afterwards. The footer's "All
+policies" link leads to `/policies`, which lists them with every other policy.
+Visitors who aren't signed in can read it too, so someone can see what they would
+be agreeing to before they sign up.
 
 - **Make the words yours before you turn it on.** An operator edits them in the
   browser, under [Policies](/docs/developer/operations#editing-a-policy) in the
