@@ -480,12 +480,15 @@ To add a cookie:
 2. Write its words for readers under `cookie_list.cookies` in
    `config/locales/en/cookie_list.en.yml`: `purpose`, `lasts` (`%{time}` stands for
    the length) and `refusal`. A cookie people can refuse needs no `refusal`.
-3. Add its row to the table above, and its name to
+3. Add its row to the table above.
+4. Add a line with its name and category, such as `_visits: :analytics`, to the list in
    `spec/initializers/cookie_classification_spec.rb`.
+5. If code makes the name, as in `cookies[name] = 1`, add the file and the name to
+   `names_made_by_code` in `spec/code_smells/cookies_are_classified_spec.rb`.
 
-`spec/code_smells/cookies_are_classified_spec.rb` reads the app's source and its
-gems' engines, and fails on an unlisted cookie written in the usual ways. Its
-opening comment names the ways it can't see.
+That last spec reads the app's source and its gems' engines, and fails on an
+unlisted cookie written in the usual ways. Its opening comment names the ways it
+can't see.
 
 ### Password Security
 
