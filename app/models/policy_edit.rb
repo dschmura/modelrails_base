@@ -43,7 +43,7 @@ class PolicyEdit
     end
 
     # A form sends no choice for it then, and its digest still shows that it was there.
-    def may_be_unpicked? = described.starting_choice.nil?
+    def may_be_unpicked? = described.choices.many?
 
     def unpicked? = choice.nil?
 

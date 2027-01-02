@@ -634,6 +634,18 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.sole.sections.pluck("choice")).to eq(%w[ask sixteen standard])
     end
 
+    it "leaves every wording unpicked when none was sent, as after recovering a draft whose wording is gone" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      sent = fill_wordings(open_form("cookies"), age: "sixteen").except("policy_edit[sections_attributes][use][choice]")
+
+      page = send_form(sent, to: operations_policy_versions_path("cookies"))
+
+      expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.no_choice", heading: wordings_words(:use)) ])
+      expect(page).to have_css("#policy_edit_use_section input[type=radio]:not([checked])", count: 3)
+      expect(PolicyVersion.count).to eq(0)
+    end
+
     it "refuses a wording the section doesn't have" do
       add_policy_with_wordings
       sign_in_agreed_operator

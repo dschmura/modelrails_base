@@ -526,13 +526,22 @@ RSpec.describe PolicyEdit do
       expect(fields).to eq(%w[age_section leaving_section])
     end
 
-    it "is still said to be new when only a section that always sends its choice sent none" do
+    it "has to be picked again when the form sent none, even where the first is picked to start with" do
       add_policy_with_wordings
-      edit = send_wordings(wordings_edit, age: { choice: "sixteen" })
-      edit.sections_attributes = { "use" => { "digest" => "x" }, "age" => { "choice" => "sixteen", "digest" => section_in(edit, "age").digest },
-                                   "leaving" => { "choice" => "standard", "digest" => section_in(edit, "leaving").digest } }
 
-      expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("not_seen", heading: wordings_words("use")), "use_section" ] ])
+      edit = send_wordings(wordings_edit, use: {}, age: { choice: "sixteen" })
+
+      expect(section_in(edit, "use").choice).to be_nil
+      expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("no_choice", heading: wordings_words("use")), "use_section" ] ])
+    end
+
+    it "is the only kind that can be left without a choice: one wording sent without it still counts as new" do
+      add_policy_with_wordings
+
+      edit = send_wordings(wordings_edit, age: { choice: "sixteen" }, leaving: {})
+
+      expect(section_in(edit, "leaving").choice).to eq("standard")
+      expect(mistakes_in(edit, :publish)).to eq([ [ :base, message("not_seen", heading: wordings_words("leaving")), "leaving_section" ] ])
     end
 
     it "needs no pick while it is switched off, and opens without one again" do
@@ -554,11 +563,11 @@ RSpec.describe PolicyEdit do
       expect(edit.to_version.sections.second).to include("choice" => "own", "html" => "<p>Any age.</p>")
     end
 
-    it "refuses a choice that is another section's, and none where one is always picked" do
+    it "refuses a choice that is another section's, and none where there is only one wording" do
       add_policy_with_wordings
       use, age, leaving = wordings_edit.sections
 
-      [ [ use, "sixteen" ], [ use, "standard" ], [ use, nil ], [ age, "" ], [ leaving, "ask" ] ].each do |section, choice|
+      [ [ use, "sixteen" ], [ use, "standard" ], [ age, "" ], [ leaving, "ask" ], [ leaving, nil ] ].each do |section, choice|
         expect { section.choice = choice }.to raise_error(ArgumentError), "#{section.key} took #{choice.inspect}"
       end
     end
