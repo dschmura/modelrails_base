@@ -351,7 +351,8 @@ open until then.
 
 If the bad version asked everyone to agree again, "Don't ask anyone again"
 doesn't undo that. People who haven't agreed since are still asked, now to the
-new version. For the content policy, "Stop asking people to agree" does, for everyone.
+new version. For the content policy you can choose "Stop asking people to agree",
+but then nobody is asked, newcomers included.
 
 ### Removing something private
 

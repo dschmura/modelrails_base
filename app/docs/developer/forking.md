@@ -586,8 +586,8 @@ People agree on one page, `/policies/agreement`, to every policy they still owe.
   too, even if they agreed. That was already so with `CODE_OF_CONDUCT` on. A page
   they must reach calls [`skip_onboarding_requirement`](onboarding#when-it-triggers).
 - **Your default language isn't English.** Translate `policy_agreements.*`,
-  `policy_documents.agreement.*`, `privacy_policy.account.agreed` and the new keys under `policy_documents.policy_edit`
-  and `operations.policies`.
+  `policy_documents.agreement.*`, `privacy_policy.account.agreed` and the new keys
+  under `policy_documents.policy_edit` and `operations.policies`.
 
 ### Your own content policy
 
