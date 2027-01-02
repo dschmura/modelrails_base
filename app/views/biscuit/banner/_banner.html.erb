@@ -26,6 +26,7 @@
     gem's own JS (`reopen()` → `this.bannerTarget.hidden = false`) correctly
     un-hide it later, because JS is toggling the same attribute CSS isn't
     fighting over. -%>
+<% if CookieList.optional? %>
 <div data-controller="biscuit"
      data-biscuit-position-value="<%= Biscuit.configuration.position %>"
      data-biscuit-csrf-token-value="<%= form_authenticity_token %>"
@@ -142,3 +143,4 @@
 </button>
 
 </div>
+<% end %>

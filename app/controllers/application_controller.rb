@@ -12,6 +12,8 @@ class ApplicationController < ActionController::Base
 
   stale_when_importmap_changes
 
+  before_action :delete_unused_consent_cookie
+
   # Authenticated HTML must not be written to shared caches or the browser's
   # disk cache — it now carries the form-draft key meta (spec: key-surface
   # hardening). Trade-off accepted: this defeats HTML ETag revalidation for
@@ -48,6 +50,14 @@ class ApplicationController < ActionController::Base
   end
 
   private
+
+  # A yes to nothing must not count as a yes to an optional cookie the app adds later.
+  def delete_unused_consent_cookie
+    return if CookieList.optional?
+
+    biscuit = Biscuit.configuration
+    cookies.delete(biscuit.cookie_name, path: biscuit.cookie_path, domain: biscuit.cookie_domain)
+  end
 
   def require_code_of_conduct
     return unless Rails.configuration.x.code_of_conduct.required

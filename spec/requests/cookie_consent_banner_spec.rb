@@ -1,6 +1,91 @@
 require "rails_helper"
 
 RSpec.describe "Cookie consent banner", type: :request do
+  def save_consent
+    cookies[Biscuit.configuration.cookie_name] =
+      Biscuit::Consent.build_value(analytics: true, marketing: false, preferences: true).to_json
+  end
+
+  def saved_consent = cookies[Biscuit.configuration.cookie_name]
+
+  describe "where it shows" do
+    def consent_controls
+      html = Capybara.string(response.body)
+      {
+        banner: html.has_css?("[data-controller~='biscuit']", visible: :all),
+        dialog: html.has_css?("[role='dialog'][aria-label='#{I18n.t("biscuit.banner.aria_label")}']", visible: :all),
+        settings: html.find("footer").has_button?(I18n.t("footer.cookie_settings"))
+      }
+    end
+
+    { "an app page" => "/session/new", "a docs page" => "/docs" }.each do |kind, path|
+      it "is nowhere on #{kind} for a visitor while there is nothing to refuse" do
+        get path
+
+        expect(consent_controls).to eq(banner: false, dialog: false, settings: false)
+      end
+
+      it "is on #{kind} for a visitor once there is a cookie to refuse" do
+        list_optional_cookie
+
+        get path
+
+        expect(consent_controls).to eq(banner: true, dialog: true, settings: true)
+      end
+    end
+
+    { "an app page" => "/settings/sessions", "a docs page" => "/docs" }.each do |kind, path|
+      it "is nowhere on #{kind} for someone signed in while there is nothing to refuse" do
+        sign_in(create(:user))
+
+        get path
+
+        expect(consent_controls).to eq(banner: false, dialog: false, settings: false)
+      end
+
+      it "is on #{kind} for someone signed in once there is a cookie to refuse" do
+        list_optional_cookie
+        sign_in(create(:user))
+
+        get path
+
+        expect(consent_controls).to eq(banner: true, dialog: true, settings: true)
+      end
+    end
+  end
+
+  describe "an answer saved earlier" do
+    { "an app page" => "/session/new", "a docs page" => "/docs" }.each do |kind, path|
+      it "is deleted by #{kind} while there is nothing to refuse" do
+        save_consent
+
+        get path
+
+        expect(saved_consent).to be_blank
+      end
+
+      it "is kept by #{kind} while there is a cookie to refuse" do
+        list_optional_cookie
+        save_consent
+        answer = saved_consent
+
+        get path
+
+        expect(saved_consent).to eq(answer)
+      end
+    end
+
+    it "is deleted from the domain the app shares it on, when a page still open sends one" do
+      allow(Biscuit.configuration).to receive(:cookie_domain).and_return("example.com")
+      post "/biscuit/consent", params: { categories: { analytics: true } }, as: :json
+      expect(saved_consent).to be_present
+
+      get "/session/new"
+
+      expect(saved_consent).to be_blank
+    end
+  end
+
   describe "first visit (no consent given)" do
     it "emphasizes Reject non-essential as primary and Accept all as secondary" do
       list_optional_cookie
@@ -43,11 +128,6 @@ RSpec.describe "Cookie consent banner", type: :request do
   end
 
   describe "manage mode (reopened after consent was already given)" do
-    def save_consent
-      cookies[Biscuit.configuration.cookie_name] =
-        Biscuit::Consent.build_value(analytics: true, marketing: false, preferences: true).to_json
-    end
-
     it "drops the accept/reject/manage shortcuts, showing only checkboxes + Save" do
       list_optional_cookie
       save_consent
