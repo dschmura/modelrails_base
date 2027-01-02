@@ -132,7 +132,7 @@ RSpec.describe "The form for editing a policy", type: :view do
 
       offered = hints(show)
 
-      PolicyFacts.current.except("deleted_after", "backups_kept").each do |name, value|
+      PolicyFacts.current.except(*PolicyFacts::TIMES).each do |name, value|
         expect(offered).to all(include(words("becomes", marker: "{#{name}}", phrase: value)))
       end
     end
