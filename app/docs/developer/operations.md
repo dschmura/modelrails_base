@@ -250,21 +250,26 @@ before you publish.
 - **The privacy policy** also asks how long deleted things are kept, under
   "Deleted things". If you write your own words there, the page says the time on a
   line beside them. After you shorten the time, the page adds a line such as
-  "Anything deleted before March 2, 2027 at 9:15 AM UTC is kept for 90 days, as
-  promised then." It goes once nothing deleted before then can be left. The
-  preview doesn't show it. Its last two sections are promises, which the editor
-  says beside each. People see them only once you publish, and then you have to
-  keep them. The one on closing an account is there only while
+  "Anything deleted before March 2, 2027 at 9:15 AM UTC is kept for 90 days,
+  unless the project or workspace it is in is deleted too." It goes once nothing
+  deleted before then can be left. The preview doesn't show it. If you switch that
+  section off, the time you choose still counts, but the page says none of this.
+  The policy's last two sections are promises, which the editor says beside each.
+  People see them only once you publish, and then you have to keep them. The one on closing an account is there only while
   `OPERATOR_CONTACT` is set. Lines on password checks and on backups kept with a
   storage service are there only while your app uses those. Publish again after
-  you turn one on or off.
+  any change of backups, how long they are kept, passwords or `OPERATOR_CONTACT`:
+  until you do, a published version says what was true before. The Policies page
+  says what to read again. In a section you wrote yourself it notices only the
+  names in braces, such as `{backups_kept}`, so read those sections yourself.
 
 The standard wording is a starting point, not legal advice.
 
-An update can change the standard wording or your app's list of sections. When you
-edit the current version, the editor then names each section that no longer matches
-it, so you can read it before you publish. A section dropped from the list is left out at the
-next publish, even if its words were your own; they stay in the history.
+An update can change the standard wording or your app's list of sections. The
+Policies page then names each section that no longer matches the current version,
+and so does the editor, so you can read it before you publish. A section dropped
+from the list is left out at the next publish, even if its words were your own;
+they stay in the history.
 
 What publishing does:
 
@@ -279,9 +284,10 @@ What publishing does:
   contact address it showed. Those pages don't say who published; the
   operators' history does.
 - **The sections stay as they read that day.** A later change to the locale files,
-  the app's name or `OPERATOR_CONTACT` reaches them when you publish again.
-  If the current version mentions the name or the contact and it has changed
-  since, the Policies page says so.
+  the app's name or any setting a policy describes reaches them when you publish
+  again. Until then the Policies page says what has changed: the name or the
+  contact, if the current version mentions it, and the sections to read again
+  after any other change, such as backups, their days or passwords.
 - **The activity ledger gets a row** saying who published which version.
 
 The words the template adds for policies, such as "Last updated", are in
