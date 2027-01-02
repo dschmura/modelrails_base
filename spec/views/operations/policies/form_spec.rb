@@ -228,6 +228,20 @@ RSpec.describe "The form for editing a policy", type: :view do
       expect(described.map(&:text)).to eq([ "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}", "Use <b>bold</b> words." ])
     end
 
+    it "says nothing beside one whose words are about something the app doesn't have" do
+      add_policy_with_wordings
+      described = PolicyDocument.find("cookies")
+      wordings = described.sections.first.wordings.merge("ask" => {
+        "label" => "wordings_policy_words.ask", "paragraphs" => [ { "needs" => "no_operator_contact", "words" => "wordings_policy_words.ask_text" } ]
+      })
+      allow(described).to receive(:sections).and_return([ described.sections.first.with(wordings: wordings) ])
+      allow(Operator).to receive(:contact).and_return("help@example.com")
+
+      page = show(PolicyEdit.start(described))
+
+      expect(choices_in(section(page, "use")).map(&:last)).to eq([ "#{wordings_words(:app_only_text)} #{wordings_words(:app_only_more)}", nil, nil ])
+    end
+
     it "looks as it always did where there is only one" do
       leaving = section(show_wordings, "leaving")
 
