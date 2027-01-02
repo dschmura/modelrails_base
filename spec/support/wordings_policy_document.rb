@@ -28,7 +28,7 @@ module WordingsPolicyDocument
   def wordings_description(options)
     { "title" => "wordings_policy_words.title", **options.stringify_keys, "sections" => {
       "use" => { "heading" => "wordings_policy_words.use", "wordings" => {
-        "app_only" => wording("app_only", "app_only_text", "app_only_more"), "ask" => wording("ask", "ask_text")
+        "app_only" => wording("app_only", "app_only_text").merge("list" => [ "wordings_policy_words.app_only_more" ]), "ask" => wording("ask", "ask_text")
       } },
       "age" => { "heading" => "wordings_policy_words.age", "pick" => true, "note" => "wordings_policy_words.age_note", "wordings" => {
         "thirteen" => wording("thirteen", "thirteen_text"), "sixteen" => wording("sixteen", "sixteen_text")

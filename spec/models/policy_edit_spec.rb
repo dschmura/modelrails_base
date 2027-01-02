@@ -458,7 +458,7 @@ RSpec.describe PolicyEdit do
       expect(sections.map(&:choice)).to eq([ "app_only", nil, "standard" ])
       expect(sections.map(&:choices)).to eq([ %w[app_only ask own], %w[thirteen sixteen own], %w[standard own] ])
       expect(sections.map(&:own_text)).to eq([
-        "<p>We store what you post.</p><p>Nothing else.</p>", "<p>Be at least 13 to use {app_name}.</p>", "<p>What you posted stays.</p>"
+        "<p>We store what you post.</p><ul><li>Nothing else.</li></ul>", "<p>Be at least 13 to use {app_name}.</p>", "<p>What you posted stays.</p>"
       ])
       expect(section_in(wordings_edit, "use").standard_source("ask")).to eq("<p>{app_name} asks you first.</p>")
     end

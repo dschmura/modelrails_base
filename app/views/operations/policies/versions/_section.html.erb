@@ -7,7 +7,9 @@
    end %>
 <% wordings = section.choices.to_h { |choice| [ choice, section.label(choice) ] } %>
 <% several = wordings.values.any? %>
-<div class="rounded-lg border border-border p-4 sm:p-6">
+<% starts = { controller: "policy-wording", action: "change->policy-wording#choose turbo:morph-element->policy-wording#remember",
+              policy_wording_words_value: section.choices.without("own").index_with { |choice| section.standard_source(choice) } } if several %>
+<%= tag.div class: "rounded-lg border border-border p-4 sm:p-6", data: starts do %>
   <%= ui :fieldset, id: "#{id}_section", class: "group/section scroll-mt-28 rounded-sm focus-ring", tabindex: "-1", error: error,
         legend: tag.h2(section.heading, lang: I18n.default_locale, class: "text-xl") do %>
     <%# A draft must not bring back an older one: what counts is the wording this page shows. %>
@@ -53,4 +55,4 @@
       <% end %>
     </div>
   <% end %>
-</div>
+<% end %>
