@@ -249,6 +249,7 @@ en:
         # _html: %{date} carries a <time> element.
         current_html: "Version %{number}, %{date}, by %{name}"
         standard: "Standard wording, not reviewed yet"
+        unpublished: "Not published, so nobody sees it"
         hidden: "People don't see this, because CODE_OF_CONDUCT is off"
         changed: "Something this policy mentions has changed: %{names}"
         edit: "Edit"

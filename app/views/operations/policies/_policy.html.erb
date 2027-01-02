@@ -15,7 +15,7 @@
             date: tag.time(l(published_on, format: :long), datetime: published_on.iso8601),
             name: version.publisher_name.presence || t("operations.policies.no_name")) %>
     <% else %>
-      <%= t("operations.policies.policy.standard") %>
+      <%= document.hidden_until_published? ? t("operations.policies.policy.unpublished") : t("operations.policies.policy.standard") %>
     <% end %>
   </p>
   <% unless document.available? %>
