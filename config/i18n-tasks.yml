@@ -37,6 +37,7 @@ data:
     - ['authentication_mailer.*', 'config/locales/%{locale}/mailers.%{locale}.yml']
     - ['clientside.*', 'config/locales/%{locale}/clientside.%{locale}.yml']
     - ['cookie_consent.*', 'config/locales/%{locale}/cookie_consent.%{locale}.yml']
+    - ['cookie_list.*', 'config/locales/%{locale}/cookie_list.%{locale}.yml']
     - ['direct_uploads.*', 'config/locales/%{locale}/direct_uploads.%{locale}.yml']
     - ['email_verification_resends.*', 'config/locales/%{locale}/account.%{locale}.yml']
     - ['email_verifications.show.*', 'config/locales/%{locale}/email_verifications.%{locale}.yml']
@@ -219,6 +220,8 @@ ignore_unused:
   - code_of_conduct.*
   - privacy_policy.*
   - code_of_conducts.show.lede
+  # Looked up by CookieList from each cookie's `words:`; cookie_list_spec reads every one.
+  - cookie_list.*
   # Resolved dynamically at runtime, so no static call site exists.
   - notification_mailer.digest.subject.*
   # Rendered via t(error.i18n_key) — each Passkeys::Error subclass derives its

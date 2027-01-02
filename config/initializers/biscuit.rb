@@ -1,19 +1,46 @@
 # frozen_string_literal: true
 
-# Every cookie people can get here, and why it needs consent or doesn't: /docs/developer/security (Cookie classification).
-# After boot, because Rails names its own session cookie late.
+# Every cookie people can get here, and how to add one: /docs/developer/security (Cookie classification).
+# After boot, because Rails names its own session cookie late. A length someone can change is read when asked for.
 Rails.application.config.after_initialize do
   Rails.application.config.cookie_classification = {
-    session_id: { category: :necessary, reason: "authentication session" },
+    session_id: {
+      category: :necessary,
+      reason: "authentication session",
+      words: "session_id",
+      lasts: -> { Session.absolute_timeout }
+    },
     Rails.application.config.session_options[:key].to_sym => {
       category: :necessary,
       reason: "Rails' encrypted session cookie: CSRF token, flash messages, and short-lived flow " \
-              "state (pending join/invitation tokens, post-auth redirect target)"
+              "state (pending join/invitation tokens, post-auth redirect target)",
+      words: "rails_session",
+      lasts: nil
     },
-    biscuit_consent: { category: :necessary, reason: "the consent record itself" },
-    theme: { category: :necessary, reason: "display choice made through a control; no identifier; first-party" },
-    sidebar_collapsed: { category: :necessary, reason: "layout choice made through a control; no identifier; first-party" },
-    markdowndocs_mode: { category: :necessary, reason: "choice of help pages made through a control; no identifier; first-party" }
+    biscuit_consent: {
+      category: :necessary,
+      reason: "the consent record itself",
+      words: "biscuit_consent",
+      lasts: -> { Biscuit.configuration.cookie_expires_days.days }
+    },
+    theme: {
+      category: :necessary,
+      reason: "display choice made through a control; no identifier; first-party",
+      words: "theme",
+      lasts: 1.year
+    },
+    sidebar_collapsed: {
+      category: :necessary,
+      reason: "layout choice made through a control; no identifier; first-party",
+      words: "sidebar_collapsed",
+      lasts: 1.year
+    },
+    markdowndocs_mode: {
+      category: :necessary,
+      reason: "choice of help pages made through a control; no identifier; first-party",
+      words: "markdowndocs_mode",
+      lasts: 1.year
+    }
   }.freeze
 end
 
