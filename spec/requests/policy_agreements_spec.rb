@@ -117,4 +117,112 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       expect(response).to have_http_status(:ok)
     end
   end
+
+  describe "agreeing" do
+    def agree_to(**numbers) = post(policy_agreement_path, params: { versions: numbers })
+
+    it "records each policy, and says thanks on the person's usual home" do
+      freeze_time
+      both_asked
+      member = sign_in_someone
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      expect(dates_agreed_by(member)).to eq([ Time.current, Time.current ])
+      expect(response).to redirect_to(root_path)
+      expect(flash[:notice]).to eq(I18n.t("policy_agreements.create.agreed"))
+    end
+
+    it "returns people to where they were going, when that is still known" do
+      both_asked
+      member = create(:user, password: nil)
+      get edit_settings_profile_path
+      sign_in(member)
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      expect(response).to redirect_to(edit_settings_profile_path)
+    end
+
+    it "lets them through afterwards" do
+      both_asked
+      sign_in_someone
+      agree_to(code_of_conduct: 1, content: 1)
+
+      get edit_settings_profile_path
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "records nothing when one policy changed since the page was opened" do
+      both_asked
+      member = sign_in_someone
+      publish("content", number: 2)
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      expect(response).to redirect_to(policy_agreement_path)
+      expect(response).to have_http_status(:see_other)
+      expect(dates_agreed_by(member)).to eq([ nil, nil ])
+    end
+
+    it "counts what the page showed when another policy began to ask meanwhile, and asks for that one next" do
+      both_asked
+      member = sign_in_someone
+
+      agree_to(code_of_conduct: 1)
+
+      expect(member.reload.policies_owed).to eq(%w[content])
+    end
+
+    it "thanks someone who owes nothing any more and leaves their dates, whatever number they send" do
+      both_asked
+      agreed_at = Time.current.change(usec: 0)
+      member = sign_in_someone(code_of_conduct_accepted_at: agreed_at, content_policy_accepted_at: agreed_at)
+
+      agree_to(code_of_conduct: 7, content: 7)
+
+      expect(flash[:notice]).to eq(I18n.t("policy_agreements.create.agreed"))
+      expect(dates_agreed_by(member)).to eq([ agreed_at, agreed_at ])
+    end
+
+    it "asks a visitor to sign in" do
+      both_asked
+
+      agree_to(code_of_conduct: 1, content: 1)
+
+      expect(response).to redirect_to(new_session_path)
+    end
+
+    {
+      "nothing" => {},
+      "words in place of the numbers" => { versions: "all" },
+      "a list in place of the numbers" => { versions: [ "1" ] },
+      "no numbers" => { versions: { code_of_conduct: "", content: "one" } },
+      "only other names" => { versions: { privacy: "1", made_up: "1" } },
+      "a list for a number" => { versions: { code_of_conduct: [ "1" ], content: "1" } },
+      "more names inside a number" => { versions: { code_of_conduct: { number: "1" }, content: "1" } },
+      "numbers and more" => { versions: { code_of_conduct: "1 or 2", content: "1\n2" } },
+      "a number longer than a cookie holds" => { versions: { code_of_conduct: "9" * 5000, content: "1" } }
+    }.each do |sent, params|
+      it "records nothing when it is sent #{sent}" do
+        both_asked
+        member = sign_in_someone
+
+        post policy_agreement_path, params: params
+
+        expect(response).to redirect_to(policy_agreement_path)
+        expect(dates_agreed_by(member)).to eq([ nil, nil ])
+      end
+    end
+
+    it "takes no word for the standard words" do
+      conduct_required
+      member = sign_in_someone
+
+      post policy_agreement_path, params: { versions: { code_of_conduct: "standard" } }
+
+      expect(dates_agreed_by(member)).to eq([ nil, nil ])
+    end
+  end
 end

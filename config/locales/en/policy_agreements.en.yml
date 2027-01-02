@@ -3,3 +3,5 @@ en:
     show:
       title: "Please read and agree"
       several: "There are %{count} policies to read. One button agrees to all of them."
+    create:
+      agreed: "Thanks for agreeing."
