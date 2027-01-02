@@ -600,7 +600,7 @@ RSpec.describe PolicyDocument do
 
   describe "#visible?" do
     it "needs the policy to be available, and published when it is hidden until then" do
-      require_code_of_conduct(false)
+      switch_code_of_conduct(false)
       hidden = document_from("privacy: { hidden_until_published: true, sections: {} }", key: "privacy")
       ordinary = document_from("privacy: { sections: {} }", key: "privacy")
       published = create(:policy_version)

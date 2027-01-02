@@ -188,14 +188,14 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(reads.first).not_to match(/sections|\*/)
     end
 
-    it "reads no versions while the setting is off" do
+    it "reads the versions at most once while the setting is off, for the other policies" do
       publish_with_opening("Be kind.", number: 1)
       sign_in(member_who_just_agreed)
 
       reads = reads_of_versions { open_settings(required: false) }
 
       expect(response).to have_http_status(:ok)
-      expect(reads).to be_empty
+      expect(reads.size).to be <= 1
     end
   end
 end

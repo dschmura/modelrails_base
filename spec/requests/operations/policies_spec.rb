@@ -5,7 +5,7 @@ RSpec.describe "Operations policies", type: :request do
 
   def sign_in_agreed_operator
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
-    sign_in_new_operator(code_of_conduct_accepted_at: Time.current)
+    sign_in_new_operator(code_of_conduct_accepted_at: Time.current, content_policy_accepted_at: Time.current)
   end
 
   def open_page(path)
