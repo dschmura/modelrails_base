@@ -6,20 +6,23 @@ module AgreesToPolicies
   AGREED_AT = { "code_of_conduct" => :code_of_conduct_accepted_at, "content" => :content_policy_accepted_at }.freeze
 
   class_methods do
-    # By key, the newest version of each policy that asks people to agree now. Only the code of conduct
-    # asks while nothing is published, and then its version is nil.
+    # By key, the newest version of each policy that asks people to agree now: nil for one that asks
+    # while nothing is published.
     def policies_asking
-      keys = agreeable_policies
-      return {} if keys.empty?
+      documents = agreeable_policies
+      return {} if documents.empty?
 
-      newest = PolicyVersion.newest_by_policy(keys)
-      keys.index_with { |key| newest[key] }.select { |key, version| version&.agreement_since || key == "code_of_conduct" }
+      newest = PolicyVersion.newest_by_policy(documents.map(&:key))
+      asking = documents.select { |document| newest[document.key]&.agreement_since || document.asks_before_publishing? }
+      asking.to_h { |document| [ document.key, newest[document.key] ] }
     end
 
     def agreeable_policies
-      keys = PolicyDocument.all.select { |document| document.asks_for_agreement? && document.available? }.map(&:key)
-      keys.each do |key|
-        AGREED_AT.fetch(key) { raise ArgumentError, "#{key} asks for agreement, but AgreesToPolicies::AGREED_AT names no date for it" }
+      documents = PolicyDocument.all.select { |document| document.asks_for_agreement? && document.available? }
+      documents.each do |document|
+        AGREED_AT.fetch(document.key) do |key|
+          raise ArgumentError, "#{key} asks for agreement, but AgreesToPolicies::AGREED_AT names no date for it"
+        end
       end
     end
 
@@ -36,7 +39,7 @@ module AgreesToPolicies
   # Takes { "code_of_conduct" => 2 }, where 0 is the standard wording. False, with nothing saved, unless every number is current.
   # The uncached read takes the write lock, so no version can come out between it and the save.
   def agree_to!(numbers)
-    numbers = numbers.slice(*self.class.agreeable_policies)
+    numbers = numbers.slice(*self.class.agreeable_policies.map(&:key))
     return false if numbers.empty?
 
     transaction do
@@ -54,8 +57,8 @@ module AgreesToPolicies
   def accepted_code_of_conduct?
     return false unless code_of_conduct_accepted_at
 
-    _number, since = PolicyVersion.agreement_in_force("code_of_conduct")
-    since ? code_of_conduct_accepted_at >= since : accepted_standard_code_of_conduct?
+    newest = PolicyVersion.newest_by_policy(%w[code_of_conduct])
+    !owes?("code_of_conduct", newest["code_of_conduct"])
   end
 
   # False, with nothing saved, when version_number isn't the current one; 0 is the standard wording.

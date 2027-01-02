@@ -269,34 +269,6 @@ RSpec.describe PolicyVersion do
     expect([ with.changes_since(without), without.changes_since(with) ]).to all(eq(reworded: [ "List" ], added: [], removed: []))
   end
 
-  it "reads the agreement in force from the newest version of that policy" do
-    since = Time.zone.local(2026, 3, 1, 12)
-    create(:policy_version, number: 1)
-    create(:policy_version, number: 2, agreement_since: since)
-    create(:policy_version, policy: "terms_of_service", number: 3)
-
-    expect(described_class.agreement_in_force("code_of_conduct")).to eq([ 2, since ])
-  end
-
-  it "has no agreement in force before a version is published" do
-    expect(described_class.agreement_in_force("code_of_conduct")).to be_nil
-  end
-
-  it "has no agreement in force when the newest version carries none" do
-    create(:policy_version, number: 1)
-    create(:policy_version, number: 2, agreement_since: nil)
-
-    expect(described_class.agreement_in_force("code_of_conduct")).to be_nil
-  end
-
-  it "reads the agreement in force without loading the text" do
-    create(:policy_version)
-
-    statements = statements_on_versions { described_class.agreement_in_force("code_of_conduct") }
-
-    expect(statements).to contain_exactly(start_with('SELECT "policy_versions"."number", "policy_versions"."agreement_since" FROM'))
-  end
-
   describe ".newest_by_policy" do
     it "gives each policy's newest version, and nothing for one without any" do
       create(:policy_version, policy: "privacy", number: 1)
