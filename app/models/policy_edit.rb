@@ -11,34 +11,41 @@ class PolicyEdit
     include ActiveModel::Model
     include ActiveModel::Attributes
 
-    CHOICES = %w[standard own].freeze
     LONGEST_TEXT = 50_000
 
-    attribute :choice, :string, default: "standard"
+    attribute :choice, :string
     attribute :own_text, :string
     attribute :included, :boolean, default: true
 
     attr_accessor :described, :edit, :left_out, :reworded, :published
-    delegate :key, :heading, :setting, :table, :promise?, to: :described
+    delegate :key, :heading, :setting, :table, :promise?, :label, :note, to: :described
 
     # What the current version switched off stays off, so an older one doesn't bring its promise back unseen.
     def self.start(described, earlier, current)
       included = [ earlier, current ].compact.all? { |section| section["included"] }
       published = current.present? && current["included"]
-      return new(described: described, own_text: described.source, included: included, published: published) unless earlier
-
-      own_text = earlier["choice"] == "own" ? earlier["source"] : described.source
-      new(described: described, choice: earlier["choice"], own_text: own_text, included: included, published: published)
+      # A section switched off before anyone picked its wording was stored without a choice.
+      choice = earlier&.dig("choice") || described.starting_choice
+      choice = "own" unless choice.nil? || described.choices.include?(choice)
+      own_text = choice == "own" ? earlier["source"] : described.source(choice)
+      new(described: described, choice: choice, own_text: own_text, included: included, published: published)
     end
+
+    def choices = [ *described.choices, "own" ]
 
     # People don't see it now, so nobody is held to it yet.
     def new_promise? = promise? && !published
 
     def choice=(value)
-      raise ArgumentError, "no such choice: #{value.inspect}" unless CHOICES.include?(value.to_s)
+      raise ArgumentError, "no such choice: #{value.inspect}" unless choices.include?(value) || (value.nil? && may_be_unpicked?)
 
       super
     end
+
+    # A form sends no choice for it then, and its digest still shows that it was there.
+    def may_be_unpicked? = described.choices.many?
+
+    def unpicked? = choice.nil?
 
     def own? = choice == "own"
 
@@ -47,12 +54,17 @@ class PolicyEdit
 
     def too_long? = source.length > LONGEST_TEXT
 
-    # Tells whether the standard wording still reads as it did when a form showed it.
-    def digest = Digest::SHA256.hexdigest([ heading, PolicyText.new(described.source).to_html ].to_json)
+    # Tells whether every ready-made wording still reads as it did when a form showed it.
+    def digest
+      facts = PolicyFacts.current
+      wordings = described.choices.map { |choice| PolicyText.new(described.source(choice), facts: facts).to_html }
+      Digest::SHA256.hexdigest([ heading, *wordings ].to_json)
+    end
 
     def source = own? ? own_text.to_s : standard_source
 
-    def standard_source = described.source(**edit.chosen)
+    # The first wording while none is picked, or while the words are our own.
+    def standard_source(wording = choice) = described.source(wording.presence_in(described.choices), **edit.chosen)
 
     # Our own words start as the standard ones, which the time chosen afterwards can contradict.
     def about_another_time?
@@ -77,7 +89,7 @@ class PolicyEdit
 
   attr_accessor :document, :sections, :from_earlier
 
-  validate :some_section_is_shown, :time_is_chosen, :own_texts_can_be_used
+  validate :some_section_is_shown, :time_is_chosen, :wordings_are_picked, :own_texts_can_be_used
   validate :every_section_was_sent, :standard_wording_was_shown, :own_texts_match_the_time, :forever_has_a_reason, :note_says_what_changed, :agreement_is_chosen, :stored_times_can_be_read, :nobody_published_since, on: :publish
 
   def self.start(document, from: nil)
@@ -95,6 +107,7 @@ class PolicyEdit
     sent = attributes.to_h.with_indifferent_access
     sections.each do |section|
       fields = sent.fetch(section.key, {})
+      fields = fields.reverse_merge(choice: nil) if section.may_be_unpicked? && fields.key?(:digest)
       section.assign_attributes(
         **fields.slice(:choice, :own_text, :included), left_out: !fields.key?(:choice), reworded: fields[:digest] != section.digest
       )
@@ -126,11 +139,14 @@ class PolicyEdit
 
   # What the editor says can be written in this policy. Any other name still works in it.
   def offered_facts
-    described = document.sections.flat_map { |section| [ section.setting, section.needs, *section.source.scan(PolicyText::MARKER).flatten ] }
+    described = document.sections.flat_map { |section| [ section.setting, section.needs, *section.choices.flat_map { section.source(it).scan(PolicyText::MARKER).flatten } ] }
     facts.except(*(PolicyFacts::TIMES - described))
   end
 
   def first? = based_on.to_i.zero?
+
+  # False until people are asked to agree for the first time. The code of conduct asks before anything is published.
+  def asks_again? = document.asks_before_publishing? || read_current&.agreement_since.present?
 
   def stale? = newer_version.present?
 
@@ -203,7 +219,7 @@ class PolicyEdit
     return unless document.asks_for_agreement?
     return now if agreement == "everyone"
 
-    current&.agreement_since || standard_agreement_since(now)
+    current&.agreement_since || (standard_agreement_since(now) if document.asks_before_publishing?)
   end
 
   # A date still ahead would ask everyone again, so every agreement counts instead.
@@ -226,6 +242,13 @@ class PolicyEdit
 
   def some_section_is_shown
     errors.add(:base, I18n.t("policy_documents.policy_edit.no_sections")) if sections.none?(&:shown?)
+  end
+
+  def wordings_are_picked
+    sections.select { |section| section.unpicked? && section.shown? }.each do |section|
+      message = I18n.t("policy_documents.policy_edit.no_choice", heading: section.heading)
+      errors.add(:base, message, field: "#{section.key}_section")
+    end
   end
 
   def own_texts_can_be_used

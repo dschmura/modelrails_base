@@ -63,6 +63,18 @@ RSpec.describe "How operators see a policy in their list", type: :view do
       expect(page).to have_no_css("time")
     end
 
+    it "says nobody sees a policy that stays hidden until it is published, and no more once it is" do
+      add_content_policy(hidden_until_published: true)
+      said_of = ->(version) { Capybara.string(render("operations/policies/policy", document: PolicyDocument.find("content"), version: version)).all("p").map { it.text.squish } }
+
+      unpublished = said_of.(nil)
+      published = said_of.(publish(policy: "content"))
+
+      expect(unpublished).to eq([ words("policy.unpublished") ])
+      expect(published).to be_present
+      expect(published).not_to include(words("policy.unpublished"), words("policy.standard"))
+    end
+
     it "says people don't see the standard wording while the setting is off" do
       page = show(nil, required: false)
 

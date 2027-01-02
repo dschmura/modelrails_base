@@ -97,4 +97,51 @@ RSpec.describe "Code smell: locale values use the vocabulary placeholders" do
       )
     end
   end
+
+  describe "an article before a placeholder" do
+    def articles_in(path)
+      article = /\ban?\s+%\{(?:#{Vocabulary.tokens.keys.join("|")})\}/i
+      values_in(YAML.safe_load_file(path)).filter_map do |key, value|
+        "#{path.basename}  #{key}: #{value.strip[0, 80]}" if value.match?(article)
+      end
+    end
+
+    def values_in(node, key = nil)
+      case node
+      when Hash then node.flat_map { |name, child| values_in(child, [ key, name ].compact.join(".")) }
+      when Array then node.flat_map { |child| values_in(child, key) }
+      when String then [ [ key, node ] ]
+      else []
+      end
+    end
+
+    it "is never \"a\" or \"an\", which an app's own noun can make wrong" do
+      paths = Dir.glob(Rails.root.join("config/locales/**/{en,*.en}.yml")).map { |file| Pathname.new(file) }
+
+      offenders = paths.reject { |path| fork_owned.include?(path.basename.to_s) }.flat_map { |path| articles_in(path) }
+
+      expect(offenders).to be_empty, <<~MSG
+        An "a" or "an" stands right before a noun an app can rename, so "a %{workspace}" reads "a organization" there:
+
+          #{offenders.join("\n  ")}
+
+        Fix: word the sentence without the article, as in "stays in its %{workspace}" or "deleted %{projects}".
+        Read: /docs/developer/i18n (Vocabulary).
+      MSG
+    end
+
+    it "is found before every placeholder, in either case, and nowhere else" do
+      Dir.mktmpdir do |dir|
+        path = Pathname.new(dir).join("probe.en.yml")
+        bad = Vocabulary.tokens.keys.flat_map { |token| [ "In a %{#{token}}.", "An %{#{token}}" ] } + [ "Put it in a\n%{project}" ]
+        fine = [ "The %{workspace}", "A new %{project}", "a %{count}", "data %{workspace}", "a %{workspace_name}" ]
+        path.write({ "en" => { "bad" => bad, "fine" => fine } }.to_yaml)
+
+        found = articles_in(path)
+
+        expect(found.size).to eq(bad.size)
+        expect(found).to all(start_with("probe.en.yml  en.bad: "))
+      end
+    end
+  end
 end

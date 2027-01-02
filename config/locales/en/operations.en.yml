@@ -249,6 +249,7 @@ en:
         # _html: %{date} carries a <time> element.
         current_html: "Version %{number}, %{date}, by %{name}"
         standard: "Standard wording, not reviewed yet"
+        unpublished: "Not published, so nobody sees it"
         hidden: "People don't see this, because CODE_OF_CONDUCT is off"
         changed: "Something this policy mentions has changed: %{names}"
         edit: "Edit"
@@ -262,7 +263,7 @@ en:
         read_again_html: "The app has changed since this version was published. Edit it to read these sections again: %{names}"
         section_html: "“%{heading}”"
       form:
-        advice: "For each section, keep the standard wording or write your own. The standard wording is a starting point, not legal advice."
+        advice: "For each section, use a ready-made wording or write your own. Ready-made wordings are a starting point, not legal advice."
         # What the app would change even if the operator typed nothing.
         differs:
           title: "Read this before you publish"
@@ -280,6 +281,8 @@ en:
         left_out: "You can write %{marker}, but it is empty now, so any paragraph or list item that mentions it is left out."
         included: "Include this section"
         table: "This table comes from the app, so it can't be edited here."
+        # Said once for a whole policy, in place of the line below.
+        hidden: "People don't see this page until you publish it. Most of it is promises, and then you have to keep them."
         promise: "This is a promise. People see it only once you publish it, and then you have to keep it."
         kept:
           label: "When deleted things are removed for good"
@@ -304,6 +307,13 @@ en:
           everyone_hint: "For a change in the rules. People are asked the next time they use the app."
           nobody: "Don't ask anyone again"
           nobody_hint: "People who already agreed aren't asked. Anyone who hasn't agreed still is."
+        # Until people are asked for the first time.
+        first_agreement:
+          heading: "Do people have to agree to this?"
+          everyone: "Ask everyone to agree"
+          everyone_hint: "People are asked the next time they use the app, and newcomers when they first sign in."
+          nobody: "Don't ask anyone"
+          nobody_hint: "People can read it, and nobody has to agree."
         note: "What changed? Everyone can read this."
         note_hint: "One short sentence, such as “Added a rule about photos.”"
         stays: "Anyone can read what you publish. Every published version stays public in the history, with its note and any contact address it showed, and you can't change or delete it."
@@ -319,7 +329,7 @@ en:
         new:
           title: "Edit: %{title}"
           title_html: "Edit: %{title}"
-          from: "This form started from version %{number}. Sections that used the standard wording then start with today's. Sections the app no longer lists are left out."
+          from: "This form started from version %{number}. Sections that used a ready-made wording then start with today's version of it. Sections the app no longer lists are left out."
         create:
           success: "Version %{number} is published."
   # First app-level override of a humanized attribute name — must match

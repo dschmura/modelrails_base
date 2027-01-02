@@ -138,6 +138,25 @@ RSpec.describe PolicyFacts do
     expect { described_class.state("nope") }.to raise_error(KeyError)
   end
 
+  it "knows when nobody can be written to, and says it in no words an operator could use" do
+    states = [ nil, "", "conduct@example.org" ].map do |contact|
+      allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
+      described_class.state("no_operator_contact")
+    end
+
+    expect(states).to eq([ true, true, false ])
+    expect(described_class.current.keys).not_to include("no_operator_contact")
+  end
+
+  it "knows whom to write to without reading what was published" do
+    allow(Rails.configuration.x.operator).to receive(:contact).and_return("conduct@example.org")
+    contact = nil
+
+    reads = count_queries_touching("policy_versions") { contact = described_class.state("operator_contact") }
+
+    expect([ contact, reads ]).to eq([ "conduct@example.org", 0 ])
+  end
+
   it "knows whether the app sets a cookie people can refuse, and says it in no words an operator could use" do
     both_ways = -> { %w[optional_cookies only_needed_cookies].map { described_class.state(it) } }
 

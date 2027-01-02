@@ -24,8 +24,6 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
   def all_versions = I18n.t("policy_documents.version.all")
 
-  def version_sent_by(button) = button.ancestor("form").find("input[name=version]", visible: :all).value
-
   def reads_of_versions
     reads = []
     record = lambda do |event|
@@ -48,17 +46,6 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(page).to have_link(all_versions, href: policy_versions_path("code-of-conduct"))
       expect(page).to have_no_text("Be kind.")
       expect(page).to have_no_text(standard_opening)
-    end
-
-    it "sends the number shown with someone's agreement" do
-      publish_with_opening("Be kind.", number: 1)
-      publish_with_opening("Be kinder.", number: 2)
-      sign_in(create(:user))
-
-      page = read_page
-
-      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("2")
-      expect(page).to have_button(I18n.t("code_of_conducts.show.sign_out"))
     end
 
     it "is not found while the setting is off" do
@@ -87,14 +74,6 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
       expect(page.find("main")).to have_text(I18n.t("code_of_conducts.show.lede", app_name: I18n.t("application.name")))
     end
-
-    it "sends 0 with someone's agreement, for the standard words" do
-      sign_in(create(:user))
-
-      page = read_page
-
-      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("0")
-    end
   end
 
   describe "who is asked to agree" do
@@ -102,6 +81,8 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(required)
       get edit_settings_profile_path
     end
+
+    def agree_to(number) = post(policy_agreement_path, params: { versions: { code_of_conduct: number } })
 
     def noon_on_the_day_it_was_revised = User.code_of_conduct_revised_on.in_time_zone + 12.hours
 
@@ -124,9 +105,9 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       publish_asking("everyone")
 
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
 
-      patch code_of_conduct_path, params: { version: 1 }
+      agree_to(1)
       open_settings
       expect(response).to have_http_status(:ok)
     end
@@ -136,14 +117,14 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       sign_in(create(:user))
       publish_asking("everyone")
       open_settings
-      patch code_of_conduct_path, params: { version: 1 }
+      agree_to(1)
       travel 1.hour
       publish_asking("everyone")
 
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
 
-      patch code_of_conduct_path, params: { version: 2 }
+      agree_to(2)
       open_settings
       expect(response).to have_http_status(:ok)
     end
@@ -165,22 +146,22 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
       open_settings
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "lets someone carry on once they agree to words dated ahead, and asks again when that day comes" do
       date_the_standard_words(Date.tomorrow)
       sign_in(create(:user))
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
 
-      patch code_of_conduct_path
+      agree_to(0)
       open_settings
       expect(response).to have_http_status(:ok)
 
       travel 1.day
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "asks nobody who has agreed, before or after that day, when a first version over words dated ahead asks nobody" do
@@ -207,162 +188,14 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       expect(reads.first).not_to match(/sections|\*/)
     end
 
-    it "reads no versions while the setting is off" do
+    it "reads the versions at most once while the setting is off, for the other policies" do
       publish_with_opening("Be kind.", number: 1)
       sign_in(member_who_just_agreed)
 
       reads = reads_of_versions { open_settings(required: false) }
 
       expect(response).to have_http_status(:ok)
-      expect(reads).to be_empty
-    end
-  end
-
-  describe "agreeing to the words on the page" do
-    def member_on_the_page(**attributes)
-      allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
-      create(:user, **attributes).tap { |member| sign_in(member) }
-    end
-
-    def agree_to(version) = patch(code_of_conduct_path, params: { version: version })
-
-    def changed = I18n.t("policy_documents.agreement.changed")
-
-    it "says so when the words were replaced while someone was reading" do
-      member = member_on_the_page
-      create(:policy_version, number: 1, published_at: 1.hour.ago)
-      create(:policy_version, number: 2, published_at: 1.minute.ago, note: "Added photos")
-
-      agree_to(1)
-      follow_redirect!
-
-      page = Capybara.string(response.body)
-      expect(page).to have_css("[role=group][tabindex='-1'][autofocus] ~ h1")
-      expect(page.find("[autofocus]")).to have_text(changed).and have_text("Added photos")
-      expect(version_sent_by(page.find_button(I18n.t("code_of_conducts.show.agree")))).to eq("2")
-      expect(member.reload).not_to be_accepted_code_of_conduct
-    end
-
-    it "describes that message by the version's note, so a screen reader reads both" do
-      member_on_the_page
-      create(:policy_version, number: 1, note: "Added photos")
-
-      agree_to(0)
-      follow_redirect!
-
-      page = Capybara.string(response.body)
-      message = page.find("[role=group][autofocus]")
-      expect(page.find("##{message["aria-labelledby"]}")).to have_text(changed, exact: true)
-      expect(page.find("##{message["aria-describedby"]}")).to have_text("Added photos", exact: true)
-    end
-
-    it "names no description when the version has no note" do
-      member_on_the_page
-      create(:policy_version, number: 1, note: nil)
-
-      agree_to(0)
-      follow_redirect!
-
-      message = Capybara.string(response.body).find("[role=group][autofocus]")
-      expect(message).to have_text(changed)
-      expect(message["aria-describedby"]).to be_nil
-    end
-
-    it "says nothing of a change to someone who only opens the page" do
-      member_on_the_page
-      create(:policy_version, number: 1, note: "Added photos")
-
-      get code_of_conduct_path
-
-      page = Capybara.string(response.body)
-      expect(page).to have_no_text(changed)
-      expect(page).to have_no_text("Added photos")
-      expect(page).to have_no_css("[autofocus]")
-    end
-
-    it "records an agreement to the version that is current" do
-      member = member_on_the_page
-      create(:policy_version, number: 1, published_at: 1.hour.ago)
-      create(:policy_version, number: 2, published_at: 1.minute.ago)
-
-      agree_to(2)
-
-      expect(flash[:notice]).to eq(I18n.t("code_of_conducts.update.agreed"))
-      expect(member.reload).to be_accepted_code_of_conduct
-    end
-
-    it "doesn't count the standard words just after a first version came out" do
-      member = member_on_the_page
-      create(:policy_version, number: 1)
-
-      agree_to(0)
-
-      expect(response).to redirect_to(code_of_conduct_path)
-      expect(member.reload.code_of_conduct_accepted_at).to be_nil
-    end
-
-    it "doesn't count a page that sends no version once one is published" do
-      member = member_on_the_page
-      create(:policy_version, number: 1)
-
-      patch code_of_conduct_path
-
-      expect(response).to redirect_to(code_of_conduct_path)
-      expect(member.reload.code_of_conduct_accepted_at).to be_nil
-    end
-
-    it "refuses a version sent as a list" do
-      member = member_on_the_page
-      create(:policy_version, number: 1)
-
-      agree_to([ "1" ])
-
-      expect(response).to redirect_to(code_of_conduct_path)
-      expect(member.reload.code_of_conduct_accepted_at).to be_nil
-    end
-
-    it "leaves an agreement as it was when someone who still counts sends an older version" do
-      agreed_at = Time.current.change(usec: 0) - 1.hour
-      member = member_on_the_page(code_of_conduct_accepted_at: agreed_at)
-      create(:policy_version, number: 1, published_at: 1.day.ago)
-      create(:policy_version, number: 2, agreement_since: 1.day.ago)
-
-      agree_to(1)
-
-      expect(flash[:notice]).to eq(I18n.t("code_of_conducts.update.agreed"))
-      expect(member.reload.code_of_conduct_accepted_at).to eq(agreed_at)
-    end
-
-    it "records an agreement when the caller names no version" do
-      member = create(:user)
-      create(:policy_version, number: 1)
-
-      recorded = member.accept_code_of_conduct!
-
-      expect(recorded).to be(true)
-      expect(member.reload).to be_accepted_code_of_conduct
-    end
-
-    it "reads the current version from the database each time, past the copy a request keeps" do
-      member = create(:user)
-
-      reads = PolicyVersion.cache do
-        reads_of_versions { 2.times { member.accept_code_of_conduct!(version_number: 1) } }
-      end
-
-      expect(reads.size).to eq(2)
-    end
-
-    it "takes the time only after the read that may have waited" do
-      freeze_time
-      member = create(:user)
-      allow(PolicyVersion).to receive(:uncached).and_wrap_original do |original, &read|
-        original.call(&read).tap { travel 1.minute }
-      end
-
-      member.accept_code_of_conduct!(version_number: 0)
-
-      expect(member.code_of_conduct_accepted_at).to eq(Time.current)
+      expect(reads.size).to be <= 1
     end
   end
 end

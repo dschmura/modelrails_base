@@ -23,6 +23,9 @@
 
   <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.advice") %>
 
+  <% unseen = edit.document.hidden_until_published? && based_on.zero? %>
+  <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.hidden") if unseen %>
+
   <% differs = edit.app_changes %>
   <% if differs.values.any?(&:any?) %>
     <%= ui :alert, tone: :warning, role: :note, title: t("operations.policies.form.differs.title") do |alert| %>
@@ -44,7 +47,7 @@
   <% facts = edit.facts %>
   <% offered = edit.offered_facts %>
   <% edit.sections.each do |section| %>
-    <%= render "operations/policies/versions/section", section: section, facts: facts, offered: offered,
+    <%= render "operations/policies/versions/section", section: section, facts: facts, offered: offered, promised: unseen,
           error: mistakes_in.("#{section.key}_section"), text_error: mistakes_in.("#{section.key}_own_text") %>
   <% end %>
 
@@ -58,16 +61,17 @@
   <% if edit.document.asks_for_agreement? %>
     <div>
       <% agreement_error = mistakes_in.("agreement") %>
-      <h2 id="policy_edit_agreement_heading" class="text-xl font-semibold text-text-heading"><%= t("operations.policies.form.agreement.heading") %></h2>
+      <% question = edit.asks_again? ? "agreement" : "first_agreement" %>
+      <h2 id="policy_edit_agreement_heading" class="text-xl font-semibold text-text-heading"><%= t("operations.policies.form.#{question}.heading") %></h2>
       <%= ui :radio_group, name: "policy_edit[agreement]", id: "policy_edit_agreement", tabindex: "-1",
             class: "mt-1 scroll-mt-28 rounded-sm focus-ring [&_input]:mt-3.5 [&_input]:shrink-0",
             labelledby: "policy_edit_agreement_heading", invalid: agreement_error.present?,
             describedby: ("policy_edit_agreement-error" if agreement_error),
             items: [
-              { value: "everyone", label: t("operations.policies.form.agreement.everyone"),
-                description: t("operations.policies.form.agreement.everyone_hint"), checked: edit.agreement == "everyone" },
-              { value: "nobody", label: t("operations.policies.form.agreement.nobody"),
-                description: t("operations.policies.form.agreement.nobody_hint"), checked: edit.agreement == "nobody" }
+              { value: "everyone", label: t("operations.policies.form.#{question}.everyone"),
+                description: t("operations.policies.form.#{question}.everyone_hint"), checked: edit.agreement == "everyone" },
+              { value: "nobody", label: t("operations.policies.form.#{question}.nobody"),
+                description: t("operations.policies.form.#{question}.nobody_hint"), checked: edit.agreement == "nobody" }
             ] %>
       <% if agreement_error %>
         <p id="policy_edit_agreement-error" class="mt-2 text-sm text-danger"><%= agreement_error %></p>

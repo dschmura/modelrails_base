@@ -1,0 +1,9 @@
+en:
+  policy_agreements:
+    show:
+      title: "Please read and agree"
+      several: "There are %{count} policies to read. One button agrees to all of them."
+      agree: "I agree"
+      sign_out: "Sign out instead"
+    create:
+      agreed: "Thanks for agreeing."
