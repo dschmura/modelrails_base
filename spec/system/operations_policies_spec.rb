@@ -70,7 +70,7 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     member = create(:user, code_of_conduct_accepted_at: 1.hour.ago)
 
     visit operations_root_path
-    click_link I18n.t("operations.nav.policies")
+    within("nav[aria-label='#{I18n.t("operations.area.nav_label")}']") { click_link I18n.t("operations.nav.policies") }
     click_link "#{I18n.t("operations.policies.policy.edit")} #{PolicyDocument.find("code_of_conduct").title}"
     choose_own_words
     type_words("Bring cake. ")
