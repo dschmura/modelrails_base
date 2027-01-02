@@ -502,8 +502,10 @@ this depends on what your app had changed:
 - **Nothing.** The standard wording shows at once. Read it before you deploy, in
   `config/locales/en/privacy_policy.en.yml`, then publish it.
 - **Only the words in `config/locales/en/pages.en.yml`.** The file is yours, so
-  there is no conflict and no warning, but nothing shows those words any more.
-  Carry them over as below.
+  there is no conflict, but nothing shows those words any more. The suite then
+  fails in `spec/i18n_spec.rb`, which counts `pages.privacy.*` as unused and says
+  to delete them. Copy them somewhere safe first: they are your only copy
+  outside git's history. Then carry them over as below.
 - **The page.** Git stops with a `modify/delete` conflict. Carry its words over
   as below, then `git rm app/views/pages/privacy.html.erb`.
 
