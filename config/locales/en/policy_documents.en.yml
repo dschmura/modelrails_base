@@ -21,7 +21,7 @@ en:
       unknown_word: "%{heading} mentions %{marker}, which the app doesn't know."
       unreadable: "%{heading} can't be read. Paste it again as plain text."
       not_seen: "%{heading} was added after you opened this form. Read it, then publish again."
-      reworded: "The standard wording of %{heading} changed after you opened this form. Read it, then publish again."
+      reworded: "The ready-made words for %{heading} changed after you opened this form. Read them, then publish again."
       too_long: "%{heading} is too long. Make it shorter."
       no_note: "Say what changed. Everyone can read this."
       no_time: "Choose how long deleted things are kept."
