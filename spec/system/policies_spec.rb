@@ -6,7 +6,7 @@ RSpec.describe "Reading the app's policies", type: :system do
     expect_aaa_in_both_themes
   end
 
-  { "a wide screen" => 1400, "a phone" => ResponsiveViewport::PHONE }.each do |screen, width|
+  { "a wide screen" => 1400, "a phone" => ResponsiveViewport::PHONE, "the narrowest phone" => 320 }.each do |screen, width|
     it "leads from the footer to every policy and into privacy, on #{screen}" do
       allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
       privacy = PolicyDocument.find("privacy")
