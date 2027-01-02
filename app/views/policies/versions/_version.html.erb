@@ -24,10 +24,9 @@
       <% earlier = state == :superseded %>
       <%= render "policies/versions/cookie_table", rows: earlier ? section["rows"] : CookieList.rows, locale: version.locale, earlier: earlier %>
     <% end %>
-    <%# Without facts, or the published words would be filled in a second time. %>
-    <% words = PolicyText.new(section["html"], facts: {}) %>
-    <% unless words.blank? %>
-      <div class="lexxy-content mt-4"><%= sanitize(words.to_html, scrubber: PolicyText::Scrubber.new) %></div>
+    <% unless PolicyText.empty?(section["html"]) %>
+      <%# Not through PolicyText.new, which would fill in the published words a second time. %>
+      <div class="lexxy-content mt-4"><%= sanitize(section["html"], scrubber: PolicyText::Scrubber.new) %></div>
     <% end %>
     <% if state.nil? && version.sets_time_in?(section["key"]) %>
       <%= render "policies/versions/kept_longer", locale: version.locale %>
