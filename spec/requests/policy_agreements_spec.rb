@@ -146,6 +146,47 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
     end
   end
 
+  describe "someone who owes an agreement" do
+    it "can still read every policy and its published versions" do
+      both_asked
+      version = publish("privacy")
+      sign_in_someone
+      documents = %w[code_of_conduct content privacy].map { |policy| PolicyDocument.find(policy) }
+      histories = documents.flat_map { |document| [ policy_versions_path(document), policy_version_path(document, version) ] }
+
+      answers = [ code_of_conduct_path, privacy_policy_path, app_cookies_path, *histories ].index_with { |path| get(path) }
+
+      expect(answers.values).to all(eq(200))
+    end
+
+    it "can still open the list of policies" do
+      conduct_required
+      sign_in_someone
+
+      get all_policies_path
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "can still sign out" do
+      both_asked
+      sign_in_someone
+
+      delete session_path
+
+      expect(response).to redirect_to(new_session_path)
+    end
+
+    it "is refused, not sent here, when asking for something other than a page" do
+      both_asked
+      sign_in_someone(code_of_conduct_accepted_at: Time.current)
+
+      get edit_settings_profile_path, as: :json
+
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+
   describe "agreeing" do
     def agree_to(**numbers) = post(policy_agreement_path, params: { versions: numbers })
 

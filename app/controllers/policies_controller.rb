@@ -1,4 +1,4 @@
-# A policy as everyone reads it. The code of conduct has its own page, where people also agree to it.
+# A policy as everyone reads it. The code of conduct has a page of its own.
 class PoliciesController < ApplicationController
   include StandsAloneUntilAgreed
 
