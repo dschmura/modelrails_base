@@ -12,7 +12,7 @@ en:
         other: "%{count} months"
       forever: "the life of this app"
     agreement:
-      read: "Read and agree to the code of conduct"
+      read: "Read and agree"
       changed: "These words changed while you were reading, so please read them again. Nothing was recorded."
     policy_edit:
       no_sections: "Keep at least one section."

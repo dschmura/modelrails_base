@@ -55,7 +55,7 @@ RSpec.describe "Reading a policy", type: :request do
       page = open_page("/privacy")
 
       expect(response).to have_http_status(:ok)
-      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: code_of_conduct_path, exact: true)
+      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: policy_agreement_path, exact: true)
       expect(page.find("main")).to have_no_button
       expect(page).to have_no_button(I18n.t("navigation.sign_out"), exact: true)
     end
@@ -66,7 +66,7 @@ RSpec.describe "Reading a policy", type: :request do
 
       page = open_page("/privacy")
 
-      expect(page.find("main")).to have_no_link(href: code_of_conduct_path)
+      expect(page.find("main")).to have_no_link(href: policy_agreement_path)
       expect(page).to have_button(I18n.t("navigation.sign_out"), exact: true)
     end
 
@@ -147,7 +147,7 @@ RSpec.describe "Reading a policy", type: :request do
       page = open_page("/cookies")
 
       expect(response).to have_http_status(:ok)
-      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: code_of_conduct_path, exact: true)
+      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: policy_agreement_path, exact: true)
       expect(page.find("main")).to have_no_button
     end
 
@@ -237,7 +237,7 @@ RSpec.describe "Reading a policy", type: :request do
       page = open_page("/policies")
 
       expect(response).to have_http_status(:ok)
-      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: code_of_conduct_path, exact: true)
+      expect(page.find("main")).to have_link(I18n.t("policy_documents.agreement.read"), href: policy_agreement_path, exact: true)
     end
 
     it "leaves /policies to an app that draws its own" do
