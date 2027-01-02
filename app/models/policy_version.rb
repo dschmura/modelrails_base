@@ -95,9 +95,9 @@ class PolicyVersion < ApplicationRecord
 
   # Headings, for what readers see: a section switched off counts as not there. A table gained or lost counts, other rows in it don't.
   def changes_since(earlier)
-    was, now = [ earlier, self ].map { |version| version.shown_sections.map { it.merge("rows" => it["rows"].present?) }.index_by { |section| section["key"] } }
+    was, now = [ earlier, self ].map { |version| version.shown_sections.index_by { |section| section["key"] } }
     {
-      reworded: now.filter_map { |key, section| section["heading"] if was.key?(key) && was[key] != section },
+      reworded: now.filter_map { |key, section| section["heading"] if was.key?(key) && as_compared(was[key]) != as_compared(section) },
       added: now.except(*was.keys).values.pluck("heading"),
       removed: was.except(*now.keys).values.pluck("heading")
     }
@@ -117,6 +117,8 @@ class PolicyVersion < ApplicationRecord
     known = settings.is_a?(Hash) && settings.all? { |name, value| name == "deleted_after" && self.class.deleted_after?(value) }
     errors.add(:settings, :invalid) unless known
   end
+
+  def as_compared(section) = section.merge("rows" => section["rows"].present?)
 
   def headings_changed_from(earlier)
     was = earlier.sections.index_by { |section| section["key"] }
