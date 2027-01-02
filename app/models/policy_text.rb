@@ -12,10 +12,17 @@ class PolicyText
     # Browsers read "/\" as "//", and drop tabs and newlines, so "/<tab>/host" leaves the app too.
     HREF = %r{\A(?:(?:https?|mailto|tel):|/(?![/\\]))[^[:cntrl:]]*\z}i
 
-    def initialize
-      super
-      self.tags = TAGS
+    # A heading inside the words becomes this one, to sit under the headings around it.
+    def initialize(heading: "h3")
+      super()
+      @heading = heading
+      self.tags = TAGS | [ heading ]
       self.attributes = %w[href]
+    end
+
+    def scrub(node)
+      node.name = @heading if node.name == "h3"
+      super
     end
 
     def allowed_node?(node)
