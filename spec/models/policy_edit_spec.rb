@@ -944,6 +944,30 @@ RSpec.describe PolicyEdit do
       expect(version.agreement_since).to eq(version.published_at)
     end
 
+    def publish_content(agreement)
+      edit = described_class.start(PolicyDocument.find("content"))
+      edit.assign_attributes(agreement: agreement, note: "Clearer words")
+      edit.publish(by: create(:user))
+    end
+
+    it "asks nobody while a policy with no standard date of its own has never asked anyone" do
+      add_content_policy
+
+      versions = Array.new(2) { publish_content("nobody") }
+
+      expect(versions).to all(be_persisted.and(have_attributes(agreement_since: nil)))
+    end
+
+    it "asks from the moment such a policy first asks everyone, and keeps that date when a later version asks nobody" do
+      add_content_policy
+      publish_content("nobody")
+
+      asking = publish_content("everyone")
+      later = publish_content("nobody")
+
+      expect([ asking, later ].map(&:agreement_since)).to eq([ asking.published_at, asking.published_at ])
+    end
+
     it "numbers a version after the one in the database, not after the number the form sent" do
       edit = publishable_edit(based_on: 3, note: "Shorter")
 

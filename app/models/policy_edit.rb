@@ -216,7 +216,7 @@ class PolicyEdit
     return unless document.asks_for_agreement?
     return now if agreement == "everyone"
 
-    current&.agreement_since || standard_agreement_since(now)
+    current&.agreement_since || (standard_agreement_since(now) if document.asks_before_publishing?)
   end
 
   # A date still ahead would ask everyone again, so every agreement counts instead.

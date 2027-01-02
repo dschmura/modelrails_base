@@ -178,6 +178,8 @@ class PolicyDocument
 
   def asks_for_agreement? = @asks_for_agreement
 
+  def asks_before_publishing? = code_of_conduct?
+
   def available?
     !code_of_conduct? || Rails.configuration.x.code_of_conduct.required
   end
