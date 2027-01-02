@@ -63,14 +63,16 @@
                 class: "inline-flex items-center min-h-input px-2 text-sm text-text-muted
                         hover:text-interactive-hover
                         focus-ring rounded" %>
-          <button type="button"
-                  data-action="click->footer#reopenCookies"
-                  aria-label="<%= t("footer.cookie_settings") %>"
-                  class="inline-flex items-center min-h-input px-2 text-sm text-text-muted
-                         hover:text-interactive-hover
-                         focus-ring rounded">
-            <%= t("footer.cookie_settings") %>
-          </button>
+          <% if CookieList.optional? %>
+            <button type="button"
+                    data-action="click->footer#reopenCookies"
+                    aria-label="<%= t("footer.cookie_settings") %>"
+                    class="inline-flex items-center min-h-input px-2 text-sm text-text-muted
+                           hover:text-interactive-hover
+                           focus-ring rounded">
+              <%= t("footer.cookie_settings") %>
+            </button>
+          <% end %>
         </nav>
       </div>
 

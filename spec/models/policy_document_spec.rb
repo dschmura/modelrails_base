@@ -229,7 +229,7 @@ RSpec.describe PolicyDocument do
     end
 
     it "is refused when the app doesn't know it, naming the policy and the section" do
-      [ "colour: red", "setting: theme", "promise: maybe", "setting: ", "needs: ", "needs: true" ].each do |unknown|
+      [ "colour: red", "setting: theme", "promise: maybe", "setting: ", "needs: ", "needs: true", "table: visitors", "table: " ].each do |unknown|
         expect { privacy_with(", #{unknown}") }.to raise_error(ArgumentError, /privacy.*kept.*#{unknown[/\w+/]}/), unknown
       end
     end
@@ -238,6 +238,58 @@ RSpec.describe PolicyDocument do
       document = document_with_own("code_of_conduct: { sections: { kitchen: { heading: code_of_conduct.expected.heading, promise: true } } }")
 
       expect(document.sections.sole).to be_promise
+    end
+  end
+
+  describe "a section with a table" do
+    def cookies_document = document_from(<<~YAML, key: "cookies")
+      cookies:
+        title: spec_words.title
+        sections:
+          about: { heading: spec_words.about, paragraphs: [spec_words.small_note] }
+          list: { heading: spec_words.list, table: cookies }
+    YAML
+
+    def with_cookie_words
+      words = { title: "Cookies", about: "What cookies are", small_note: "A small note.", list: "The list" }
+      with_words(I18n.default_locale, spec_words: words) { yield cookies_document }
+    end
+
+    it "says which one, and needs no words" do
+      with_cookie_words do |document|
+        expect(document.sections.map(&:table)).to eq([ nil, "cookies" ])
+        expect(document.sections.last.source).to eq("")
+      end
+    end
+
+    it "can't also be a promise, which would hide the table until someone publishes it" do
+      yaml = ->(promise) { "cookies: { sections: { list: { heading: spec_words.list, table: cookies, promise: #{promise} } } }" }
+
+      expect { document_from(yaml.(true), key: "cookies") }.to raise_error(ArgumentError, /cookies, list: .*table.*promise/)
+      expect(document_from(yaml.(false), key: "cookies").sections.sole.table).to eq("cookies")
+    end
+
+    it "holds the app's cookies while nothing is published, and no other section does" do
+      with_cookie_words do |document|
+        about, list = document.standard_version.sections
+
+        expect(list).to include("heading" => "The list", "html" => "", "rows" => CookieList.rows)
+        expect(about).not_to have_key("rows")
+      end
+    end
+
+    it "keeps the cookies of the day it is published" do
+      with_cookie_words do |document|
+        listed = CookieList.rows
+        PolicyEdit.start(document).to_version.update!(published_at: Time.current)
+        list_optional_cookie
+
+        about, list = PolicyVersion.current("cookies").sections
+
+        expect(list["rows"]).to eq(listed)
+        expect(CookieList.rows).not_to eq(listed)
+        expect(about).not_to have_key("rows")
+      end
     end
   end
 

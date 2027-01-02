@@ -5,22 +5,24 @@ class PolicyDocument
   LIST_TAGS = { "list" => "ul", "numbered" => "ol" }.freeze
   WORDS = [ "heading", "paragraphs", *LIST_TAGS.keys ].freeze
   # What a section may say besides its words, and the values each takes.
-  OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ] }.freeze
+  OPTIONS = { "setting" => %w[deleted_after], "promise" => [ true, false ], "table" => %w[cookies] }.freeze
 
   MARKERS = {
     app_name: "{app_name}", contact: "{operator_contact}", deleted_after: "{deleted_after}", backups_kept: "{backups_kept}",
     changes_kept: "{changes_kept}"
   }.freeze
 
-  Section = Data.define(:key, :parts, :setting, :promise, :needs) do
+  Section = Data.define(:key, :parts, :setting, :promise, :needs, :table) do
     def self.described(key, description)
       description.except(*WORDS).each do |name, value|
         known = name == "needs" ? value.is_a?(String) && value.present? : OPTIONS[name]&.include?(value)
         raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless known
       end
+      raise ArgumentError, "#{key}: a section with a table can't be a promise" if description["table"] && description["promise"]
+
       new(
         key: key, parts: description.except("needs", *OPTIONS.keys), setting: description["setting"],
-        promise: description.fetch("promise", false), needs: description["needs"]
+        promise: description.fetch("promise", false), needs: description["needs"], table: description["table"]
       )
     end
 

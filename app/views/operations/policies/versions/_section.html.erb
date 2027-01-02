@@ -14,14 +14,22 @@
       <%= ui :alert, tone: :info, role: :note, description: t("operations.policies.form.promise") if section.new_promise? %>
       <%= render "operations/policies/versions/deleted_after", edit: section.edit if section.setting == "deleted_after" %>
 
+      <% if section.table %>
+        <p class="text-text-body"><%= t("operations.policies.form.table") %></p>
+        <%= render "policies/versions/cookie_table", rows: CookieList.rows, locale: I18n.default_locale %>
+      <% end %>
+
       <%= ui :radio_group, name: "#{name}[choice]", label: t("operations.policies.form.wording"),
             items: PolicyEdit::Section::CHOICES.map { |choice|
               { value: choice, label: t("operations.policies.form.choices.#{choice}"), checked: section.choice == choice }
             } %>
 
-      <%= tag.div sanitize(PolicyText.new(section.standard_source, facts: facts).to_html, scrubber: PolicyText::Scrubber.new),
-            lang: I18n.default_locale, data: { standard_wording: "" },
-            class: "lexxy-content group-has-[[value=own]:checked]/section:hidden" %>
+      <% standard = PolicyText.new(section.standard_source, facts: facts) %>
+      <% unless standard.blank? %>
+        <%= tag.div sanitize(standard.to_html, scrubber: PolicyText::Scrubber.new),
+              lang: I18n.default_locale, data: { standard_wording: "" },
+              class: "lexxy-content group-has-[[value=own]:checked]/section:hidden" %>
+      <% end %>
 
       <%= ui :form_field, id: "#{id}_own_text", class: "hidden group-has-[[value=own]:checked]/section:block",
             label: t("operations.policies.form.own_label", heading: section.heading),
@@ -31,11 +39,13 @@
               attachments: "false", tables: "false", "code-blocks": "false", "inline-code": "false", headings: '["h3"]' %>
       <% end %>
 
-      <div>
-        <%= hidden_field_tag "#{name}[included]", "0", id: nil, autocomplete: "off" %>
-        <%= ui :switch, name: "#{name}[included]", id: "#{id}_included", value: "1",
-              label: t("operations.policies.form.included"), checked: section.shown? %>
-      </div>
+      <% unless section.table %>
+        <div>
+          <%= hidden_field_tag "#{name}[included]", "0", id: nil, autocomplete: "off" %>
+          <%= ui :switch, name: "#{name}[included]", id: "#{id}_included", value: "1",
+                label: t("operations.policies.form.included"), checked: section.shown? %>
+        </div>
+      <% end %>
     </div>
   <% end %>
 </div>
