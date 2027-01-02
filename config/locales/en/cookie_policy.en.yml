@@ -11,7 +11,7 @@ en:
     browser:
       heading: "Other things kept in your browser"
       drafts: "What you type into a long form is kept in this browser until you send it. After two days it is no longer offered, and it is removed the next time you open the app."
-      help_pages: "Which help pages you last read is kept here too."
+      help_pages: "This browser also keeps whether you last read the help pages for users or for developers."
     players:
       heading: "Videos and sound from other sites"
       body: "A player from YouTube, Vimeo or SoundCloud loads only when you open it. That site may then set its own cookies, under its own rules."
