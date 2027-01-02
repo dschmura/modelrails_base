@@ -90,14 +90,6 @@ RSpec.describe "The code of conduct", type: :request do
       expect(Capybara.string(response.body).find("main")).to have_link(I18n.t("code_of_conducts.show.title"), href: code_of_conduct_path)
     end
 
-    it "does not let a visitor agree" do
-      ask_for_agreement
-
-      patch code_of_conduct_path
-
-      expect(response).to redirect_to(new_session_path)
-    end
-
     it "shows the words, when they were last revised, and a button to agree" do
       ask_for_agreement
       signed_in_member
@@ -167,16 +159,6 @@ RSpec.describe "The code of conduct", type: :request do
       end
       expect(response).to redirect_to(root_path)
       expect(flash[:notice]).to eq(I18n.t("code_of_conducts.update.agreed"))
-    end
-
-    it "keeps the first date when someone agrees twice" do
-      ask_for_agreement
-      first = words_revised_on.in_time_zone + 1.day
-      member = signed_in_member(code_of_conduct_accepted_at: first)
-
-      patch code_of_conduct_path
-
-      expect(member.reload.code_of_conduct_accepted_at).to eq(first)
     end
 
     it "shows the words without the button to someone who has agreed" do
@@ -312,7 +294,7 @@ RSpec.describe "The code of conduct", type: :request do
     it "lets them through once they agree" do
       ask_for_agreement
       signed_in_member
-      patch code_of_conduct_path
+      post policy_agreement_path, params: { versions: { code_of_conduct: 0 } }
 
       get edit_settings_profile_path
 

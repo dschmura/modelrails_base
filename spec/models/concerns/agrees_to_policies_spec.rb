@@ -206,4 +206,49 @@ RSpec.describe User do
       expect(member.code_of_conduct_accepted_at).to eq(Time.current)
     end
   end
+
+  describe "#accept_code_of_conduct!" do
+    it "records an agreement when the caller names no version" do
+      member = create(:user)
+      create(:policy_version, number: 1)
+
+      recorded = member.accept_code_of_conduct!
+
+      expect(recorded).to be(true)
+      expect(member.reload).to be_accepted_code_of_conduct
+    end
+
+    it "records nothing for a version that isn't current, the standard words included" do
+      member = create(:user)
+      create(:policy_version, number: 1)
+      create(:policy_version, number: 2)
+
+      answers = [ 0, 1 ].map { |number| member.accept_code_of_conduct!(version_number: number) }
+
+      expect(answers).to eq([ false, false ])
+      expect(member.reload).not_to be_accepted_code_of_conduct
+    end
+
+    it "reads the current version from the database each time, past the copy a request keeps" do
+      member = create(:user)
+
+      reads = PolicyVersion.cache do
+        count_queries_touching("policy_versions") { 2.times { member.accept_code_of_conduct!(version_number: 1) } }
+      end
+
+      expect(reads).to eq(2)
+    end
+
+    it "takes the time only after the read that may have waited" do
+      freeze_time
+      member = create(:user)
+      allow(PolicyVersion).to receive(:uncached).and_wrap_original do |original, &read|
+        original.call(&read).tap { travel 1.minute }
+      end
+
+      member.accept_code_of_conduct!(version_number: 0)
+
+      expect(member.code_of_conduct_accepted_at).to eq(Time.current)
+    end
+  end
 end

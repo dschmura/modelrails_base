@@ -194,6 +194,17 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       expect(dates_agreed_by(member)).to eq([ nil, nil ])
     end
 
+    it "doesn't count the standard words just after a first version came out" do
+      conduct_required
+      member = sign_in_someone
+      publish("code_of_conduct")
+
+      agree_to(code_of_conduct: 0)
+
+      expect(response).to redirect_to(policy_agreement_path)
+      expect(dates_agreed_by(member)).to eq([ nil, nil ])
+    end
+
     it "counts what the page showed when another policy began to ask meanwhile, and asks for that one next" do
       both_asked
       member = sign_in_someone
