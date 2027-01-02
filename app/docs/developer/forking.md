@@ -482,6 +482,10 @@ To let a policy's text mention something else about your app, as it can with
 words for it under `operations.policies.policy.mentions` too. The Policies page
 uses them to say what has changed since a version was published.
 
+To show one line only while your app has something, write it in the list as
+`{ needs: passwords, words: my_app.privacy.passwords }`, and give `needs` a name
+that `PolicyFacts.state` answers. A whole section takes `needs:` too.
+
 If you list your own sections, the template's specs expect some of them:
 
 - `spec/requests/code_of_conduct_spec.rb` looks for five pieces of text on the

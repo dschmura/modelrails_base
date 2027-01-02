@@ -249,9 +249,15 @@ before you publish.
 - **The code of conduct** also asks whether everyone has to agree again.
 - **The privacy policy** also asks how long deleted things are kept, under
   "Deleted things". If you write your own words there, the page says the time on a
-  line beside them. Its last two sections are promises, and people see them only
-  once you publish. The one on closing an account is there only while
-  `OPERATOR_CONTACT` is set.
+  line beside them. After you shorten the time, the page adds a line such as
+  "Anything deleted before March 2, 2027 at 9:15 AM UTC is kept for 90 days, as
+  promised then." It goes once nothing deleted before then can be left. The
+  preview doesn't show it. Its last two sections are promises, which the editor
+  says beside each. People see them only once you publish, and then you have to
+  keep them. The one on closing an account is there only while
+  `OPERATOR_CONTACT` is set. Lines on password checks and on backups kept with a
+  storage service are there only while your app uses those. Publish again after
+  you turn one on or off.
 
 The standard wording is a starting point, not legal advice.
 

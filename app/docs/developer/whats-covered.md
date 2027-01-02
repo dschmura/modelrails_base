@@ -162,8 +162,23 @@ app does what the line says, or leaves it to you, and no test checks it.
 - **[Deleted records that stay
   forever](/docs/developer/architecture#deletion).** Deleted documents,
   projects and workspaces are removed for good after 30 days, with their files.
-  You can change the number.
+  You or an operator can change the number.
   Test: `spec/jobs/purge_deleted_records_job_spec.rb`
+- **[Deleting something sooner than people were
+  told](/docs/developer/architecture#deletion).** When an operator shortens the
+  time, what was already deleted keeps the longer one, and the privacy page says
+  so. If a time can't be read, nothing is removed.
+  Tests: `spec/jobs/purge_after_publishing_spec.rb`,
+  `spec/lib/deleted_retention_spec.rb`
+- **[A privacy page that says what the app doesn't
+  do](/docs/developer/operations#editing-a-policy).** Its standard wording
+  follows the app's settings, and promises stay hidden until an operator
+  publishes them.
+  Test: `spec/models/privacy_policy_spec.rb`
+- **[Old drafts left in a
+  browser](/docs/developer/form-drafts#expiry-and-cleanup).** A draft is removed when any page is
+  opened after it has expired.
+  Test: `spec/system/form_drafts/old_drafts_spec.rb`
 - **[Addresses kept with old sign-in
   links](/docs/developer/security#magic-link-tokens).** A link's row, and the
   address in it, is deleted 30 days after the link expires.
