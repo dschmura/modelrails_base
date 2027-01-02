@@ -25,7 +25,7 @@ en:
         body: "You can copy, share and change what others post here, if you say who made it."
     leaving:
       heading: "What happens when you leave"
-      stays: "What you posted in a %{workspace} stays there after you leave, so other people's work isn't broken."
+      stays: "What you posted stays in its %{workspace} after you leave, so other people's work isn't broken."
       delete_or_write: "If you want something removed, delete it before you go, or write to %{contact}."
       # In place of the line above while OPERATOR_CONTACT is unset, with the note for operators.
       delete: "If you want something removed, delete it before you go."

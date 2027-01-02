@@ -106,7 +106,7 @@ RSpec.describe "The content policy's words", type: :model do
 
     said = document.sections.flat_map { read_in(it.key).values }.join(" ")
 
-    expect(said).to include("inside the same course", "posted in a course").and(satisfy { !it.match?(/workspace/i) })
+    expect(said).to include("inside the same course", "stays in its course").and(satisfy { !it.match?(/workspace/i) })
   ensure
     Vocabulary.reload!
   end
