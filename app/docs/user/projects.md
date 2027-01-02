@@ -158,7 +158,7 @@ Archiving moves a project out of the active list — "you can bring it back anyt
 
 **Route:** `DELETE /workspaces/:workspace_slug/projects/:slug`
 
-Deleting is permanent, confirmed through a "Delete this project for good?" → "Delete forever" dialog (no name-typing, unlike deleting a whole workspace). For 30 days, unless your app sets another time, it is only hidden, and whoever runs the app can still bring it back. After that it is gone for good, with its documents and files. Deleting a workspace cascades this to all of its projects.
+Deleting is permanent, confirmed through a "Delete this project for good?" → "Delete forever" dialog (no name-typing, unlike deleting a whole workspace). At first it is only hidden, for the time your app's privacy policy gives (30 days unless someone changed it), and whoever runs the app can still bring it back. After that it is gone for good, with its documents and files. Deleting a workspace cascades this to all of its projects.
 
 ## Real-Time Updates
 
