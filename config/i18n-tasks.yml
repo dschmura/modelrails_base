@@ -38,6 +38,7 @@ data:
     - ['clientside.*', 'config/locales/%{locale}/clientside.%{locale}.yml']
     - ['cookie_consent.*', 'config/locales/%{locale}/cookie_consent.%{locale}.yml']
     - ['cookie_list.*', 'config/locales/%{locale}/cookie_list.%{locale}.yml']
+    - ['cookie_policy.*', 'config/locales/%{locale}/cookie_policy.%{locale}.yml']
     - ['direct_uploads.*', 'config/locales/%{locale}/direct_uploads.%{locale}.yml']
     - ['email_verification_resends.*', 'config/locales/%{locale}/account.%{locale}.yml']
     - ['email_verifications.show.*', 'config/locales/%{locale}/email_verifications.%{locale}.yml']
@@ -219,6 +220,7 @@ ignore_unused:
   - policy_documents.*
   - code_of_conduct.*
   - privacy_policy.*
+  - cookie_policy.*
   - code_of_conducts.show.lede
   # Looked up by CookieList from each cookie's `words:`; cookie_list_spec reads every one.
   - cookie_list.*

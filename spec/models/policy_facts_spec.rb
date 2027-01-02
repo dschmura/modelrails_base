@@ -138,6 +138,18 @@ RSpec.describe PolicyFacts do
     expect { described_class.state("nope") }.to raise_error(KeyError)
   end
 
+  it "knows whether the app sets a cookie people can refuse, and says it in no words an operator could use" do
+    both_ways = -> { %w[optional_cookies only_needed_cookies].map { described_class.state(it) } }
+
+    list_only_necessary_cookies
+    needed = both_ways.call
+    list_optional_cookie
+    optional = both_ways.call
+
+    expect([ needed, optional ]).to eq([ [ false, true ], [ true, false ] ])
+    expect(described_class.current.keys).not_to include("optional_cookies", "only_needed_cookies")
+  end
+
   it "says each time in the default locale while another is active" do
     deployed_with(DELETED_RETENTION_DAYS: "90")
     allow(I18n).to receive(:t!).and_call_original
