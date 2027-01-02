@@ -210,13 +210,13 @@ RSpec.describe "The code of conduct", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it "sends someone who hasn't agreed to the page" do
+    it "sends someone who hasn't agreed to where they can" do
       ask_for_agreement
       signed_in_member
 
       get edit_settings_profile_path
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "sends a form submission there too, without acting on it" do
@@ -226,7 +226,7 @@ RSpec.describe "The code of conduct", type: :request do
 
       patch settings_profile_path, params: { user: { first_name: "Changed" } }, as: :turbo_stream
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
       expect(response).to have_http_status(:see_other)
       expect(member.reload.first_name).to eq(first_name)
     end
@@ -251,7 +251,7 @@ RSpec.describe "The code of conduct", type: :request do
 
       post workspace_join_path(workspace, token: link.plaintext_token)
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
       expect(workspace.memberships.where(user: member)).to be_empty
     end
 
@@ -261,7 +261,7 @@ RSpec.describe "The code of conduct", type: :request do
 
       get operations_root_path
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "comes before onboarding for someone who has done neither" do
@@ -271,7 +271,7 @@ RSpec.describe "The code of conduct", type: :request do
 
       get edit_settings_profile_path
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "still lets them sign out" do
@@ -325,7 +325,7 @@ RSpec.describe "The code of conduct", type: :request do
 
       get edit_settings_profile_path
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "leaves a visitor who isn't signed in alone" do

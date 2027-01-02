@@ -124,7 +124,7 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       publish_asking("everyone")
 
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
 
       patch code_of_conduct_path, params: { version: 1 }
       open_settings
@@ -141,7 +141,7 @@ RSpec.describe "The code of conduct page, once its words can be published", type
       publish_asking("everyone")
 
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
 
       patch code_of_conduct_path, params: { version: 2 }
       open_settings
@@ -165,14 +165,14 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
       open_settings
 
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "lets someone carry on once they agree to words dated ahead, and asks again when that day comes" do
       date_the_standard_words(Date.tomorrow)
       sign_in(create(:user))
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
 
       patch code_of_conduct_path
       open_settings
@@ -180,7 +180,7 @@ RSpec.describe "The code of conduct page, once its words can be published", type
 
       travel 1.day
       open_settings
-      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to redirect_to(agreement_page)
     end
 
     it "asks nobody who has agreed, before or after that day, when a first version over words dated ahead asks nobody" do
