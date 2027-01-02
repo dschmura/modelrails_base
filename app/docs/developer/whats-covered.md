@@ -166,8 +166,9 @@ app does what the line says, or leaves it to you, and no test checks it.
   Test: `spec/jobs/purge_deleted_records_job_spec.rb`
 - **[Deleting something sooner than people were
   told](/docs/developer/architecture#deletion).** When an operator shortens the
-  time, what was already deleted keeps the longer one, and the privacy page says
-  so. If a time can't be read, nothing is removed.
+  time, what was already deleted keeps the longer one. The privacy page says so
+  while its "Deleted things" section is switched on. If a time can't be read,
+  nothing is removed.
   Tests: `spec/jobs/purge_after_publishing_spec.rb`,
   `spec/lib/deleted_retention_spec.rb`
 - **[A privacy page that says what the app doesn't
