@@ -244,6 +244,8 @@ Rails.application.routes.draw do
     end
   end
 
+  resource :policy_agreement, only: :show, path: "policies/agreement"
+
   # Before the app's own routes, whose pages used to hold this address.
   get "privacy", to: "policies#show", as: :privacy_policy, defaults: { key: "privacy" }
 
