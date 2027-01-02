@@ -47,9 +47,9 @@ module PolicyFacts
 
     def backup_days = DatabaseBackup.destination&.retention&.in_days&.to_i
 
-    # An unreadable time has no words: nothing is being deleted then.
+    # No words for an unreadable time, since nothing is being deleted, or for a bucket's rule nobody told the app about.
     def time(state, days)
-      return if state.nil? || state == "unreadable"
+      return unless %w[days forever].include?(state)
 
       I18n.t!("policy_documents.facts.#{state}", locale: I18n.default_locale, **(state == "days" ? { count: days } : {}))
     end

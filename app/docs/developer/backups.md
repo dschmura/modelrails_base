@@ -121,9 +121,9 @@ A server you run yourself, such as Garage, usually also needs
   permission.
 - **The number people read:** set `BACKUP_RETENTION_DAYS` under `env.clear` to
   the rule's number. With a bucket it deletes nothing; it is only the number the
-  privacy policy can state. Without it the policy can only say that backups are
-  kept for a limited time and then deleted. Without the rule, neither sentence
-  is true.
+  privacy policy can state. Without it the policy can't say how long backups are
+  kept, only that something deleted stays in them until they are deleted too.
+  State a number only once the bucket has the rule.
 
 Each backup is `backups/<deployment>/<time>.tar.gz`, and
 `backups/<deployment>/latest` names the newest. The deployment is

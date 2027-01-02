@@ -89,14 +89,14 @@ RSpec.describe PolicyFacts do
       expect([ unset, both("backups_kept") ]).to eq([ [ words("days", count: 30), "days" ], [ words("days", count: 7), "days" ] ])
     end
 
-    it "is the number given for a bucket, and no number without a readable one" do
+    it "is the number given for a bucket, and has no words without one, since the app can't see the bucket's rule" do
       given, *ungiven = [ "60", "", "a month" ].map do |value|
         deployed_with(OBJECT_STORAGE_BUCKET: "example", BACKUP_RETENTION_DAYS: value)
         both("backups_kept")
       end
 
       expect(given).to eq([ words("days", count: 60), "days" ])
-      expect(ungiven).to all(eq([ words("limited"), "limited" ]))
+      expect(ungiven).to all(eq([ nil, "limited" ]))
     end
 
     it "has no words when a folder's setting can't be read, since no backup is deleted then" do

@@ -37,7 +37,7 @@ en:
       heading: "Backups"
       body:
         days: "The app is backed up regularly, and each backup is deleted after %{backups_kept}. Something you delete stays in earlier backups until then."
-        limited: "The app is backed up regularly. Backups are kept for a limited time and then deleted. Something you delete stays in earlier backups until then."
+        limited: "The app is backed up regularly. Something you delete stays in earlier backups until those are deleted too."
         unreadable: "The app is backed up regularly. Old backups are not being deleted at the moment, so something you delete stays in them."
     browser:
       heading: "In your browser"
