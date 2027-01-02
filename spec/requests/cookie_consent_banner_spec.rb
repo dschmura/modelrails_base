@@ -3,6 +3,8 @@ require "rails_helper"
 RSpec.describe "Cookie consent banner", type: :request do
   describe "first visit (no consent given)" do
     it "emphasizes Reject non-essential as primary and Accept all as secondary" do
+      list_optional_cookie
+
       get new_session_path
 
       doc = Nokogiri::HTML(response.body)
@@ -22,6 +24,8 @@ RSpec.describe "Cookie consent banner", type: :request do
     end
 
     it "leaves non-essential category checkboxes unchecked (affirmative consent)" do
+      list_optional_cookie
+
       get new_session_path
 
       checkboxes = Nokogiri::HTML(response.body).css("input[data-biscuit-target='categoryCheckbox']")
@@ -30,6 +34,8 @@ RSpec.describe "Cookie consent banner", type: :request do
     end
 
     it "still offers the manage-preferences toggle for granular consent" do
+      list_optional_cookie
+
       get new_session_path
       toggle_button = Nokogiri::HTML(response.body).at_css("button[data-action='click->biscuit#togglePreferences']")
       expect(toggle_button).to be_present
@@ -43,6 +49,7 @@ RSpec.describe "Cookie consent banner", type: :request do
     end
 
     it "drops the accept/reject/manage shortcuts, showing only checkboxes + Save" do
+      list_optional_cookie
       save_consent
 
       get new_session_path
@@ -57,6 +64,7 @@ RSpec.describe "Cookie consent banner", type: :request do
     end
 
     it "pre-fills the category checkboxes from the saved consent" do
+      list_optional_cookie
       save_consent
 
       get new_session_path
@@ -69,6 +77,7 @@ RSpec.describe "Cookie consent banner", type: :request do
     end
 
     it "server-renders the banner hidden via the hidden attribute (no flash), not CSS" do
+      list_optional_cookie
       save_consent
 
       get new_session_path
