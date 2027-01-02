@@ -22,6 +22,7 @@ export default class extends Controller {
     defaultColorName: String,
     defaultHue: Number,
     originalUrl: String,
+    offersOriginal: Boolean,
     picture: String
   }
 
@@ -112,9 +113,7 @@ export default class extends Controller {
     this._enterCropView()
     const cropper = this._getCropper()
     if (cropper) {
-      // Always load the full-resolution original — the img src may be stale
-      // (e.g., revoked blob URL from a previous crop cycle) or may be the
-      // small cropped avatar if avatar_original isn't attached.
+      // The img src may be stale, such as a revoked blob URL from a previous crop cycle.
       if (this.originalUrlValue) {
         cropper.loadImage(this.originalUrlValue)
       } else {
@@ -203,14 +202,12 @@ export default class extends Controller {
 
       // Success — turbo stream updates avatars on the page; return to hub
       Turbo.renderStreamMessage(await response.text())
-      // If we uploaded a new original, keep its blob URL as the source for
-      // future re-crops within this session (the server URL won't be available
-      // until the next full page load). If re-cropping an existing image,
-      // originalUrl is already correct.
+      // The server's address for what was just saved isn't known before the next page load.
       if (this._pendingFile) {
-        // Create a durable copy of the original for re-crop — the pending
-        // blob URL is about to be revoked.
         this.originalUrlValue = URL.createObjectURL(this._pendingFile)
+        this.offersOriginalValue = true
+      } else if (!this.offersOriginalValue) {
+        this.originalUrlValue = URL.createObjectURL(blob)
       }
       this._releasePendingFile()
       this.hasImageValue = true
@@ -332,7 +329,10 @@ export default class extends Controller {
 
     event.preventDefault()
     // One picture has two addresses: it moves to `/files/` once the server has prepared its original.
-    if (moved) this.originalUrlValue = url
+    if (moved) {
+      this.originalUrlValue = url
+      this.offersOriginalValue = served?.identityPickerOffersOriginalValue === "true"
+    }
     if (!replaced) return
 
     this.hasImageValue = served?.identityPickerHasImageValue === "true"

@@ -6,6 +6,9 @@ class Identity
       file ? Rails.application.routes.url_helpers.stored_file_path(file.signed_id(purpose: :stored_file)) : super
     end
 
+    # Whether the cropper starts from the whole picture, or only from the one everyone sees.
+    def offers_original? = ready_original_file.present?
+
     private
 
     def original_workspace = nil
