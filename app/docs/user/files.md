@@ -28,7 +28,7 @@ A workspace also has a limit on all its files together. If you're told it has no
 Files often carry more than you see. Before anyone else gets yours, the app removes:
 
 - **From a picture:** where and when it was taken, the camera, and any name stored in it.
-- **From a PDF:** scripts, files attached inside it, and the author's name stored in its properties.
+- **From a PDF:** scripts, files attached inside it, the author's name stored in its properties, who wrote its notes and when, and where its photos were taken. Some PDFs keep a few of these details.
 - **From a recording:** where it was made, titles and names stored in it, and any extra tracks.
 
 **What is in view stays in view.** A face in a photo, a name printed on a page, or a voice in a recording is still there. Check before you add it.

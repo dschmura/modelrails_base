@@ -12,7 +12,7 @@ en:
       details: "Details read from files you upload, such as where a photo was taken. They are stored encrypted. Apart from how long a recording is, others see them only if you choose to show them."
     files:
       heading: "Files you upload"
-      copy: "Pictures, PDFs, sound and video: other people see a clean copy. Before they do, the app takes out hidden details such as where a photo was taken or who made a file. What you can see or hear in a file stays in it. Photos and notes inside a PDF keep their own details."
+      copy: "Pictures, PDFs, sound and video: other people see a clean copy. Before they do, the app takes out hidden details such as where a photo was taken or who made a file. What you can see or hear in a file stays in it. Some PDFs keep a few of these details."
       original: "Your original is stored encrypted, and only you can download it."
     audience:
       heading: "Who can see it"
