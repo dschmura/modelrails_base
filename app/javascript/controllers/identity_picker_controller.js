@@ -4,7 +4,7 @@ export default class extends Controller {
   static targets = [
     "cropPreview", "cropSection",
     "colorField", "colorSlider", "colorHex",
-    "initialsPreview", "hueSwatch", "gifWarning",
+    "initialsPreview", "hueSwatch", "gifWarning", "currentNote",
     "error", "errorMessage"
   ]
 
@@ -271,6 +271,7 @@ export default class extends Controller {
     const hubFrame = this.element.querySelector("#identity-picker-hub")
     if (hubFrame) hubFrame.hidden = true
     if (this.hasCropSectionTarget) this.cropSectionTarget.hidden = false
+    if (this.hasCurrentNoteTarget) this.currentNoteTarget.hidden = this.offersOriginalValue || this._pendingFile !== null
 
     const panel = this.element.closest("[data-modal-target='panel']")
     if (panel) {
