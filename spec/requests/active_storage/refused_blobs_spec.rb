@@ -198,6 +198,36 @@ RSpec.describe "Active Storage's stock routes", type: :request do
     end
   end
 
+  describe "for a picture's original from before stored files" do
+    def unmoved_originals = [ create(:user, :with_avatar).avatar_original, create(:workspace, :with_logo).logo_original ]
+
+    it "refuses the raw blob, to its own user as well, since the address opens for anyone who has it" do
+      statuses = unmoved_originals.flat_map do |original|
+        [ rails_storage_redirect_path(original), rails_storage_proxy_path(original) ].map { |address| get(address) && response.status }
+      end
+
+      expect(statuses).to eq([ 404, 404, 404, 404 ])
+    end
+
+    it "refuses any size of it, even one that strips its details, and a size made earlier" do
+      statuses = unmoved_originals.flat_map do |original|
+        variant = original.variant(resize_to_limit: [ 10, 10 ], saver: { strip: true })
+        made = variant.processed.image.blob
+        [ rails_storage_redirect_path(variant), rails_storage_proxy_path(variant), rails_storage_redirect_path(made) ].map { |address| get(address) && response.status }
+      end
+
+      expect(statuses).to eq([ 404 ] * 6)
+    end
+
+    it "still serves the picture everyone sees" do
+      pictures = [ create(:user, :with_avatar).avatar, create(:workspace, :with_logo).logo ]
+
+      statuses = pictures.map { |picture| get(rails_storage_proxy_path(picture)) && response.status }
+
+      expect(statuses).to eq([ 200, 200 ])
+    end
+  end
+
   describe "for any other blob" do
     it "leaves the blob redirect alone" do
       sign_in(create(:user))

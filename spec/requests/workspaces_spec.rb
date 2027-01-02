@@ -468,6 +468,16 @@ RSpec.describe "Workspaces", type: :request do
         expect(response).to have_http_status(:not_found)
       end
 
+      it "gives an admin the logo everyone sees to re-crop, never an original from before stored files" do
+        workspace = create(:workspace, :with_logo)
+        sign_in(add_member(workspace, role: :admin).user)
+
+        get edit_workspace_path(workspace)
+
+        expect(response.body).to include(workspace.logo.blob.signed_id)
+        expect(response.body).not_to include(workspace.logo_original.blob.signed_id)
+      end
+
       it "gives the uploading admin the logo's original" do
         workspace = create(:workspace)
         uploader = add_member(workspace, role: :admin).user

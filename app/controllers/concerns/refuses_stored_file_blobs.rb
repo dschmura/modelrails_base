@@ -1,5 +1,5 @@
-# Included into Active Storage's stock blob and representation controllers: a stored file's blobs are not found there, a
-# non-image a rich text embeds is not found either, and an embedded image goes out only as a stripping representation. See /docs/developer/stored-files.
+# Included into Active Storage's stock blob and representation controllers: what may carry private details is not found there,
+# or goes out only as a stripping representation. See /docs/developer/files-security (Active Storage's stock routes).
 module RefusesStoredFileBlobs
   extend ActiveSupport::Concern
 
@@ -16,6 +16,7 @@ module RefusesStoredFileBlobs
   def refuse_stored_file_blob
     sources = blob_and_sources
     return head(:not_found) if ActiveStorage::Attachment.exists?(blob_id: sources, record_type: "StoredFile")
+    return head(:not_found) if StoredFile::RehomeOriginalsJob.legacy_originals.exists?(blob_id: sources)
     return head(:not_found) if embedded_non_image?(sources)
     return unless embedded_image?(sources)
     # The stock proxy caches forever and publicly, and the base app never links it, so only the redirect serves these.

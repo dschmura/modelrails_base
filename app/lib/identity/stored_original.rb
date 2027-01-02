@@ -6,6 +6,9 @@ class Identity
       file ? Rails.application.routes.url_helpers.stored_file_path(file.signed_id(purpose: :stored_file)) : super
     end
 
+    # Whether the cropper starts from the whole picture, or only from the one everyone sees.
+    def offers_original? = ready_original_file.present?
+
     private
 
     def original_workspace = nil
@@ -19,7 +22,8 @@ class Identity
     def apply_crop_metadata(raw)
       coords = safe_parse_coordinates(raw)
       return @incoming_crop = coords if @incoming_original
-      return super unless coords && (file = original_file)
+      # The cropper doesn't show a moved original until it is ready, so these would be places in another picture.
+      return unless coords && (file = original_file) && (file.state == "ready" || !file.rehomed?)
 
       file.update!(edits: file.edits.to_h.merge("crop" => coords))
     end

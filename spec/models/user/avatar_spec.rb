@@ -107,31 +107,161 @@ RSpec.describe User, type: :model do
     end
   end
 
-  describe "avatar Active Storage validations" do
-    # HEIC/HEIF (the iPhone default) and AVIF are accepted: they load under Vips.block_untrusted(true),
-    # and Rails converts their variants to PNG. See the active_storage initializer.
-    it "accepts valid image content types" do
+  describe "the avatar others see" do
+    include ActiveJob::TestHelper
+    include StoredFileFixtures
+
+    def sample(extension) = { io: file_fixture("hotcell/sample.#{extension}").open, filename: "sample.#{extension}" }
+
+    def plain_png = Vips::Image.black(8, 8).write_to_buffer(".png", strip: true)
+
+    def clean?(attached) = StoredFile::Cleaning.metadata_free?(attached.download, attached.content_type)
+
+    # HEIC/HEIF (the iPhone default) and AVIF are accepted: they load under Vips.block_untrusted(true).
+    it "takes every image type, and keeps each as a clean PNG or JPEG" do
       user = create(:user)
-      %w[image/png image/jpeg image/gif image/webp image/heic image/heif image/avif].each do |content_type|
-        user.avatar.attach(io: StringIO.new("fake"), filename: "test.png", content_type: content_type)
-        user.valid?
-        expect(user.errors[:avatar]).to be_empty, "Expected #{content_type} to be valid"
+
+      kept = %w[png jpg gif webp heic heif avif].reject do |extension|
+        user.avatar.attach(**sample(extension))
+        clean?(user.reload.avatar)
       end
+
+      expect(kept).to eq([])
     end
 
-    it "rejects invalid content types" do
+    it "keeps no name its file came with" do
       user = create(:user)
-      user.avatar.attach(io: StringIO.new("fake"), filename: "test.txt", content_type: "text/plain")
-      expect(user).not_to be_valid
-      expect(user.errors[:avatar]).to be_present
+
+      user.avatar.attach(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "sam-at-home.jpg")
+
+      expect(user.reload.avatar.filename.to_s).to eq("avatar.jpg")
     end
 
-    it "rejects files over 5MB" do
+    it "keeps a WebKit crop's pixels without the EXIF it writes, even while the cleaner is away" do
       user = create(:user)
-      large_io = StringIO.new("x" * 6.megabytes)
-      user.avatar.attach(io: large_io, filename: "big.png", content_type: "image/png")
+      exif = "MM\0*\0\0\0\x08\0\0\0\0\0\0"
+      webkit = plain_png.insert(33, [ exif.bytesize ].pack("N") + "eXIf" + exif + [ Zlib.crc32("eXIf" + exif) ].pack("N"))
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(HotCell::TransientFailure, "restarting")
+
+      user.avatar.attach(io: StringIO.new(webkit), filename: "cropped-avatar.png")
+
+      expect(user.reload.avatar.download).to eq(plain_png)
+    end
+
+    it "turns a PNG upright when its EXIF says it lies on its side" do
+      user = create(:user)
+      exif = "MM\0*\0\0\0\x08\0\1\x01\x12\0\3\0\0\0\1\0\6\0\0\0\0\0\0".b
+      sideways = Vips::Image.black(40, 20).write_to_buffer(".png", strip: true).insert(33, [ exif.bytesize ].pack("N") + "eXIf" + exif + [ Zlib.crc32("eXIf" + exif) ].pack("N"))
+
+      user.avatar.attach(io: StringIO.new(sideways), filename: "me.png")
+
+      kept = Vips::Image.new_from_buffer(user.reload.avatar.download, "")
+      expect([ kept.width, kept.height ]).to eq([ 20, 40 ])
+    end
+
+    it "keeps the earlier avatar when a PNG claims more pixels than the app takes" do
+      user = create(:user, :with_avatar)
+      earlier = user.avatar.blob
+      huge = [ 30_000, 30_000, 1, 0, 0, 0, 0 ].pack("NNCCCCC")
+      bytes = plain_png.tap { |png| png[8, 25] = [ 13 ].pack("N") + "IHDR" + huge + [ Zlib.crc32("IHDR" + huge) ].pack("N") }
+
+      user.avatar.attach(io: StringIO.new(bytes), filename: "me.png")
+
+      expect(user.errors.details[:avatar]).to eq([ { error: :not_cleaned } ])
+      expect(user.reload.avatar.blob).to eq(earlier)
+    end
+
+    it "keeps a drawn PNG's pixels without the image tools" do
+      user = create(:user)
+      drawn = plain_png
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
+
+      user.avatar.attach(io: StringIO.new(drawn), filename: "cropped-avatar.png")
+
+      expect(user.reload.avatar.download).to eq(drawn)
+      expect(StoredFile::Cleaning).not_to have_received(:clean_image)
+    end
+
+    it "is cleaned for a new user, and from a file, a path or a stored blob" do
+      path = file_fixture("stored_files/gps.jpg")
+      blob = ActiveStorage::Blob.create_and_upload!(io: path.open, filename: "gps.jpg")
+      new_user = build(:user, avatar: { io: path.open, filename: "gps.jpg" })
+      new_user.save!
+
+      avatars = [ path.open, path, blob, blob.signed_id ].map { |given| create(:user).tap { |user| user.avatar.attach(given) }.reload.avatar }
+
+      expect([ new_user.reload.avatar, *avatars ].map { clean?(it) }).to all(be(true))
+    end
+
+    it "is cleaned by saving it again, when it was kept raw before, and the raw file goes" do
+      user = create(:user)
+      raw = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "gps.jpg")
+      ActiveStorage::Attachment.insert!({ name: "avatar", record_type: "User", record_id: user.id, blob_id: raw.id })
+
+      perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { user.reload.update!(avatar: user.avatar.blob) }
+
+      expect(clean?(user.reload.avatar)).to be(true)
+      expect(ActiveStorage::Blob.exists?(raw.id)).to be(false)
+    end
+
+    it "takes an uploaded file given as a hash's io, whether it is a PNG or a photo" do
+      kept = [ "hotcell/sample.png", "stored_files/gps.jpg" ].map do |name|
+        upload = ActionDispatch::Http::UploadedFile.new(tempfile: file_fixture(name).open("rb"), filename: "me", type: "image/png")
+        create(:user).tap { |user| user.update!(avatar: { io: upload, filename: "me" }) }.reload.avatar
+      end
+
+      expect(kept.map { clean?(it) }).to eq([ true, true ])
+    end
+
+    it "is removed by nil, as before" do
+      user = create(:user, :with_avatar)
+
+      user.update!(avatar: nil)
+
+      expect(user.reload.avatar).not_to be_attached
+    end
+
+    it "refuses what isn't an image, whatever it is called, and stores nothing even unvalidated" do
+      user = create(:user)
+
+      user.avatar = { io: StringIO.new(fixture_bytes("sample.pdf")), filename: "me.png", content_type: "image/png" }
+
       expect(user).not_to be_valid
-      expect(user.errors[:avatar]).to be_present
+      expect(user.errors.details[:avatar]).to eq([ { error: :invalid } ])
+      user.save!(validate: false)
+      expect(user.reload.avatar).not_to be_attached
+    end
+
+    it "refuses a file of 5 MB or more before reading its picture" do
+      user = create(:user)
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
+
+      user.avatar.attach(io: StringIO.new("x" * 5.megabytes), filename: "big.png", content_type: "image/png")
+
+      expect(user).not_to be_valid
+      expect(user.errors.details[:avatar]).to eq([ { error: :less_than, count: "5 MB" } ])
+      expect(StoredFile::Cleaning).not_to have_received(:clean_image)
+    end
+
+    it "refuses a picture while the cleaner is away, rather than keep it as it came" do
+      user = create(:user)
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(HotCell::TransientFailure, "restarting")
+
+      user.avatar.attach(**sample("jpg"))
+
+      expect(user.errors.details[:avatar]).to eq([ { error: :not_cleaned } ])
+      expect(user.reload.avatar).not_to be_attached
+    end
+
+    it "takes another picture after a refusal, and forgets the refusal on a reload" do
+      user = create(:user)
+      user.avatar = { io: StringIO.new("words"), filename: "me.png" }
+      expect(user).not_to be_valid
+
+      expect(user.reload).to be_valid
+      user.avatar = { io: StringIO.new("words"), filename: "me.png" }
+      user.avatar = sample("jpg")
+      expect(user).to be_valid
     end
   end
 
