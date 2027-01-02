@@ -566,6 +566,38 @@ RSpec.describe PolicyDocument do
     end
   end
 
+  describe "what a policy says about itself" do
+    it "is refused when the app doesn't know it, naming the policy" do
+      wrong = [ "hidden_until_publish: true", "hidden_until_published: soon", "hidden_until_published: ", "agreement: 'yes'", "agreement: " ]
+
+      wrong.each do |said|
+        expect { document_from("privacy: { #{said}, sections: {} }", key: "privacy") }.to raise_error(ArgumentError, /privacy, #{said[/\w+/]}/), said
+      end
+    end
+
+    it "can be true or false" do
+      said = [ true, false ].map do |value|
+        document = document_from("privacy: { agreement: #{value}, hidden_until_published: #{value}, sections: {} }", key: "privacy")
+        [ document.asks_for_agreement?, document.hidden_until_published? ]
+      end
+
+      expect(said).to eq([ [ true, true ], [ false, false ] ])
+    end
+
+    it "is never read from an app's own file, so a key there can't stop the app" do
+      document = document_with_own(<<~YAML)
+        code_of_conduct:
+          owner: the board
+          agreement: maybe
+          hidden_until_published: true
+          sections: { kitchen: { heading: code_of_conduct.expected.heading } }
+      YAML
+
+      expect(document.sections.map(&:key)).to eq(%w[kitchen])
+      expect(document).to have_attributes(asks_for_agreement?: true, hidden_until_published?: false)
+    end
+  end
+
   describe "#visible?" do
     it "needs the policy to be available, and published when it is hidden until then" do
       require_code_of_conduct(false)

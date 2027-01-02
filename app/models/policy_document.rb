@@ -8,6 +8,8 @@ class PolicyDocument
   OPTIONS = {
     "setting" => %w[deleted_after], "promise" => [ true, false ], "table" => %w[cookies], "pick" => [ true, false ]
   }.freeze
+  # What a policy says besides its title and sections.
+  SWITCHES = %w[agreement hidden_until_published].freeze
   # An editor keeps these for a section with one wording, and for an operator's own words.
   RESERVED_CHOICES = %w[standard own].freeze
 
@@ -155,6 +157,7 @@ class PolicyDocument
   def initialize(key, description)
     @key = key
     @description = description
+    refuse_unknown_keys
     @asks_for_agreement = description.fetch("agreement", false)
     @hidden_until_published = description.fetch("hidden_until_published", false)
     @described = description.fetch("sections").map { |name, parts| Section.described(name, parts) }
@@ -201,6 +204,14 @@ class PolicyDocument
   end
 
   private
+
+  def refuse_unknown_keys
+    @description.except("title", "sections").each do |name, value|
+      next if SWITCHES.include?(name) && [ true, false ].include?(value)
+
+      raise ArgumentError, "#{name}: #{value.inspect} means nothing here"
+    end
+  end
 
   def code_of_conduct? = key == "code_of_conduct"
 end
