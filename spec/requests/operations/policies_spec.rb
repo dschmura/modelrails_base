@@ -646,6 +646,22 @@ RSpec.describe "Operations policies", type: :request do
       expect(PolicyVersion.count).to eq(0)
     end
 
+    it "doesn't publish a wording that changed while the form was open, and shows its new words beside it" do
+      add_policy_with_wordings
+      sign_in_agreed_operator
+      sent = fill_wordings(open_form("cookies"), use: "ask", age: "sixteen")
+      reword_wording(:ask_text, "We write to you first.")
+
+      page = send_form(sent, to: operations_policy_versions_path("cookies"))
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(mistakes_on(page)).to eq([ I18n.t("policy_documents.policy_edit.reworded", heading: wordings_words(:use)) ])
+      picked = page.find("#policy_edit_use_section input[type=radio][checked]")
+      expect(picked.value).to eq("ask")
+      expect(page.find("##{picked["aria-describedby"]}")).to have_text("We write to you first.", exact: true)
+      expect(PolicyVersion.count).to eq(0)
+    end
+
     it "refuses a wording the section doesn't have" do
       add_policy_with_wordings
       sign_in_agreed_operator
