@@ -456,11 +456,12 @@ your app had changed:
   `policy_documents.version.last_updated_html`.
 - **The page.** Start again from the template's
   `app/views/code_of_conducts/show.html.erb`. An old copy never shows a published
-  version, and nobody can agree from it once one is published. List the sections
-  you want in `config/policies.local.yml`.
+  version, and its "I agree" button leads nowhere, because people now
+  [agree on a page of its own](#agreeing-to-policies). Delete the button, or your
+  copy. List the sections you want in `config/policies.local.yml`.
 - **Another place that shows the words, or records which ones someone agreed
   to.** Read the version there too. Its `shown_sections` hold each heading and
-  its HTML, and its `number` is what to record: 0 is the standard wording. A
+  its HTML, and its `number` is what to hand to `User#agree_to!`: 0 is the standard wording. A
   section with a table also holds `rows`, which the HTML leaves out. To show the
   table too, render `policies/versions/version` with the version.
 
@@ -474,8 +475,9 @@ your app had changed:
   default language, and a section whose words are missing there raises an error.
 - **A `/policies` page of your own.** Nothing: `config/routes/app.rb` is drawn
   before the template's `/policies` routes, so yours comes first. The footer's
-  “All policies” link then leads to it, so link `code_of_conduct_path` and
-  `privacy_policy_path` from there, and `app_cookies_path`. A route of your
+  “All policies” link then leads to it, so link `code_of_conduct_path`,
+  `privacy_policy_path` and `app_cookies_path` from there, and
+  `app_content_policy_path` once that policy is published. A route of your
   own at `/operations/policies` loses to the template's, which is drawn before
   that file.
 
@@ -484,9 +486,55 @@ To let a policy's text mention something else about your app, as it can with
 words for it under `operations.policies.policy.mentions` too. The Policies page
 uses them to say what has changed since a version was published.
 
-To show one line only while your app has something, write it in the list as
-`{ needs: passwords, words: my_app.privacy.passwords }`, and give `needs` a name
-that `PolicyFacts.state` answers. A whole section takes `needs:` too.
+#### What a section can say
+
+Each section has a `heading` and its words, all named by locale key:
+
+- `paragraphs:`, `list:`, `numbered:`: the words, as paragraphs, a bulleted list
+  or a numbered one.
+- `{ needs: passwords, words: my_app.privacy.passwords }` in place of a key: shows
+  that line only while your app has something. `needs` takes a name that
+  `PolicyFacts.state` answers.
+- `{ deleted_after: my_app.privacy.deleted }` in place of a key: words that depend
+  on a time. That key holds one text for each answer: `days`, `forever` and
+  `unreadable` for `deleted_after`; `days`, `limited` and `unreadable` for
+  `backups_kept`.
+- `needs: backups_kept`: leaves the whole section out while your app doesn't have
+  that.
+- `promise: true`: keeps the section off the page until an operator publishes.
+- `setting: deleted_after`: lets an operator choose how long deleted things are
+  kept.
+- `table: cookies`: shows the table of cookies.
+- `wordings:`: several ready-made wordings, in place of the words above.
+- `pick: true`: starts with none of those wordings picked, so the operator has to
+  choose.
+- `note:`: a text only operators see, in the editor. `{ needs:
+  no_operator_contact, words: my_app.policies.note }` shows it only then.
+
+A section with several wordings looks like this:
+
+```yaml
+# config/policies.local.yml
+content:
+  sections:
+    photos:
+      heading: my_app.content.photos.heading
+      note: my_app.content.photos.note
+      pick: true
+      wordings:
+        ask_first: { label: my_app.content.photos.ask_first.label, paragraphs: [my_app.content.photos.ask_first.body] }
+        share: { label: my_app.content.photos.share.label, paragraphs: [my_app.content.photos.share.body] }
+```
+
+It needs at least two, each with a `label` and words of its own. None can be
+called `standard` or `own`. They don't go together with `setting:`, `table:` or
+other words in the same section. Labels and notes show in the operator's language,
+and the words in the default one. Keep the names once an operator has published:
+the version stores which one was picked, and under a new name it opens as the
+operator's own words.
+
+`agreement:` and `hidden_until_published:` belong to a whole policy, so they count
+only in `config/policies.yml`.
 
 If you list your own sections, the template's specs expect some of them:
 
@@ -496,6 +544,44 @@ If you list your own sections, the template's specs expect some of them:
   list leaves one out, change the examples that look for it.
 - The specs for the editor take the first two sections of your list, whatever
   their names. With only one section, change the examples that use the second.
+
+### Agreeing to policies
+
+People agree on one page, `/policies/agreement`, to every policy they still owe.
+`/code-of-conduct` is only for reading. What to check on the sync that brings this:
+
+- **A controller of yours that stays open before people agree.** It used to say
+  `skip_before_action :require_code_of_conduct`, which now stops the app with an
+  error. Write `skip_agreement_requirement` in its place. It takes `only:` and
+  `except:`.
+- **You override `accepted_code_of_conduct?` or `accept_code_of_conduct!`** to change
+  who is stopped. Both still work when you call them, but the check asks
+  `policies_owed`, and the page saves through `agree_to!`. Override those two in
+  `User` instead, and call `super`.
+- **Your app uses the onboarding wizard.** While a policy asks somebody to agree,
+  someone who hasn't finished the wizard is sent to it from pages visitors can read
+  too, even if they agreed. That was already so with `CODE_OF_CONDUCT` on. A page
+  they must reach calls [`skip_onboarding_requirement`](onboarding#when-it-triggers).
+- **Your default language isn't English.** Translate `policy_agreements.*`,
+  `policy_documents.agreement.*` and the new keys under `policy_documents.policy_edit`
+  and `operations.policies`.
+
+### Your own content policy
+
+The content policy is at `/content-policy` once an operator
+[publishes it](operations#the-content-policy), and only operators see it before.
+
+- **You have a page of your own at `/content-policy`.** It keeps the address, because
+  `config/routes/app.rb` is drawn first. If an operator publishes the template's
+  policy, the list at `/policies` leads to your page, and the published words show
+  at `/policies/content/versions` and, when people are asked to agree, at
+  `/policies/agreement`. Change the examples in `spec/requests/policies_spec.rb`
+  that open `/content-policy`.
+- **You want sections of your own.** List them for `content` in
+  `config/policies.local.yml`, as in [What a section can
+  say](#what-a-section-can-say).
+- **Your default language isn't English.** Translate `content_policy.*`. Until then
+  the operators' Policies page shows an error.
 
 ### Your own privacy page
 
