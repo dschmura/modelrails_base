@@ -37,7 +37,7 @@ RSpec.describe "The cookies page", type: :system do
     list_only_necessary_cookies
 
     with_viewport(320) do
-      visit cookie_policy_path
+      visit app_cookies_path
       expect_to_read_well
       expect(how_far("scrollWidth")).to be > how_far("clientWidth")
 
@@ -64,7 +64,7 @@ RSpec.describe "The cookies page", type: :system do
     click_button I18n.t("operations.policies.form.publish")
     expect(page).to have_text(I18n.t("operations.policies.versions.create.success", number: 2))
 
-    visit cookie_policy_path
+    visit app_cookies_path
     expect(page).to have_text("We counted them twice.")
     expect_to_read_well
 

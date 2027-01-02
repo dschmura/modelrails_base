@@ -120,7 +120,7 @@ RSpec.describe "Cookie consent banner", type: :request do
       learn_more = Capybara.string(response.body).find_link(I18n.t("biscuit.banner.learn_more"), exact: true)
       get learn_more[:href]
 
-      expect(learn_more[:href]).to eq(cookie_policy_path)
+      expect(learn_more[:href]).to eq(app_cookies_path)
       expect(response).to have_http_status(:ok)
     end
 

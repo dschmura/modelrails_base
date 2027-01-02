@@ -164,13 +164,27 @@ RSpec.describe "Reading a policy", type: :request do
       end
     end
 
-    it "leaves /cookies to an app that draws its own" do
-      own = routes_with_own('get "cookies", to: "pages#show", id: "about"')
-      none = routes_with_own("")
+    {
+      "without a name" => 'get "cookies", to: "pages#show", id: "about"',
+      "named cookies" => 'get "cookies", to: "pages#show", id: "about", as: :cookies',
+      "beside one at /cookie-policy" => %(get "cookies", to: "pages#show", id: "about"\nget "cookie-policy", to: "pages#show", id: "about"),
+      "beside one at /cookie_policy" => %(get "cookies", to: "pages#show", id: "about"\nget "cookie_policy", to: "pages#show", id: "about")
+    }.each do |kind, own|
+      it "leaves /cookies to an app's own page #{kind}" do
+        routes = routes_with_own(own)
 
-      answers = [ own, none ].map { it.recognize_path("/cookies") }
+        answer = routes.recognize_path("/cookies")
 
-      expect(answers).to match([ include(controller: "pages"), include(controller: "policies", key: "cookies") ])
+        expect(answer).to include(controller: "pages")
+      end
+    end
+
+    it "is at /cookies in an app without such a page" do
+      routes = routes_with_own("")
+
+      answer = routes.recognize_path("/cookies")
+
+      expect(answer).to include(controller: "policies", key: "cookies")
     end
   end
 
