@@ -28,18 +28,27 @@ RSpec.describe CookieList do
     I18n.backend.reload!
   end
 
-  it "says what each cookie is for, how long it stays and whether it can be refused" do
+  it "says what each of the template's cookies is for, how long it stays and whether it can be refused" do
     rails_session = Rails.application.config.session_options[:key]
 
     rows = described_class.rows
 
-    expect(rows).to eq([
+    expect(rows).to include(
       row("session_id", "session_id", lasts: words("cookies.session_id.lasts", time: words("length.days", count: 90))),
       row(rails_session, "rails_session", lasts: words("length.browser").upcase_first),
       row("theme", "theme", lasts: one_year),
       row("sidebar_collapsed", "sidebar_collapsed", lasts: one_year),
       row("markdowndocs_mode", "markdowndocs_mode", lasts: one_year)
-    ])
+    )
+  end
+
+  it "has words for every cookie on the list, in the list's order" do
+    list_optional_cookie
+
+    rows = described_class.rows
+
+    expect(rows.pluck("name")).to eq(Rails.application.config.cookie_classification.keys.map(&:to_s))
+    expect(rows.flat_map(&:values)).to all(be_present)
   end
 
   it "can be stored as JSON and read back the same" do
@@ -65,7 +74,9 @@ RSpec.describe CookieList do
     expect(said).to eq([ one_year, one_year, words("length.days", count: 1), words("length.days", count: 400) ])
   end
 
-  it "has nothing optional, and no consent cookie, as the template ships" do
+  it "has nothing optional, and no consent cookie, while every cookie is necessary" do
+    list_only_necessary_cookies
+
     expect(described_class.optional?).to be false
     expect(listed("biscuit_consent")).to be_nil
   end

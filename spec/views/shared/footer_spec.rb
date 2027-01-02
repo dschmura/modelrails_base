@@ -103,6 +103,8 @@ RSpec.describe "shared/_footer", type: :view do
     end
 
     it "has no Cookie settings button while there is no cookie to refuse" do
+      list_only_necessary_cookies
+
       render "shared/footer"
 
       expect(rendered).to have_css(legal_nav)

@@ -20,6 +20,8 @@ RSpec.describe "Cookie consent banner", type: :request do
 
     { "an app page" => "/session/new", "a docs page" => "/docs" }.each do |kind, path|
       it "is nowhere on #{kind} for a visitor while there is nothing to refuse" do
+        list_only_necessary_cookies
+
         get path
 
         expect(consent_controls).to eq(banner: false, dialog: false, settings: false)
@@ -36,6 +38,7 @@ RSpec.describe "Cookie consent banner", type: :request do
 
     { "an app page" => "/settings/sessions", "a docs page" => "/docs" }.each do |kind, path|
       it "is nowhere on #{kind} for someone signed in while there is nothing to refuse" do
+        list_only_necessary_cookies
         sign_in(create(:user))
 
         get path
@@ -57,6 +60,7 @@ RSpec.describe "Cookie consent banner", type: :request do
   describe "an answer saved earlier" do
     { "an app page" => "/session/new", "a docs page" => "/docs" }.each do |kind, path|
       it "is deleted by #{kind} while there is nothing to refuse" do
+        list_only_necessary_cookies
         save_consent
 
         get path
@@ -76,6 +80,7 @@ RSpec.describe "Cookie consent banner", type: :request do
     end
 
     it "is deleted from the domain the app shares it on, when a page still open sends one" do
+      list_only_necessary_cookies
       allow(Biscuit.configuration).to receive(:cookie_domain).and_return("example.com")
       post "/biscuit/consent", params: { categories: { analytics: true } }, as: :json
       expect(saved_consent).to be_present
