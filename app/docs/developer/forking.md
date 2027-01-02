@@ -599,7 +599,7 @@ The content policy is at `/content-policy` once an operator
   policy, the list at `/policies` leads to your page, and the published words show
   at `/policies/content/versions` and, when people are asked to agree, at
   `/policies/agreement`. Change the examples in `spec/requests/policies_spec.rb`
-  that open `/content-policy`.
+  and `spec/requests/policy_agreements_spec.rb` that open `/content-policy`.
 - **You want sections of your own.** List them for `content` in
   `config/policies.local.yml`, as in [What a section can
   say](#what-a-section-can-say).

@@ -154,7 +154,7 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
       documents = %w[code_of_conduct content privacy].map { |policy| PolicyDocument.find(policy) }
       histories = documents.flat_map { |document| [ policy_versions_path(document), policy_version_path(document, version) ] }
 
-      answers = [ code_of_conduct_path, privacy_policy_path, app_cookies_path, *histories ].index_with { |path| get(path) }
+      answers = [ code_of_conduct_path, app_content_policy_path, privacy_policy_path, app_cookies_path, *histories ].index_with { |path| get(path) }
 
       expect(answers.values).to all(eq(200))
     end
@@ -220,6 +220,26 @@ RSpec.describe "Agreeing to every policy someone owes", type: :request do
 
       get edit_settings_profile_path
 
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "takes someone from the page that stops them, past the words, and through, with the code of conduct off" do
+      conduct_required(false)
+      add_content_policy
+      publish("content", published_at: 1.hour.ago)
+      member = sign_in_someone
+
+      get edit_settings_profile_path
+      expect(response).to redirect_to(policy_agreement_path)
+
+      get app_content_policy_path
+      expect(Capybara.string(response.body).find("main")).to have_css("p", exact_text: "content 1")
+
+      form = read_page_to_agree.find_button(I18n.t("policy_agreements.show.agree")).ancestor("form")
+      post form[:action], params: form.all("input[name^=versions]", visible: :all).map { |input| "#{input[:name]}=#{input[:value]}" }.join("&")
+      expect(member.reload.content_policy_accepted_at).to be_present
+
+      get edit_settings_profile_path
       expect(response).to have_http_status(:ok)
     end
 
