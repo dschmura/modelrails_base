@@ -6,6 +6,16 @@ class StoredFile < ApplicationRecord
     START_OF_SCAN = 0xDA
     PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
     PNG_METADATA_CHUNKS = %w[eXIf tEXt zTXt iTXt].freeze
+    # How long each chunk that draws may be, since a longer one could carry anything.
+    PNG_DRAWING_CHUNKS = { "IHDR" => 13, "PLTE" => 3..768, "tRNS" => 1..256, "sRGB" => 1, "gAMA" => 4, "cHRM" => 32, "sBIT" => 1..4, "pHYs" => 9,
+                           "IDAT" => 0.., "IEND" => 0 }.freeze
+    # Not critical in the format, yet the picture looks different without them.
+    PNG_CHUNKS_TO_RENDER = %w[iCCP cICP acTL fcTL fdAT].freeze
+    # Far more than a browser's canvas writes; empty chunks cost time to read, and a small file can hold many.
+    PNG_MOST_CHUNKS = 10_000
+    # How EXIF in each byte order writes its two and four byte numbers, for `unpack`.
+    EXIF_NUMBERS = { "MM\0*" => %w[n N], "II*\0" => %w[v V] }.freeze
+    EXIF_ORIENTATION = 0x0112
 
     class Refused < StandardError
       attr_reader :reason
@@ -140,6 +150,57 @@ class StoredFile < ApplicationRecord
       false
     end
 
+    # A PNG's drawing chunks copied into a new one, its pixels untouched: what a browser's canvas drew, without what it or
+    # anyone else added. Nil when the picture needs more than a copy, or isn't a whole PNG within the app's limit.
+    def drawn_png(io, pixels: StoredFiles.config.image.pixels)
+      io.rewind
+      return unless io.read(PNG_SIGNATURE.bytesize) == PNG_SIGNATURE
+
+      drawn, seen = PNG_SIGNATURE.dup, Set.new
+      PNG_MOST_CHUNKS.times do
+        type, data, checksum = png_chunk(io)
+        return if type.nil? || (type == "eXIf" && !exif_upright?(data))
+        return if seen.empty? != (type == "IHDR") || PNG_CHUNKS_TO_RENDER.include?(type)
+
+        drawing = PNG_DRAWING_CHUNKS.key?(type)
+        return if !drawing && png_critical?(type)
+        next unless drawing
+        return unless PNG_DRAWING_CHUNKS[type] === data.bytesize && (seen.add?(type) || type == "IDAT")
+        return if type == "IHDR" && !data.unpack("NN").reduce(:*).between?(1, pixels)
+
+        drawn << [ data.bytesize ].pack("N") << type << data << checksum
+        return (drawn if seen.include?("IDAT")) if type == "IEND"
+      end
+      nil
+    ensure
+      io.rewind
+    end
+
+    # Nil at the end of the file, and for a chunk that is cut short or doesn't match its checksum.
+    def png_chunk(io)
+      length, type = io.read(8)&.unpack("Na4")
+      return unless type&.bytesize == 4 && length <= io.size - io.pos - 4
+
+      data, checksum = io.read(length), io.read(4)
+      [ type, data, checksum ] if Zlib.crc32(type + data) == checksum.unpack1("N")
+    end
+
+    # False for EXIF that turns the picture, and for any that can't be read, since it might. A canvas's names no orientation.
+    def exif_upright?(exif)
+      short, long = EXIF_NUMBERS[exif.byteslice(0, 4)]
+      start = exif.byteslice(4, 4)&.unpack1(long) if short
+      count = exif.byteslice(start, 2)&.unpack1(short) if start
+      entries = exif.byteslice(start + 2, count * 12) if count
+      return false unless entries&.bytesize == count.to_i * 12
+
+      entries.unpack("a12" * count).all? do |entry|
+        entry.unpack1(short) != EXIF_ORIENTATION || entry.byteslice(2, 8) == [ 3, 1, 1 ].pack(short + long + short)
+      end
+    end
+
+    # A capital first letter: a reader that doesn't know the chunk can't draw the picture.
+    def png_critical?(type) = type.match?(/\A[A-Z]/n)
+
     # The chunk is a name, a null, a method byte, then the deflated profile, whose description, in ASCII or UTF-16, names it.
     def srgb_profile?(chunk)
       compressed = chunk.byteslice((chunk.index("\0".b) || 0) + 2..)
@@ -151,6 +212,6 @@ class StoredFile < ApplicationRecord
       false
     end
 
-    private_class_method :transform, :jpeg_metadata_free?, :png_metadata_free?, :srgb_profile?
+    private_class_method :transform, :jpeg_metadata_free?, :png_metadata_free?, :png_chunk, :exif_upright?, :png_critical?, :srgb_profile?
   end
 end

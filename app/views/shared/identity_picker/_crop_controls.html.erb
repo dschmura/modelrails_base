@@ -33,6 +33,10 @@
     <%= t("identity_picker.reset_crop") %>
   </button>
 
+  <%= render UI::AlertComponent.new(tone: :info, role: :note, hidden: true,
+        description: t("identity_picker.starts_from_current"),
+        data: { identity_picker_target: "currentNote" }) %>
+
   <%= render UI::AlertComponent.new(tone: :warning, role: :note, hidden: true,
         description: t("identity_picker.gif_static_warning"),
         data: { identity_picker_target: "gifWarning" }) %>

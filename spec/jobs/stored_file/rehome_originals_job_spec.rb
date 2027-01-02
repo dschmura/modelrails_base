@@ -27,7 +27,7 @@ RSpec.describe StoredFile::RehomeOriginalsJob do
       expect(stored_file).to be_upload_sealed
       expect(stored_file.opened_upload.read).to eq(fixture_bytes("gps.jpg"))
       expect(user.reload.avatar_original.blob).to eq(blob)
-      expect(cropper_address(user)).to eq("attachment #{blob.id}")
+      expect(cropper_address(user)).not_to eq("attachment #{blob.id}")
       expect(StoredFile::ProcessJob).to have_been_enqueued.with(stored_file, stored_file.revision)
     end
   end
