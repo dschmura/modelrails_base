@@ -19,7 +19,11 @@ RSpec.describe "A draft nobody comes back to", type: :system do
     wait_out_draft_autosave_window
   end
 
-  def drafts = page.evaluate_script("Object.keys(localStorage).filter((key) => key.startsWith('draft')).sort()")
+  def keys_starting(prefix) = page.evaluate_script("Object.keys(localStorage).filter((key) => key.startsWith(arguments[0]))", prefix)
+
+  def drafts = keys_starting("draft:")
+
+  def ends = keys_starting("draft-ends:")
 
   # Someone signed in is sent on to their own first page. The sweep has run once it has loaded.
   def open_the_app
@@ -38,6 +42,9 @@ RSpec.describe "A draft nobody comes back to", type: :system do
     turn_clock_forward_by(49.hours)
     open_the_app
     expect(drafts).to be_empty
+
+    open_the_app
+    expect(ends).to be_empty
   end
 
   it "goes without signing in again" do
@@ -143,7 +150,27 @@ RSpec.describe "A draft nobody comes back to", type: :system do
     page.execute_script("Turbo.visit(arguments[0])", new_session_path)
     wait_for_draft("harness-main")
 
-    expect(drafts).to include(/\Adraft-ends:draft:v1:.*harness-main\z/)
+    expect(ends).to include(/harness-main\z/)
+  end
+
+  it "goes without stopping a form that is still open in another tab" do
+    write_draft("Half a story")
+    turn_clock_forward_by(47.hours)
+    visit "/draft_harness"
+    click_button I18n.t("form_draft.recover")
+    2.times { wait_out_draft_autosave_window }
+    turn_clock_forward_by(100.hours)
+    writing = current_window
+
+    within_window(open_new_window) do
+      open_the_app
+      page.execute_script("const later = Date.now() + arguments[0]; Date.now = () => later; document.dispatchEvent(new Event('turbo:load'))", 100.hours.in_milliseconds)
+      expect(drafts).to be_empty
+    end
+    within_window(writing) { fill_in "Title", with: "A whole story" }
+    wait_for_draft("harness-main")
+
+    expect(drafts).to include(/\Adraft:v1:.*harness-main\z/)
   end
 
   it "stays for a week when it was written before the app kept its end" do
