@@ -412,40 +412,86 @@ Brand the whole family or none of it: a bar color with the default text tokens i
 
 ## Cookie Consent (GDPR)
 
-The app includes a GDPR cookie consent banner via [biscuit-rails](https://github.com/garethfr/biscuit-rails), overridden at `app/views/biscuit/banner/_banner.html.erb` to fix three gaps in the gem's defaults (#500): **Reject non-essential** is the emphasized default action on first visit (not Accept — rejecting must be at least as easy as accepting), the banner is server-rendered `hidden` when consent already exists so it never flashes, and reopening the preferences panel (footer link) shows the visitor's actual saved choices instead of stale checkboxes. It renders at the bottom of every page and manages consent across 4 categories:
+The consent banner asks about cookies people can refuse. The template sets only
+cookies it needs, so at first there is no banner, and no "Cookie settings" button
+in the footer. Both appear once the list in `config/initializers/biscuit.rb`
+holds a cookie whose category isn't `necessary`. The page at `/cookies` shows
+that list in a table, banner or not, and the banner's "Learn more" leads there.
+
+There are 4 categories. The banner offers the last three, whichever of them your
+cookies are in:
 
 | Category | Required | Purpose |
 |----------|:--------:|---------|
 | `necessary` | Yes | Session, CSRF, theme preference |
-| `analytics` | No | Usage tracking (Google Analytics, etc.) |
+| `analytics` | No | Counting visits and how the app is used |
 | `preferences` | No | Non-essential preference cookies |
 | `marketing` | No | Advertising and retargeting pixels |
 
-Configuration is in `config/initializers/biscuit.rb`. The engine is mounted at `/biscuit`.
+The banner comes from [biscuit-rails](https://github.com/garethfr/biscuit-rails), mounted at `/biscuit`. The app has its own copy of the view, `app/views/biscuit/banner/_banner.html.erb`, which fixes three gaps in the gem's (#500). **Reject non-essential** is the emphasized button on a first visit, because rejecting must be at least as easy as accepting. The banner is sent already `hidden` to someone who has answered, so it never flashes. Reopened from the footer, it shows the choices that were saved.
 
-### Guarding third-party scripts
+### Adding an analytics script
 
-Wrap any non-essential scripts with the `biscuit_allowed?` helper:
+Say a script from `analytics.example.com` sets a cookie called `_visits` that
+stays for a year.
 
-```erb
-<% if biscuit_allowed?(:analytics) %>
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXX"></script>
-<% end %>
+1. List the cookie in `config/initializers/biscuit.rb`:
 
-<% if biscuit_allowed?(:marketing) %>
-  <!-- Retargeting pixel -->
-<% end %>
-```
+   ```ruby
+   _visits: {
+     category: :analytics,
+     reason: "counts visits with the script from analytics.example.com",
+     lasts: 1.year
+   }
+   ```
 
-In controllers:
+2. Write its words for readers in `config/locales/en/cookie_list.en.yml`, under
+   `cookie_list.cookies`:
+
+   ```yaml
+   _visits:
+     purpose: "Counts visits"
+     lasts: "%{time}"
+   ```
+
+3. Finish the steps in
+   [Cookie classification](/docs/developer/security#cookie-classification). They
+   cover the docs, the tests and what to do after the deploy.
+4. Add `"https://analytics.example.com"` to `script_src` and `connect_src` in
+   `config/initializers/content_security_policy.rb`. Without the first, the
+   browser refuses to run the script. The second lets it send what it counted.
+   The template runs no other site's scripts, so
+   `spec/initializers/content_security_policy_spec.rb` then fails. Leave this one
+   address out of what it looks for:
+
+   ```ruby
+   remote = script_src.grep(%r{\Ahttps?://}) - [ "https://analytics.example.com" ]
+   ```
+
+5. Add the script to `app/views/shared/_layout_tail.html.erb`, which the app's
+   layouts share, inside `biscuit_allowed?`. The docs pages have a layout of
+   their own, `app/views/layouts/markdowndocs/application.html.erb`.
+
+   ```erb
+   <% if biscuit_allowed?(:analytics) %>
+     <script async src="https://analytics.example.com/count.js"></script>
+   <% end %>
+   ```
+
+**Don't leave out `biscuit_allowed?`.** The cookies page says that the cookies
+people can refuse "are used only if you allow them". The banner only records the
+answer. The check in step 5 is what makes the sentence true, and the template's
+cookie tests don't notice a script without it.
+
+The script loads from the next page someone opens after they accept, and stops
+the same way after they change their mind. A cookie it has already set stays in
+their browser until it runs out or they delete it.
+
+In a controller, ask the same question with:
 
 ```ruby
 Biscuit::Consent.new(cookies).allowed?(:analytics)
 ```
-
-### Disabling the banner
-
-If your deployment only uses functional cookies (session, theme, CSRF), you can remove the banner by deleting `<%= biscuit_banner %>` from `app/views/shared/_layout_tail.html.erb` (the tail the app's layouts share) and from `app/views/layouts/markdowndocs/application.html.erb`.
 
 ## Invitation Types
 

@@ -101,9 +101,9 @@ RSpec.describe CookieList do
   end
 
   it "looks for the words under the cookie's own name when none are given" do
-    list_also(_visits: visits.except(:words))
+    list_also(_without_words: visits.except(:words))
 
-    expect { described_class.rows }.to raise_error(I18n::MissingTranslationData, /cookie_list\.cookies\._visits\.purpose/)
+    expect { described_class.rows }.to raise_error(I18n::MissingTranslationData, /cookie_list\.cookies\._without_words\.purpose/)
   end
 
   it "fails, naming the cookie and what to give, when nothing says how long it stays" do

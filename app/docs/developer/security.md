@@ -485,8 +485,14 @@ To add a cookie:
    `spec/initializers/cookie_classification_spec.rb`.
 5. If code makes the name, as in `cookies[name] = 1`, add the file and the name to
    `names_made_by_code` in `spec/code_smells/cookies_are_classified_spec.rb`.
+6. If an operator has published the cookies policy, ask them to publish it again
+   after the deploy. The table on `/cookies` changes at once, but the words around
+   it stay as they were published. They could still say that no cookie is used for
+   advertising. When the standard wording has changed, **Policies** in the
+   operations area names the sections to read again. It doesn't name one whose
+   words the operator wrote, so read those too.
 
-That last spec reads the app's source and its gems' engines, and fails on an
+`spec/code_smells/cookies_are_classified_spec.rb` reads the app's source and its gems' engines, and fails on an
 unlisted cookie written in the usual ways. Its opening comment names the ways it
 can't see.
 
