@@ -6,6 +6,7 @@ class StoredFile < ApplicationRecord
     START_OF_SCAN = 0xDA
     PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
     PNG_METADATA_CHUNKS = %w[eXIf tEXt zTXt iTXt].freeze
+    PNG_DRAWING_CHUNKS = %w[IHDR PLTE tRNS sRGB gAMA cHRM sBIT pHYs IDAT IEND].freeze
 
     class Refused < StandardError
       attr_reader :reason
@@ -138,6 +139,24 @@ class StoredFile < ApplicationRecord
         position += 12 + length
       end
       false
+    end
+
+    # True for what a browser's canvas writes, which needs no cleaning. Stricter than metadata_free?, which reads only
+    # our own cleaner's output: here an unknown chunk, or anything after the picture, is a no.
+    def plain_png?(io)
+      io.rewind
+      return false unless io.read(PNG_SIGNATURE.bytesize)&.b == PNG_SIGNATURE
+
+      while (header = io.read(8)) && header.bytesize == 8
+        length, type = header.unpack("Na4")
+        return false unless PNG_DRAWING_CHUNKS.include?(type)
+
+        io.seek(length + 4, IO::SEEK_CUR)
+        return length.zero? && io.pos == io.size if type == "IEND"
+      end
+      false
+    ensure
+      io.rewind
     end
 
     # The chunk is a name, a null, a method byte, then the deflated profile, whose description, in ASCII or UTF-16, names it.

@@ -67,6 +67,36 @@ RSpec.describe StoredFile::Cleaning do
     end
   end
 
+  describe ".plain_png?" do
+    def plain?(bytes) = described_class.plain_png?(StringIO.new(bytes))
+
+    def drawn_png = small_png(strip: true)
+
+    # Put straight after the header, which is the first 33 bytes.
+    def png_with(type, data = "x") = drawn_png.insert(33, [ data.bytesize ].pack("N") + type + data + [ Zlib.crc32(type + data) ].pack("N"))
+
+    it "is true for a PNG that only draws, and leaves it at its start" do
+      io = StringIO.new(drawn_png)
+
+      expect(described_class.plain_png?(io)).to be(true)
+      expect(io.pos).to eq(0)
+    end
+
+    it "is false for any chunk that isn't known to only draw" do
+      carried = %w[eXIf tEXt zTXt iTXt tIME iCCP acTL prVt].select { |type| plain?(png_with(type)) }
+
+      expect(carried).to eq([])
+    end
+
+    it "is false when anything follows the picture" do
+      expect(plain?(drawn_png + "where it was taken")).to be(false)
+    end
+
+    it "is false for a PNG cut short, a JPEG and an empty file" do
+      expect([ drawn_png.byteslice(0..-9), fixture_bytes("gps.jpg"), "" ].map { plain?(it) }).to eq([ false, false, false ])
+    end
+  end
+
   describe ".clean_image" do
     def clean_fixture(name)
       File.open(Rails.root.join("spec/fixtures/files/stored_files", name), "rb") do |file|
