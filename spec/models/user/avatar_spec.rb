@@ -137,7 +137,30 @@ RSpec.describe User, type: :model do
       expect(user.reload.avatar.filename.to_s).to eq("avatar.jpg")
     end
 
-    it "keeps the cropper's own PNG as it was drawn" do
+    it "keeps a WebKit crop's pixels without the EXIF it writes, even while the cleaner is away" do
+      user = create(:user)
+      exif = "MM\0*\0\0\0\x08\0\0\0\0\0\0"
+      webkit = plain_png.insert(33, [ exif.bytesize ].pack("N") + "eXIf" + exif + [ Zlib.crc32("eXIf" + exif) ].pack("N"))
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(HotCell::TransientFailure, "restarting")
+
+      user.avatar.attach(io: StringIO.new(webkit), filename: "cropped-avatar.png")
+
+      expect(user.reload.avatar.download).to eq(plain_png)
+    end
+
+    it "keeps the earlier avatar when a PNG claims more pixels than the app takes" do
+      user = create(:user, :with_avatar)
+      earlier = user.avatar.blob
+      huge = [ 30_000, 30_000, 1, 0, 0, 0, 0 ].pack("NNCCCCC")
+      bytes = plain_png.tap { |png| png[8, 25] = [ 13 ].pack("N") + "IHDR" + huge + [ Zlib.crc32("IHDR" + huge) ].pack("N") }
+
+      user.avatar.attach(io: StringIO.new(bytes), filename: "me.png")
+
+      expect(user.errors.details[:avatar]).to eq([ { error: :not_cleaned } ])
+      expect(user.reload.avatar.blob).to eq(earlier)
+    end
+
+    it "keeps a drawn PNG's pixels without the image tools" do
       user = create(:user)
       drawn = plain_png
       allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original

@@ -16,7 +16,7 @@ module CleansPictures
   # A refusal lasts until the picture is assigned again or the record is reloaded, as an assignment itself does.
   def picture_refusals = @picture_refusals || {}
 
-  # Yields what to attach: the picture itself when it only draws, as the cropper's does, else a cleaned copy.
+  # Yields what to attach: a PNG's own pixels, as the cropper sends, or else a cleaned copy.
   def assign_clean_picture(name, attachable)
     @picture_refusals = picture_refusals.except(name)
     return yield(attachable) if attachable.nil? || attachable == ""
@@ -29,7 +29,9 @@ module CleansPictures
     io = picture_io(attachable)
     return refuse_picture(name, :invalid) unless io
     return refuse_picture(name, :less_than, count: ActiveSupport::NumberHelper.number_to_human_size(LARGEST)) if io.size >= LARGEST
-    return { io:, filename: "#{name}.png", content_type: "image/png" } if StoredFile::Cleaning.plain_png?(io)
+
+    drawn = StoredFile::Cleaning.drawn_png(io)
+    return { io: StringIO.new(drawn), filename: "#{name}.png", content_type: "image/png" } if drawn
 
     cleaned = StoredFile::Cleaning.clean_image(io)
     { io: StringIO.new(cleaned.bytes), filename: "#{name}.#{cleaned.extension}", content_type: cleaned.content_type }

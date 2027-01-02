@@ -6,7 +6,11 @@ class StoredFile < ApplicationRecord
     START_OF_SCAN = 0xDA
     PNG_SIGNATURE = "\x89PNG\r\n\x1A\n".b.freeze
     PNG_METADATA_CHUNKS = %w[eXIf tEXt zTXt iTXt].freeze
-    PNG_DRAWING_CHUNKS = %w[IHDR PLTE tRNS sRGB gAMA cHRM sBIT pHYs IDAT IEND].freeze
+    # How long each chunk that draws may be, since a longer one could carry anything.
+    PNG_DRAWING_CHUNKS = { "IHDR" => 13, "PLTE" => 3..768, "tRNS" => 1..256, "sRGB" => 1, "gAMA" => 4, "cHRM" => 32, "sBIT" => 1..4, "pHYs" => 9,
+                           "IDAT" => 0.., "IEND" => 0 }.freeze
+    # Not critical in the format, yet the picture looks different without them.
+    PNG_CHUNKS_TO_RENDER = %w[iCCP acTL fcTL fdAT].freeze
 
     class Refused < StandardError
       attr_reader :reason
@@ -141,23 +145,40 @@ class StoredFile < ApplicationRecord
       false
     end
 
-    # True for what a browser's canvas writes, which needs no cleaning. Stricter than metadata_free?, which reads only
-    # our own cleaner's output: here an unknown chunk, or anything after the picture, is a no.
-    def plain_png?(io)
+    # A PNG's drawing chunks copied into a new one, its pixels untouched: what a browser's canvas drew, without what it or
+    # anyone else added. Nil when the picture needs more than a copy, or isn't a whole PNG within the app's limit.
+    def drawn_png(io, pixels: StoredFiles.config.image.pixels)
       io.rewind
-      return false unless io.read(PNG_SIGNATURE.bytesize)&.b == PNG_SIGNATURE
+      return unless io.read(PNG_SIGNATURE.bytesize) == PNG_SIGNATURE
 
-      while (header = io.read(8)) && header.bytesize == 8
-        length, type = header.unpack("Na4")
-        return false unless PNG_DRAWING_CHUNKS.include?(type)
+      drawn, seen = PNG_SIGNATURE.dup, Set.new
+      while (type, data, checksum = png_chunk(io))
+        return if seen.empty? != (type == "IHDR") || PNG_CHUNKS_TO_RENDER.include?(type)
 
-        io.seek(length + 4, IO::SEEK_CUR)
-        return length.zero? && io.pos == io.size if type == "IEND"
+        drawing = PNG_DRAWING_CHUNKS.key?(type)
+        return if !drawing && png_critical?(type)
+        next unless drawing
+        return unless PNG_DRAWING_CHUNKS[type] === data.bytesize && (seen.add?(type) || type == "IDAT")
+        return if type == "IHDR" && !data.unpack("NN").reduce(:*).between?(1, pixels)
+
+        drawn << [ data.bytesize ].pack("N") << type << data << checksum
+        return (drawn if seen.include?("IDAT")) if type == "IEND"
       end
-      false
     ensure
       io.rewind
     end
+
+    # Nil at the end of the file, and for a chunk that is cut short or doesn't match its checksum.
+    def png_chunk(io)
+      length, type = io.read(8)&.unpack("Na4")
+      return unless type&.bytesize == 4 && length <= io.size - io.pos - 4
+
+      data, checksum = io.read(length), io.read(4)
+      [ type, data, checksum ] if Zlib.crc32(type + data) == checksum.unpack1("N")
+    end
+
+    # A capital first letter: a reader that doesn't know the chunk can't draw the picture.
+    def png_critical?(type) = type.match?(/\A[A-Z]/n)
 
     # The chunk is a name, a null, a method byte, then the deflated profile, whose description, in ASCII or UTF-16, names it.
     def srgb_profile?(chunk)
@@ -170,6 +191,6 @@ class StoredFile < ApplicationRecord
       false
     end
 
-    private_class_method :transform, :jpeg_metadata_free?, :png_metadata_free?, :srgb_profile?
+    private_class_method :transform, :jpeg_metadata_free?, :png_metadata_free?, :png_chunk, :png_critical?, :srgb_profile?
   end
 end
