@@ -179,7 +179,7 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 
 1. Move the originals. Run `StoredFile::RehomeOriginalsJob.perform_later`, then wait until `StoredFile::RehomeOriginalsJob.legacy_originals_remaining` stops falling.
 2. Remove what is left. If that count isn't 0, each one left was reported as an error. Nobody is served it, but it sits in storage unencrypted. `StoredFile::RehomeOriginalsJob.legacy_originals.find_each(&:purge)` deletes them for good; the pictures people see stay.
-3. Clean the pictures people see. One sent without the cropper before this release may still carry its location. This cleans each again, and prints any that can't be cleaned, which stays as it was:
+3. Clean the pictures people see. One sent without the cropper before this release may still carry its location. This cleans each again, and prints any that can't be cleaned, which stays as it was until its owner changes it or you put it back to initials with `identity.apply(source: "initials")`:
 
    ```ruby
    User.with_attached_avatar.find_each { |user| puts "user #{user.id}" if user.avatar.attached? && !user.update(avatar: user.avatar.blob) }

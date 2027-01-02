@@ -108,6 +108,7 @@ RSpec.describe User, type: :model do
   end
 
   describe "the avatar others see" do
+    include ActiveJob::TestHelper
     include StoredFileFixtures
 
     def sample(extension) = { io: file_fixture("hotcell/sample.#{extension}").open, filename: "sample.#{extension}" }
@@ -156,6 +157,17 @@ RSpec.describe User, type: :model do
       avatars = [ path.open, path, blob, blob.signed_id ].map { |given| create(:user).tap { |user| user.avatar.attach(given) }.reload.avatar }
 
       expect([ new_user.reload.avatar, *avatars ].map { clean?(it) }).to all(be(true))
+    end
+
+    it "is cleaned by saving it again, when it was kept raw before, and the raw file goes" do
+      user = create(:user)
+      raw = ActiveStorage::Blob.create_and_upload!(io: StringIO.new(fixture_bytes("gps.jpg")), filename: "gps.jpg")
+      ActiveStorage::Attachment.insert!({ name: "avatar", record_type: "User", record_id: user.id, blob_id: raw.id })
+
+      perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { user.reload.update!(avatar: user.avatar.blob) }
+
+      expect(clean?(user.reload.avatar)).to be(true)
+      expect(ActiveStorage::Blob.exists?(raw.id)).to be(false)
     end
 
     it "is removed by nil, as before" do
