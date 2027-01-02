@@ -7,5 +7,6 @@
 ### Changed
 
 - People agree to the code of conduct at `/policies/agreement` too; `/code-of-conduct` is only for reading. If your app has its own copy of that page, a controller that says `skip_before_action :require_code_of_conduct`, or its own rule for who has agreed, [read what to change](/docs/developer/forking#agreeing-to-policies) when you update.
-- If your app's default language isn't English, translate `content_policy.*`, `policy_agreements.*` and the new keys under `policy_documents.*` and `operations.policies.*` before you deploy; until then the operators' Policies page shows an error.
+- The standard privacy policy now lists when someone agreed to your policies among what the app keeps. If you published yours, the operators' Policies page names "What the app keeps about you" as a section to read again, unless you wrote that section yourself. Publish again to show the new line.
+- If your app's default language isn't English, translate `content_policy.*`, `policy_agreements.*`, `privacy_policy.account.agreed` and the new keys under `policy_documents.*` and `operations.policies.*` before you deploy; until then the operators' Policies page shows an error, and so does `/privacy` while no privacy policy is published.
 - A mistake in `config/policies.local.yml` stops the deploy, with an error that names the policy and the section, instead of breaking the policy pages afterwards.
