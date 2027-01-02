@@ -2,6 +2,7 @@
 
 - Operators can publish a content and copyright policy at `/content-policy`: who owns what people post, what others may do with it, and how to report a problem. They pick from ready-made wordings or write their own. Nobody else sees it until they publish it.
 - Operators choose whether people have to agree to that policy. Someone who owes more than one policy reads them all on one page, `/policies/agreement`, and agrees once.
+- Operators can stop asking people to agree to that policy. From then on nobody has to, newcomers included.
 
 ### Changed
 

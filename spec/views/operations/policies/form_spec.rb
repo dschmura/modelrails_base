@@ -453,7 +453,12 @@ RSpec.describe "The form for editing a policy", type: :view do
       } ]
     end
 
-    it "asks whether people have to agree at all until they were asked once, and then whether they have to again" do
+    def question_or_stop
+      heading, answers = question_again
+      [ heading, answers.merge("stop" => [ words("agreement.stop"), words("agreement.stop_hint") ]) ]
+    end
+
+    it "asks whether people have to agree at all until they were asked once, and then whether they have to again or never" do
       add_content_policy(hidden_until_published: true)
       asked = -> { agreement_question(show(edit_with(policy: "content"))) }
 
@@ -461,12 +466,40 @@ RSpec.describe "The form for editing a policy", type: :view do
       create(:policy_version, policy: "content", number: 1, agreement_since: nil)
       never_asked = asked.call
       create(:policy_version, policy: "content", number: 2)
+      asking = asked.call
+      create(:policy_version, policy: "content", number: 3, agreement_since: nil)
 
-      expect([ unpublished, never_asked, asked.call ]).to eq([ first_question, first_question, question_again ])
+      expect([ unpublished, never_asked, asking, asked.call ])
+        .to eq([ first_question, first_question, question_or_stop, first_question ])
     end
 
     it "asks whether people have to agree again to the code of conduct, which asks them before anything is published" do
-      expect(agreement_question(show)).to eq(question_again)
+      unpublished = agreement_question(show)
+      create(:policy_version)
+
+      expect([ unpublished, agreement_question(show) ]).to all(eq(question_again))
+    end
+
+    it "asks the first question again, with nothing picked, when someone else stopped asking while the form was open" do
+      add_content_policy
+      create(:policy_version, policy: "content", number: 1)
+      edit = edit_with(policy: "content", agreement: "stop", note: "No need")
+      create(:policy_version, policy: "content", number: 2, agreement_since: nil)
+      edit.validate(:publish)
+
+      page = show(edit)
+
+      expect(agreement_question(page)).to eq(first_question)
+      expect(page).to have_no_css("#{field("[agreement]")}[checked]")
+    end
+
+    it "keeps the choice to stop asking, after a mistake elsewhere" do
+      add_content_policy
+      create(:policy_version, policy: "content")
+
+      page = show(edit_with(policy: "content", agreement: "stop"))
+
+      expect(page.find("#{field("[agreement]")}[checked]").value).to eq("stop")
     end
 
     it "asks nothing about agreeing for a policy nobody has to agree to" do

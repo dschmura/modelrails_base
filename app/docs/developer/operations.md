@@ -329,9 +329,11 @@ and your own list says "Not published, so nobody sees it".
   people to read. "Ask everyone to agree" stops each person the next time they use
   the app, you included, until they agree. You can start asking with a later
   version.
-- **Once you have asked, newcomers are always asked.** "Don't ask anyone again" only
-  spares people who already agreed. No choice in the editor goes back to asking
-  nobody.
+- **Once you have asked, newcomers are asked too.** "Don't ask anyone again" only
+  spares people who already agreed. To go back to asking nobody, newcomers
+  included, choose "Stop asking people to agree". If you ask again later, everyone
+  is asked, including people who agreed before. The code of conduct doesn't have this
+  choice, because `CODE_OF_CONDUCT` decides whether people are asked.
 
 Someone who owes more than one policy reads them all on one page and agrees once.
 See [Code of conduct](users-and-workspaces#code-of-conduct) for what they can still
@@ -349,7 +351,7 @@ open until then.
 
 If the bad version asked everyone to agree again, "Don't ask anyone again"
 doesn't undo that. People who haven't agreed since are still asked, now to the
-new version.
+new version. For the content policy, "Stop asking people to agree" does, for everyone.
 
 ### Removing something private
 
