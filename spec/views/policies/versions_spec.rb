@@ -188,6 +188,21 @@ RSpec.describe "How a policy version and its history look", type: :view do
       expect(lines_shown).to eq([ line("forever", until: moment(ended)) ])
     end
 
+    it "says in every line that a deleted parent takes it along, in the app's own name for each", :template_only do
+      override = Tempfile.new([ "vocabulary", ".yml" ]).tap { it.write("workspace: { singular: course, plural: courses }\nproject: { singular: team, plural: teams }") }.tap(&:close)
+      Vocabulary.reload!(override: Pathname(override.path))
+      publish_retention_changes(90, [ 60, 20.days.ago ], [ 30, 10.days.ago ])
+      said = lines_shown
+      PolicyVersion.delete_all
+      publish_retention_changes("forever", [ 30, 10.days.ago ])
+      said += lines_shown
+
+      expect(said.size).to eq(3)
+      expect(said).to all(include("team").and(include("course")))
+    ensure
+      Vocabulary.reload!
+    end
+
     it "is said only in what counts now, under the section that sets the time" do
       publish_retention_changes(90, [ 30, 10.days.ago ])
 

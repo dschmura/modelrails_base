@@ -50,6 +50,19 @@ RSpec.describe PurgeDeletedRecordsJob, "after an operator publishes another time
     end
   end
 
+  it "removes what was deleted before the time got shorter along with its project, when that is deleted after" do
+    add_privacy_policy
+    deploy_keeping("90")
+    alone, taken_along = [ create(:resource), create(:resource) ]
+    travel_to(start) { [ alone, taken_along ].each(&:discard!) }
+    travel_to(start + 1.day) { publish(30, by: alone.project.created_by) }
+    travel_to(start + 2.days) { taken_along.project.discard! }
+
+    travel_to(start + 33.days) { described_class.perform_now }
+
+    expect([ alone, taken_along ].map { Resource.exists?(it.id) }).to eq([ true, false ])
+  end
+
   it "never removes anything sooner than the longest time that held since it was deleted, whatever is published" do
     add_privacy_policy
     random = Random.new(RSpec.configuration.seed)
