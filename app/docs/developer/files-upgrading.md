@@ -191,14 +191,16 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 
    Then run the job again and wait again. That second pass removes each raw original whose file is ready, and tries again any that failed for a passing reason. If the errors it reported say `cleaner_unavailable` or `media_cell_off`, get the cleaner running first. A file is tried three times and then left alone for 20 hours, so after an outage run the job again the next day. `StoredFile::RehomeOriginalsJob.legacy_originals_remaining` is how many are left.
 
-2. **Remove what can't be moved.** Read the reported errors first: this deletes the only copy, for good. It deletes an original only when its file failed for a lasting reason, and prints every other one with its state. The picture people see stays.
+2. **Remove what can't be moved.** Read the reported errors first: this deletes the only copy, for good. If they all say `not_cleaned`, the cleaner is at fault and not the pictures: check that Active Storage's image processor is vips, call `release!` on those files, and go back to step 1.
+
+   This deletes an original only when its file failed as `not_cleaned`, `too_large` or `too_many_pixels`, and prints every other one with its state. The picture people see stays.
 
    ```ruby
    StoredFile::RehomeOriginalsJob.legacy_originals.find_each do |original|
      file = original.record&.stored_files&.order(:id)&.last
      kept = if file.nil? then "no stored file"
      elsif !file.rehomed_from?(original.blob) then "newer picture #{file.state}"
-     elsif file.state != "failed" || file.rehoming_retryable? || file.failure == "not_allowed" then "#{file.state} #{file.failure}".strip
+     elsif file.rehoming_retryable? || !file.failure.in?(%w[not_cleaned too_large too_many_pixels]) then "#{file.state} #{file.failure}".strip
      end
      kept ? puts("kept #{original.record_type} #{original.record_id}: #{kept}") : original.purge
    end
@@ -206,7 +208,7 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 
    What it prints is yours to decide:
    - **`processing`, `ready`, or `failed` with a passing reason** (`cleaner_unavailable`, `stuck`, `media_cell_off`, or an upload whose key is missing): go back to step 1.
-   - **`failed not_allowed`:** a deploy with two versions running can cause this. Call `release!` on that file, then go back to step 1. If it comes back the same, remove the original with `purge`.
+   - **`failed` with any other reason:** put the cause right, call `release!` on that file, then go back to step 1. For `file_type_turned_off`, turn images on. For `source_unreadable`, check the encryption keys. `not_allowed` can come from a deploy with two versions running. If it comes back the same, remove the original with `purge`.
    - **`newer picture failed`:** they sent another picture, which was refused, so this original was never tried. It goes on the first pass after they send one that works. To remove it now, `purge` it.
    - **`no stored file`:** the reported error says why. If storage was down, go back to step 1. An original that is not an image, or is missing from storage, can't be moved: `purge` it.
 
@@ -238,7 +240,10 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
    end
    ```
 
-   For one it prints as `failed`, `project.logo.purge` puts the project back to its initials.
+   Nothing tries a failed one again, and the old logo is still served as it was uploaded until you act:
+   - **`failed cleaner_unavailable` or `failed stuck`:** get the cleaner running, call `project.logo_file.release!`, which removes only the failed copy, and run this step again. Do the same for any other reason step 2 keeps, once its cause is put right.
+   - **`failed` as `not_cleaned`, `too_large` or `too_many_pixels`:** if they all say `not_cleaned`, check the cleaner first, as in step 2. Otherwise `project.logo.purge` deletes the old logo for good, and the project goes back to its initials.
+   - **`Project::NotAnImage`, `Project::LogoTooLarge` or `ActiveStorage::FileNotFoundError`:** the file is not an image, is over the size limit, or is missing from storage, so it can't be moved. Remove it with `project.logo.purge`.
 
 5. **Check older files in documents.** `StoredFile.legacy_rows_remaining` is 0 once [their job](#the-re-homing-job) is done.
 

@@ -5,10 +5,13 @@ RSpec.describe "The steps for an app with older pictures" do
   include ActiveJob::TestHelper
   include StoredFileFixtures
 
-  def run_step(number, block: 0)
+  def step_text(number)
     section = Rails.root.join("app/docs/developer/files-upgrading.md").read.split("### Check older pictures before you rely on the privacy page\n").last
-    step = section.split(/^#{number}\. /).last.split(/^#{number + 1}\. /).first
-    eval(step.scan(/^ *```ruby\n(.*?)^ *```$/m).flatten.fetch(block), TOPLEVEL_BINDING.dup) # rubocop:disable Security/Eval
+    section.split(/^#{number}\. /).last.split(/^#{number + 1}\. /).first
+  end
+
+  def run_step(number, block: 0)
+    eval(step_text(number).scan(/^ *```ruby\n(.*?)^ *```$/m).flatten.fetch(block), TOPLEVEL_BINDING.dup) # rubocop:disable Security/Eval
   end
 
   def move_originals = perform_enqueued_jobs(only: [ StoredFile::RehomeOriginalsJob, StoredFile::ProcessJob ]) { run_step(1) }
@@ -84,28 +87,32 @@ RSpec.describe "The steps for an app with older pictures" do
     expect(user.reload.avatar_original).to be_attached
   end
 
-  it "moves an original whose file was not allowed, once it is released" do
+  it "keeps an original whose file a setting or a switch failed, and moves it once that is put right and the file released" do
     user = user_with_older_original
-    file = create(:stored_file, holder: user, workspace: nil, uploader: user, kind: "image", state: "failed", failure: "not_allowed",
-                                details: { "rehomed_from_blob_id" => user.avatar_original.blob.id })
 
-    expect { run_step(2) }.to output("kept User #{user.id}: failed not_allowed\n").to_stdout
-    file.release!
+    kept = %w[not_allowed file_type_turned_off source_unreadable].reject do |failure|
+      file = create(:stored_file, holder: user, workspace: nil, uploader: user, kind: "image", state: "failed", failure:,
+                                  details: { "rehomed_from_blob_id" => user.avatar_original.blob.id })
+      expect { run_step(2) }.to output("kept User #{user.id}: failed #{failure}\n").to_stdout
+      file.release!
+      user.reload.avatar_original.attached?
+    end
     move_originals
 
+    expect(kept).to eq([])
     expect(user.reload.avatar_original).not_to be_attached
     expect(user.stored_files.sole.state).to eq("ready")
   end
 
   it "removes an original that can never be cleaned, and keeps the picture people see" do
-    user = user_with_older_original
-    allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(StoredFile::Cleaning::Refused.new(:not_cleaned))
-    move_originals
+    users = %i[not_cleaned too_many_pixels too_large].map do |reason|
+      allow(StoredFile::Cleaning).to receive(:clean_image).and_raise(StoredFile::Cleaning::Refused.new(reason))
+      user_with_older_original.tap { move_originals }
+    end
 
     expect { run_step(2) }.not_to output.to_stdout
 
-    expect(user.reload.avatar_original).not_to be_attached
-    expect(user.avatar).to be_attached
+    expect(users.map { [ it.reload.avatar_original.attached?, it.avatar.attached? ] }).to all(eq([ false, true ]))
   end
 
   it "cleans every picture people see, past one whose file is missing" do
@@ -149,5 +156,36 @@ RSpec.describe "The steps for an app with older pictures" do
     expect(ActiveStorage::Blob.exists?(raw.id)).to be(false)
     expect(logo).to have_attributes(state: "ready", uploader: nil)
     expect(clean?(logo.file)).to be(true)
+  end
+
+  it "keeps a project logo a cleaner outage stopped, and moves it once its file is released and the cleaner is back" do
+    project = create(:project)
+    raw = raw_picture(project, "logo")
+    take_the_cleaner_away
+    perform_enqueued_jobs(only: StoredFile::ProcessJob) { run_step(4) }
+    expect { run_step(4) }.to output("Project #{project.id}: failed cleaner_unavailable\n").to_stdout
+
+    bring_the_cleaner_back
+    project = Project.find(project.id)
+    eval(step_text(4)[/`(project\.logo_file\.release!)`/, 1], binding) # rubocop:disable Security/Eval
+    expect(Project.find(project.id).logo.blob).to eq(raw)
+    perform_enqueued_jobs(only: StoredFile::ProcessJob) { run_step(4) }
+    run_step(4)
+
+    moved = Project.find(project.id)
+    expect(moved.logo).not_to be_attached
+    expect(moved.logo_file.state).to eq("ready")
+    expect(moved.stored_files.count).to eq(1)
+  end
+
+  it "prints a project logo that is not an image, and leaves it until it is purged" do
+    project = create(:project)
+    words = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("words, not a picture"), filename: "logo.png", content_type: "image/png", identify: false)
+    ActiveStorage::Attachment.insert!({ name: "logo", record_type: "Project", record_id: project.id, blob_id: words.id })
+
+    expect { run_step(4) }.to output("Project #{project.id}: Project::NotAnImage\n").to_stdout
+
+    expect(Project.find(project.id).logo).to be_attached
+    expect(step_text(4)).to include("`Project::NotAnImage`")
   end
 end
