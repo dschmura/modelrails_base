@@ -42,7 +42,8 @@ class PolicyEdit
 
     def own? = choice == "own"
 
-    def shown? = included == true
+    # A table says what the app does, so nobody can switch it off.
+    def shown? = included == true || table.present?
 
     def too_long? = source.length > LONGEST_TEXT
 
@@ -246,7 +247,7 @@ class PolicyEdit
   else
     return unless section.shown?
 
-    add_to_section(section, I18n.t("policy_documents.policy_edit.empty", heading: section.heading)) if empty
+    add_to_section(section, I18n.t("policy_documents.policy_edit.empty", heading: section.heading)) if empty && !section.table
     unknown.each do |marker|
       add_to_section(section, I18n.t("policy_documents.policy_edit.unknown_word", heading: section.heading, marker: marker))
     end
