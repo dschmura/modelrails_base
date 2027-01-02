@@ -387,6 +387,28 @@ RSpec.describe "Editing a policy in the operations area", type: :system do
     end
   end
 
+  it "publishes a table with no words of our own, which scrolls in its own box on a phone" do
+    sign_in_policy_operator
+    add_cookies_policy(words_after_table: false)
+    publish_quietly(1, policy: "cookies", sections: PolicyDocument.find("cookies").standard_version.sections)
+    table = "[role=region]:has(> table)"
+    scrolls = -> { page.evaluate_script("(box => box.scrollWidth > box.clientWidth)(document.querySelector('#{table}'))") }
+
+    expect_good_on_desktop_and_phone(editor_path("cookies")) { expect(page).to have_css(table) }
+    with_viewport(ResponsiveViewport::PHONE) { expect(scrolls.call).to be(true) }
+    within("#policy_edit_list_section") { choose form_words("choices.own") }
+    expect(page).to have_css("#policy_edit_list_own_text-content", exact_text: "")
+    fill_in form_words("note"), with: "Fewer words"
+    publish_it
+    expect(page).to have_text(I18n.t("operations.policies.versions.create.success", number: 2))
+
+    expect_good_on_desktop_and_phone(policy_version_path("cookies", 2)) { expect(page).to have_css(table) }
+    with_viewport(ResponsiveViewport::PHONE) { expect(scrolls.call).to be(true) }
+    expect_good_on_desktop_and_phone(policy_version_path("cookies", 1)) do
+      expect(page).to have_css("caption", text: I18n.t("policy_documents.version.cookies.earlier_caption"))
+    end
+  end
+
   it "reads well on every page, in both themes and on a phone" do
     sign_in_policy_operator
     publish_quietly(1)
