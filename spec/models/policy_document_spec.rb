@@ -101,8 +101,30 @@ RSpec.describe PolicyDocument do
     end
 
     it "must list sections for a policy it names" do
-      expect { document_with_own("code_of_conduct:") }.to raise_error(KeyError, /sections/)
-      expect { document_with_own("code_of_conduct: { agreement: false }") }.to raise_error(KeyError, /sections/)
+      [ "", " { agreement: false }", " house rules", " { sections: [kitchen] }" ].each do |entry|
+        expect { document_with_own("code_of_conduct:#{entry}") }
+          .to raise_error(ArgumentError, /code_of_conduct, needs sections/), entry.inspect
+      end
+    end
+
+    it "must give each section a heading and its words in lists" do
+      wrong = {
+        "" => /needs a heading/,
+        " words" => /needs a heading/,
+        " { paragraphs: [] }" => /needs a heading/,
+        " { heading: spec_words.a, paragraphs: spec_words.b }" => /paragraphs needs a list/,
+        " { heading: spec_words.a, wordings: { a: { label: spec_words.a, list: spec_words.b }, b: { label: spec_words.b, list: [] } } }" =>
+          /wordings: a: list needs a list/
+      }
+
+      wrong.each do |section, reason|
+        expect { document_with_own("code_of_conduct: { sections: { kitchen:#{section} } }") }
+          .to raise_error(ArgumentError, /code_of_conduct, kitchen: .*#{reason.source}/), section.inspect
+      end
+    end
+
+    it "must be YAML with policies by name" do
+      expect { document_with_own("- code_of_conduct") }.to raise_error(ArgumentError, /policies by name/)
     end
   end
 

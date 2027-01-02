@@ -20,6 +20,9 @@ class PolicyDocument
 
   Section = Data.define(:key, :parts, :setting, :promise, :needs, :table, :wordings, :pick, :noted) do
     def self.described(key, description)
+      raise ArgumentError, "#{key}: needs a heading" unless description.is_a?(Hash) && key?(description["heading"])
+
+      refuse_words_outside_lists(key, description)
       description.except(*WORDS, "wordings").each do |name, value|
         raise ArgumentError, "#{key}: #{name}: #{value.inspect} means nothing here" unless known?(name, value)
       end
@@ -44,6 +47,11 @@ class PolicyDocument
 
     def self.key?(value) = value.is_a?(String) && value.present?
 
+    def self.refuse_words_outside_lists(place, description)
+      kind, = description.slice("paragraphs", *LIST_TAGS.keys).find { |_, words| !words.is_a?(Array) }
+      raise ArgumentError, "#{place}: #{kind} needs a list" if kind
+    end
+
     def self.wordings_in(key, description)
       wordings = description["wordings"]
       raise ArgumentError, "#{key}: wordings needs at least two" unless wordings.is_a?(Hash) && wordings.size > 1
@@ -63,9 +71,10 @@ class PolicyDocument
       raise ArgumentError, "#{place}: #{unknown.to_sentence} means nothing here" if unknown.any?
       raise ArgumentError, "#{place} needs words" if kinds.empty?
 
+      refuse_words_outside_lists(place, wording)
       wording
     end
-    private_class_method :known?, :key?, :wordings_in, :checked_wording
+    private_class_method :known?, :key?, :refuse_words_outside_lists, :wordings_in, :checked_wording
 
     def promise? = promise
 
@@ -131,26 +140,45 @@ class PolicyDocument
     def word(key, **values) = I18n.t!(key, locale: I18n.default_locale, **values)
   end
 
-  def self.all(paths: PATHS)
-    template, *own = paths.map { |path| YAML.safe_load_file(path) || {} }
-    described = own.reduce(template) { |merged, lists| with_own_sections(merged, lists) }
-    described.map { |key, description| new(key, description) }
+  def self.all(paths: nil)
+    (paths ? read(paths) : descriptions).map { |key, description| new(key, description) }
   end
 
-  def self.find(key, paths: PATHS)
+  # Called at boot, so a mistake in either file stops the deploy and not every page.
+  def self.load_descriptions
+    @descriptions = read(PATHS).each { |key, description| new(key, description) }
+  rescue ArgumentError, Psych::Exception => error
+    raise ArgumentError, "#{PATHS.map { |path| path.relative_path_from(Rails.root) }.to_sentence}: #{error.message}"
+  end
+
+  # Where code reloads, an edited file shows without a restart.
+  def self.descriptions
+    return read(PATHS) if Rails.configuration.enable_reloading
+
+    @descriptions || load_descriptions
+  end
+
+  def self.read(paths)
+    template, *own = paths.map { |path| YAML.safe_load_file(path, freeze: true) || {} }
+    own.reduce(template) { |merged, lists| with_own_sections(merged, lists) }
+  end
+
+  def self.find(key, paths: nil)
     wanted = key.to_s.tr("-", "_")
     all(paths: paths).find { |document| document.key == wanted } ||
       raise(ActiveRecord::RecordNotFound, "no policy called #{key}")
   end
 
   def self.with_own_sections(described, lists)
+    raise ArgumentError, "expected policies by name, not #{lists.class.name.downcase}" unless lists.is_a?(Hash)
+
     lists.reduce(described) do |merged, (key, entry)|
       raise ArgumentError, "#{key}: an app can't add its own policy yet" unless merged.key?(key)
 
-      merged.merge(key => merged[key].merge("sections" => entry.to_h.fetch("sections")))
+      merged.merge(key => merged[key].merge("sections" => (entry["sections"] if entry.is_a?(Hash))))
     end
   end
-  private_class_method :with_own_sections
+  private_class_method :descriptions, :read, :with_own_sections
 
   attr_reader :key
 
@@ -160,7 +188,9 @@ class PolicyDocument
     refuse_unknown_keys
     @asks_for_agreement = description.fetch("agreement", false)
     @hidden_until_published = description.fetch("hidden_until_published", false)
-    @described = description.fetch("sections").map { |name, parts| Section.described(name, parts) }
+    raise ArgumentError, "needs sections" unless description["sections"].is_a?(Hash)
+
+    @described = description["sections"].map { |name, parts| Section.described(name, parts) }
   rescue ArgumentError => error
     raise ArgumentError, "#{key}, #{error.message}"
   end

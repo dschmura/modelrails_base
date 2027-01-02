@@ -536,6 +536,12 @@ operator's own words.
 `agreement:` and `hidden_until_published:` belong to a whole policy, so they count
 only in `config/policies.yml`.
 
+The app reads the file when it starts, and a mistake in it stops the deploy with an
+error that names the policy and the section. A locale key without words, or a
+`needs` the app doesn't know, is found only when a page is drawn, so open the
+operators' Policies page before you deploy. In development an edited file shows at
+once.
+
 If you list your own sections, the template's specs expect some of them:
 
 - `spec/requests/code_of_conduct_spec.rb` looks for five pieces of text on the
