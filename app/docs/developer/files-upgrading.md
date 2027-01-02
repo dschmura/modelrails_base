@@ -193,7 +193,7 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 
 2. **Remove what can't be moved.** Read the reported errors first: this deletes the only copy, for good. If they all say `not_cleaned`, the cleaner is at fault and not the pictures: check that Active Storage's image processor is vips, call `release!` on those files, and go back to step 1.
 
-   This deletes an original only when its file failed as `not_cleaned`, `too_large` or `too_many_pixels`, and prints every other one with its state. The picture people see stays.
+   This deletes an original only when its file failed as `not_cleaned`, `too_large` or `too_many_pixels`, and prints every other one with its state. To keep originals that are over a size limit, raise the limit and go back to step 1 before you run this. The picture people see stays.
 
    ```ruby
    StoredFile::RehomeOriginalsJob.legacy_originals.find_each do |original|
