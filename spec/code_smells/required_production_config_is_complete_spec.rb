@@ -40,6 +40,15 @@ RSpec.describe "The production config catalog" do
     expect(missing).to be_empty, message("ENV variables", missing)
   end
 
+  it "describes or excludes what bin/deploy-setup makes a fork's config/deploy.yml read" do
+    written = Rails.root.join("bin/deploy-setup").read.scan(CodeReads::ENV_READ).flatten.index_with([ "bin/deploy-setup" ])
+
+    missing = uncovered(written, RequiredProductionConfigCatalog.load(root: Rails.root))
+
+    expect(written.keys).to eq([ "KAMAL_HOST" ])
+    expect(missing).to be_empty, message("ENV variables", missing)
+  end
+
   it "scans rake tasks too" do
     expect(CodeReads.env_files).to include("DEPLOY_CHECK_COMPACT" => [ "lib/tasks/deploy.rake" ])
   end

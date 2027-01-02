@@ -19,7 +19,7 @@ class StoredFile < ApplicationRecord
       raise Cleaning::Refused.new(:too_many_pixels) if header.width * header.height * header.pages > pixels
 
       source.rewind
-      transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ longest_side, longest_side ],
+      transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ longest_side, longest_side, Cleaning::TO_SRGB ],
                                                           loader: { n: -1, autorot: false }, saver: { strip: true })
       transformer.transform(source, format: "webp") do |output|
         bytes = output.read
