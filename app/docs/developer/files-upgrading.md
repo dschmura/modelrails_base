@@ -248,3 +248,5 @@ Before stored files, the full upload behind an avatar or a workspace logo was ke
 5. **Check older files in documents.** `StoredFile.legacy_rows_remaining` is 0 once [their job](#the-re-homing-job) is done.
 
 A logo's original that was moved has no known uploader, so nobody can download it. Older backups still hold the files as they were.
+
+A PDF cleaned before this release keeps who wrote its notes, who signed it and where its photos were taken, until it is cleaned again. Do that one file at a time, with `stored_file.reprocess!(by: stored_file.owner)` in a console, and only where its original is kept: without one it raises `StoredFile::Processing::NotReprocessable`. Nobody can open the file while it is being cleaned. If the new rules [refuse the PDF](/docs/developer/files-pdfs#cleaning-pdfs), it goes from `ready` to `failed` and readers lose it, so start with one you can do without. A file with no owner can't be cleaned again this way: it raises `StoredFile::NotOwner`.

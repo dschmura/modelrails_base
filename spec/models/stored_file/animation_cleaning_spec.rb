@@ -30,6 +30,12 @@ RSpec.describe StoredFile::AnimationCleaning do
     frames_of(fixture_bytes("two_frames.gif")).mutate { |image| image.set_type!(Vips::BLOB_TYPE, "xmp-data", xmp) }.write_to_buffer(".webp")
   end
 
+  def wide_gamut_webp
+    frames = frames_of(fixture_bytes("two_frames.gif")).colourspace(:srgb).extract_band(0, n: 3)
+    red = frames.mutate { |image| image.draw_rect!([ 200, 80, 60 ], 0, 0, 32, frames.height, fill: true) }
+    red.write_to_buffer(".webp", lossless: true, profile: "p3")
+  end
+
   def refusal_of
     yield
     nil
@@ -62,6 +68,14 @@ RSpec.describe StoredFile::AnimationCleaning do
   end
 
   describe ".clean" do
+    it "keeps a wide-gamut animation's colours once its profile is gone" do
+      cleaned = clean(wide_gamut_webp)
+
+      moving = frames_of(cleaned.bytes)
+      expect(moving.getpoint(12, 12).first(3)).to match([ a_value_within(3).of(217), a_value_within(3).of(69), a_value_within(3).of(52) ])
+      expect(moving.get("n-pages")).to eq(2)
+    end
+
     it "keeps every frame, its timing and its size, as a WebP" do
       original = frames_of(fixture_bytes("two_frames.gif"))
 
