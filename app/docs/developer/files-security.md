@@ -144,7 +144,7 @@ A representation of such an image is served only through the representation redi
 A pre-stored-files image's stored `url` is therefore saved by the editor in one of two shapes, though re-homing recognizes any spelling a browser resolves to an Active Storage route carrying a signed blob id (see the `StoredFile.legacy_blob` bullet under [Files from before stored files](/docs/developer/files-upgrading#files-from-before-stored-files)):
 
 - the raw blob address it was uploaded with, `/rails/active_storage/blobs/redirect/<signed blob id>/<name>`, until the document is saved again from the editor;
-- `RichTextImage.path`'s address after that, `/rails/active_storage/representations/redirect/<signed blob id>/<variation key>/file.<ext>`, whose variation is `resize_to_limit: [1024, 768]` with `saver: { strip: true }`.
+- `RichTextImage.path`'s address after that, `/rails/active_storage/representations/redirect/<signed blob id>/<variation key>/file.<ext>`, whose variation fits it in 1024 × 768, converts it to sRGB and strips it (`saver: { strip: true }`).
 
 Either way, the attachment's `sgid` names the blob.
 

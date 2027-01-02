@@ -16,6 +16,8 @@ class StoredFile < ApplicationRecord
     # How EXIF in each byte order writes its two and four byte numbers, for `unpack`.
     EXIF_NUMBERS = { "MM\0*" => %w[n N], "II*\0" => %w[v V] }.freeze
     EXIF_ORIENTATION = 0x0112
+    # A resize's option: pixels in another colour profile are converted to sRGB before strip drops the profile.
+    TO_SRGB = { export_profile: "srgb" }.freeze
 
     class Refused < StandardError
       attr_reader :reason
@@ -76,7 +78,7 @@ class StoredFile < ApplicationRecord
     def transform(source, alpha, side)
       extension, content_type = FORMATS.fetch(alpha)
       source.rewind
-      transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ side, side ], loader: { n: 1 }, saver: { strip: true })
+      transformer = ActiveStorage.variant_transformer.new(colourspace: :srgb, resize_to_limit: [ side, side, TO_SRGB ], loader: { n: 1 }, saver: { strip: true })
       transformer.transform(source, format: extension) do |output|
         bytes = output.read
         raise Refused.new(:not_cleaned) unless metadata_free?(bytes, content_type)

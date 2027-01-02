@@ -1,5 +1,5 @@
 class StoredFile < ApplicationRecord
-  # Rewrites an uploaded PDF without encryption, scripts, attachments, forms' XFA or metadata. See /docs/developer/stored-files.
+  # Rewrites an uploaded PDF without encryption, scripts, attachments, forms' XFA, metadata or the names of who wrote its notes. See /docs/developer/stored-files.
   module PdfCleaning
     CONTENT_TYPE = "application/pdf"
     QPDF = "qpdf"
@@ -9,8 +9,12 @@ class StoredFile < ApplicationRecord
     # qpdf exits 3 when it succeeded with warnings, which a repaired cross-reference table gives.
     SUCCEEDED = [ 0, 3 ].freeze
     Refused = StoredFile::Cleaning::Refused
-    DROPPED_KEYS = %w[/AA /OpenAction /OnInstantiate /JavaScript /JS /EmbeddedFiles /EF /XFA /Metadata].freeze
+    DROPPED_KEYS = %w[/AA /OpenAction /OnInstantiate /JavaScript /JS /EmbeddedFiles /EF /XFA /Metadata /PieceInfo /LastModified].freeze
     DROPPED_ACTIONS = %w[/JavaScript /Launch /SubmitForm /ImportData].freeze
+    # When a note was written, its own id, and the copy of it Apple's Markup keeps for editing it again.
+    NOTE_DETAILS = %w[/M /CreationDate /NM /AAPL:AKExtras].freeze
+    # How many groups up a field's type is looked for, since a group can name itself as its own parent.
+    FIELD_DEPTH = 32
     DROPPED_TRAILER_KEYS = %w[/Info /Encrypt].freeze
     DECRYPT = %w[--decrypt --remove-restrictions].freeze
     STRUCTURE = %w[--json-output=2 --json-stream-data=none].freeze
@@ -42,12 +46,21 @@ class StoredFile < ApplicationRecord
       Dir.mktmpdir("pdf") do |directory|
         decrypted, structure, scrubbed_json, cleaned, checked = %w[decrypted.pdf structure.json scrubbed.json cleaned.pdf checked.json].map { File.join(directory, it) }
         step("open", [ source ], [ decrypted, structure ])
-        File.write(scrubbed_json, JSON.generate(scrubbed(JSON.parse(File.read(structure)))))
+        json = JSON.parse(File.read(structure))
+        blank_photos(decrypted, json)
+        File.write(scrubbed_json, JSON.generate(scrubbed(json)))
         step("rewrite", [ decrypted, scrubbed_json ], [ cleaned, checked ])
-        raise Refused.new(:not_cleaned) unless cleaned?(JSON.parse(File.read(checked)))
+        checked_json, bytes = JSON.parse(File.read(checked)), File.binread(cleaned)
+        raise Refused.new(:not_cleaned) unless cleaned?(checked_json) && PdfPhotos.blank?(bytes, checked_json.fetch("qpdf").last, size_before: File.size(decrypted))
 
-        File.binread(cleaned)
+        bytes
       end
+    end
+
+    def blank_photos(decrypted, json)
+      bytes = File.binread(decrypted)
+      PdfPhotos.blank!(bytes, json.fetch("qpdf").last)
+      File.binwrite(decrypted, bytes)
     end
 
     # In the Hot Cell when it is on, here otherwise; the cell runs the same two steps with the same arguments.
@@ -89,43 +102,82 @@ class StoredFile < ApplicationRecord
     # Objects that are a dropped action or attachment lose every reference to them, so qpdf leaves them out when it writes.
     def scrubbed(json)
       objects = json.fetch("qpdf").last
-      gone = objects.filter_map { |key, object| key.delete_prefix("obj:") if dropped?(object["value"]) }.to_set
+      gone = objects.filter_map { |key, object| key.delete_prefix("obj:") if dropped?(object["value"], objects) }.to_set
       objects.each_value do |object|
-        object["value"] = without(object["value"], gone).then { it.equal?(CUT) ? nil : it } if object.key?("value")
-        object["stream"]["dict"] = without(object["stream"]["dict"], gone) if object.key?("stream")
+        object["value"] = without(object["value"], gone, objects).then { it.equal?(CUT) ? nil : it } if object.key?("value")
+        object["stream"]["dict"] = without(object["stream"]["dict"], gone, objects) if object.key?("stream")
       end
       objects.fetch("trailer").fetch("value").except!(*DROPPED_TRAILER_KEYS)
       json
     end
 
     # Only what was cut is left out; a null or false in the PDF is a value and stays.
-    def without(value, gone)
+    def without(value, gone, objects)
       case value
-      when Hash then dropped?(value) ? CUT : value.except(*DROPPED_KEYS).transform_values { without(it, gone) }.reject { |_, inner| inner.equal?(CUT) }
-      when Array then value.map { without(it, gone) }.reject { it.equal?(CUT) }
-      when String then gone.include?(value) || dropped?(value) ? CUT : value
+      when Hash
+        return CUT if dropped?(value, objects)
+
+        kept = value.except(*DROPPED_KEYS, *details_in(value, objects))
+        kept["/FT"] = "/Sig" if signature_place?(value, objects)
+        kept.transform_values { without(it, gone, objects) }.reject { |_, inner| inner.equal?(CUT) }
+      when Array then value.map { without(it, gone, objects) }.reject { it.equal?(CUT) }
+      when String then gone.include?(value) || dropped?(value, objects) ? CUT : value
       else value
       end
     end
 
     # An action's name can be an object of its own, which its action only refers to.
-    def dropped?(value)
-      DROPPED_ACTIONS.include?(value) || (value.is_a?(Hash) && (DROPPED_ACTIONS.include?(value["/S"]) || value["/Subtype"] == "/FileAttachment"))
+    def dropped?(value, objects)
+      DROPPED_ACTIONS.include?(value) ||
+        (value.is_a?(Hash) && (DROPPED_ACTIONS.include?(value["/S"]) || value["/Subtype"] == "/FileAttachment" || signature?(value, objects)))
     end
+
+    # It names its signer and no longer verifies, since the file has changed. How it looks is on its form field.
+    def signature?(value, objects) = value.key?("/ByteRange") || resolved(value["/Type"], objects) == "/Sig"
+
+    # qpdf takes the type off a signature's field as it drops the signature, and Apple's readers draw no field without one.
+    def signature_place?(value, objects)
+      return false unless resolved(value["/Subtype"], objects) == "/Widget"
+
+      field = value
+      FIELD_DEPTH.times do
+        return false if field.key?("/FT")
+
+        field = resolved(field["/Parent"], objects)
+        break unless field.is_a?(Hash)
+      end
+      true
+    end
+
+    # The catalog's /DSS holds the certificates of everyone who signed.
+    def details_in(value, objects) = value.key?("/Pages") ? [ "/DSS" ] : note_details(value, objects)
+
+    # The keys of an annotation that say who wrote it or when. On a form field, /T is the field's name and not a person's.
+    def note_details(value, objects)
+      return [] unless value.key?("/Rect") || resolved(value["/Type"], objects) == "/Annot"
+
+      keys = NOTE_DETAILS.dup
+      keys << "/T" unless resolved(value["/Subtype"], objects) == "/Widget"
+      # A review's state repeats its reviewer's name in words no page shows: "Accepted set by ...".
+      keys.push("/Contents", "/RC") if value.key?("/State")
+      keys
+    end
+
+    def resolved(value, objects) = value.is_a?(String) && objects.key?("obj:#{value}") ? objects.dig("obj:#{value}", "value") : value
 
     # The rewritten file, read back: nothing it should have dropped may be left anywhere in it.
     def cleaned?(json)
       objects = json.fetch("qpdf").last
       trailer = objects.dig("trailer", "value")
       trailer.is_a?(Hash) && !trailer.keys.intersect?(DROPPED_TRAILER_KEYS) &&
-        objects.values.none? { |object| dangerous?(object["value"]) || dangerous?(object.dig("stream", "dict")) }
+        objects.values.none? { |object| dangerous?(object["value"], objects) || dangerous?(object.dig("stream", "dict"), objects) }
     end
 
-    def dangerous?(value)
+    def dangerous?(value, objects)
       case value
-      when Hash then dropped?(value) || value.keys.intersect?(DROPPED_KEYS) || value.values.any? { dangerous?(it) }
-      when Array then value.any? { dangerous?(it) }
-      else dropped?(value)
+      when Hash then dropped?(value, objects) || value.keys.intersect?(DROPPED_KEYS + details_in(value, objects)) || value.values.any? { dangerous?(it, objects) }
+      when Array then value.any? { dangerous?(it, objects) }
+      else dropped?(value, objects)
       end
     end
 
@@ -155,6 +207,6 @@ class StoredFile < ApplicationRecord
       Marcel::MimeType.for(source)
     end
 
-    private_class_method :rewritten, :step, :step_in_cell, :decrypt, :rewrite, :locked?, :scrubbed, :without, :dropped?, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
+    private_class_method :rewritten, :blank_photos, :step, :step_in_cell, :decrypt, :rewrite, :locked?, :scrubbed, :without, :dropped?, :signature?, :signature_place?, :details_in, :note_details, :resolved, :cleaned?, :dangerous?, :qpdf!, :run_qpdf, :sniffed_type
   end
 end

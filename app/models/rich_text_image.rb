@@ -9,7 +9,7 @@ module RichTextImage
   module_function
 
   def path(blob, size)
-    variation = ActiveStorage::Variation.wrap(resize_to_limit: size, saver: { strip: true })
+    variation = ActiveStorage::Variation.wrap(resize_to_limit: [ *size, StoredFile::Cleaning::TO_SRGB ], saver: { strip: true })
     Rails.application.routes.url_helpers.rails_blob_representation_path(blob.signed_id, variation.key, "file#{blob.filename.extension_with_delimiter}", only_path: true)
   end
 

@@ -32,6 +32,28 @@ RSpec.describe RichTextImage do
 
   def stored_html(document) = document.reload.body.body.to_html
 
+  describe ".path" do
+    def wide_gamut_blob
+      red = Vips::Image.black(64, 64).new_from_image([ 200, 80, 60 ]).cast(:uchar).copy(interpretation: :srgb)
+      io = StringIO.new(red.write_to_buffer(".jpg", Q: 100, profile: "p3"))
+      ActiveStorage::Blob.create_and_upload!(io:, filename: "red.jpg", content_type: "image/jpeg", identify: false)
+    end
+
+    def served(blob, path)
+      key = Rails.application.routes.recognize_path(path).fetch(:variation_key)
+      Vips::Image.new_from_buffer(blob.variant(key).processed.download, "")
+    end
+
+    it "keeps a wide-gamut picture's colours once its profile is gone" do
+      blob = wide_gamut_blob
+
+      picture = served(blob, described_class.path(blob, [ 1024, 768 ]))
+
+      expect(picture.getpoint(32, 32)).to match([ a_value_within(2).of(217), a_value_within(2).of(69), a_value_within(2).of(52) ])
+      expect(picture.get_typeof("icc-profile-data")).to eq(0)
+    end
+  end
+
   describe ".editor_address" do
     it "is unset by default, so the editor gets the stripping representation" do
       blob = older_blob
