@@ -1,7 +1,8 @@
 <% content_for(:title) { t(".title") } %>
 
 <section class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-  <% tones = { "notice" => :success, "alert" => :warning }.select { |type, _| flash[type].present? } %>
+  <% tones = { "notice" => :success, "success" => :success, "info" => :info, "alert" => :warning, "warning" => :warning,
+               "error" => :danger, "danger" => :danger }.select { |type, _| flash[type].present? } %>
   <% if tones.any? || @changed %>
     <%# The layout without navigation shows no toasts, so messages are here, and the group takes focus once for all. %>
     <%= tag.div role: "group", tabindex: -1, autofocus: true, class: "mb-8 space-y-4 rounded-lg focus-ring", data: { turbo_temporary: true },

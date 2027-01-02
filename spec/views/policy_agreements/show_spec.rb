@@ -31,6 +31,19 @@ RSpec.describe "policy_agreements/show", type: :view do
     expect(tones).to eq(%w[success warning])
   end
 
+  it "shows each kind of message the app's toasts show" do
+    kinds = Rails.application.config.toasts[:types].keys
+    page = show(**kinds.index_with { |kind| "A message of the kind #{kind}." })
+
+    expect(name_of_focused(page)).to match_array(kinds.map { |kind| "A message of the kind #{kind}." })
+  end
+
+  it "leaves out what isn't a message" do
+    page = show(numbers_read: "3")
+
+    expect(page).to have_no_css("[autofocus], [role=note]")
+  end
+
   it "has nothing to focus on when there is nothing to say" do
     page = show(notice: "")
 
