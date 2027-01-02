@@ -31,7 +31,7 @@ en:
       heading: "Deleted things"
       body:
         days: "Documents, %{projects} and %{workspaces} you delete are hidden at once and removed for good after %{deleted_after}. What is inside a deleted %{project} or %{workspace} goes with it. The record of changes can still show the names of documents and %{projects} for up to %{changes_kept}."
-        forever: "Documents, %{projects} and %{workspaces} you delete are hidden at once. We keep them for as long as this app is running, and delete them if it closes down. What is inside a deleted %{project} or %{workspace} is hidden with it."
+        forever: "Documents, %{projects} and %{workspaces} you delete are hidden at once. We keep them for as long as this app is running. What is inside a deleted %{project} or %{workspace} is hidden with it."
         unreadable: "Documents, %{projects} and %{workspaces} you delete are hidden at once. Nothing is being removed for good at the moment. What is inside a deleted %{project} or %{workspace} is hidden with it."
     backups:
       heading: "Backups"
