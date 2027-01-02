@@ -297,6 +297,31 @@ RSpec.describe PolicyVersion do
     expect(statements).to contain_exactly(start_with('SELECT "policy_versions"."number", "policy_versions"."agreement_since" FROM'))
   end
 
+  describe ".newest_by_policy" do
+    it "gives each policy's newest version, and nothing for one without any" do
+      create(:policy_version, policy: "privacy", number: 1)
+      newest_privacy = create(:policy_version, policy: "privacy", number: 2, agreement_since: nil)
+      create(:policy_version, policy: "code_of_conduct", number: 1)
+      newest_conduct = create(:policy_version, policy: "code_of_conduct", number: 3)
+      create(:policy_version, policy: "another", number: 9)
+
+      newest = described_class.newest_by_policy(%w[code_of_conduct privacy cookies])
+
+      expect(newest).to eq("code_of_conduct" => newest_conduct, "privacy" => newest_privacy)
+      expect(newest.transform_values(&:agreement_since)).to eq("code_of_conduct" => newest_conduct.agreement_since, "privacy" => nil)
+    end
+
+    it "asks once for them all, and leaves the words in the database" do
+      create(:policy_version, policy: "privacy")
+      create(:policy_version, policy: "code_of_conduct")
+
+      statements = statements_on_versions { described_class.newest_by_policy(%w[code_of_conduct privacy]) }
+
+      expect(statements.size).to eq(1)
+      expect(statements.first).not_to match(/sections|\*/)
+    end
+  end
+
   describe ".from_sections" do
     it "fills in the sections and facts of an unsaved version, reading the facts once" do
       facts = { "app_name" => "Example Club", "operator_contact" => "conduct@example.org" }

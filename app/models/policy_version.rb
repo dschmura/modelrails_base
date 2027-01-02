@@ -24,6 +24,12 @@ class PolicyVersion < ApplicationRecord
     [ number, since ] if since
   end
 
+  # Each policy's newest number and agreement date, by its key, in one query.
+  def self.newest_by_policy(policy_keys)
+    newest = where(policy: policy_keys).group(:policy).select(:policy, arel_table[:number].maximum)
+    select(:id, :policy, :number, :agreement_since).where("(policy, number) IN (?)", newest).index_by(&:policy)
+  end
+
   # How long deleted things are kept from this version on, and how long they were kept until then.
   def self.deleted_after?(value)
     value.is_a?(Hash) && value.keys.sort == %w[before days] &&
