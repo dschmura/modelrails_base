@@ -18,6 +18,19 @@ RSpec.describe "Reading a policy", type: :request do
 
   def title = PolicyDocument.find("privacy").title
 
+  # The app's whole list of routes, as if its own file held only these.
+  def routes_with_own(routes)
+    Dir.mktmpdir do |folder|
+      File.write(File.join(folder, "app.rb"), routes)
+      drawn = ActionDispatch::Routing::RouteSet.new.tap { it.draw_paths = [ Pathname(folder) ] }
+      allow(Rails.application).to receive(:routes).and_return(drawn)
+      # A mounted engine would take its address from these routes for the rest of the run.
+      allow_any_instance_of(ActionDispatch::Routing::Mapper).to receive(:mount)
+      load Rails.root.join("config/routes.rb")
+      drawn
+    end
+  end
+
   describe "the privacy page" do
     it "is at /privacy" do
       expect(privacy_policy_path).to eq("/privacy")
@@ -151,19 +164,6 @@ RSpec.describe "Reading a policy", type: :request do
       expect(page.find("main")).to have_no_button
     end
 
-    # The app's whole list of routes, as if its own file held only these.
-    def routes_with_own(routes)
-      Dir.mktmpdir do |folder|
-        File.write(File.join(folder, "app.rb"), routes)
-        drawn = ActionDispatch::Routing::RouteSet.new.tap { it.draw_paths = [ Pathname(folder) ] }
-        allow(Rails.application).to receive(:routes).and_return(drawn)
-        # A mounted engine would take its address from these routes for the rest of the run.
-        allow_any_instance_of(ActionDispatch::Routing::Mapper).to receive(:mount)
-        load Rails.root.join("config/routes.rb")
-        drawn
-      end
-    end
-
     {
       "without a name" => 'get "cookies", to: "pages#show", id: "about"',
       "named cookies" => 'get "cookies", to: "pages#show", id: "about", as: :cookies',
@@ -185,6 +185,65 @@ RSpec.describe "Reading a policy", type: :request do
       answer = routes.recognize_path("/cookies")
 
       expect(answer).to include(controller: "policies", key: "cookies")
+    end
+  end
+
+  describe "the content policy" do
+    def add_hidden_content_policy = add_content_policy(hidden_until_published: true)
+
+    def content_title = PolicyDocument.find("content").title
+
+    def read_as(reader)
+      sign_in(create(:user)) if reader == "a member"
+      sign_in_new_operator if reader == "an operator"
+    end
+
+    [ "a visitor", "a member", "an operator" ].each do |reader|
+      it "is nowhere to be found by #{reader} until it is published" do
+        add_hidden_content_policy
+        read_as(reader)
+
+        answers = %w[/content-policy /policies/content/versions /policies/content/versions/1].map { |path| get(path) }
+        list = open_page("/policies")
+
+        expect(answers).to all(eq(404))
+        expect(list).to have_link(title, href: "/privacy").and have_css("footer a")
+        expect(list).to have_no_text(content_title)
+        expect(list).to have_no_link(href: %r{/content-policy|/policies/content})
+      end
+
+      it "is read by #{reader} once it is published, with its history" do
+        add_hidden_content_policy
+        read_as(reader)
+        version = publish(1, policy: "content")
+
+        page = open_page("/content-policy")
+
+        expect(response).to have_http_status(:ok)
+        expect(page).to have_title(content_title, exact: true)
+        expect(page.find("main")).to have_css("h1", exact_text: content_title, count: 1).and have_css("p", exact_text: "Words 1")
+        expect(page.find("main")).to have_css("time[datetime='#{version.published_at.to_date.iso8601}']")
+        expect(page.find("main")).to have_link(I18n.t("policy_documents.version.all"), href: policy_versions_path("content"), exact: true)
+      end
+    end
+
+    it "is in the list of policies once it is published, with its date and its versions" do
+      add_hidden_content_policy
+      publish(1, policy: "content")
+
+      listed = open_page("/policies").find("main li", text: content_title)
+
+      expect(listed).to have_link(content_title, href: "/content-policy", exact: true).and have_css("time")
+      expect(listed).to have_link("#{I18n.t("policy_documents.version.all")}: #{content_title}", href: policy_versions_path("content"), exact: true)
+    end
+
+    it "leaves /content-policy to an app's own page" do
+      own = routes_with_own('get "content-policy", to: "pages#show", id: "about", as: :content_policy')
+      template = routes_with_own("")
+
+      answers = [ own, template ].map { it.recognize_path("/content-policy") }
+
+      expect(answers).to match([ a_hash_including(controller: "pages"), a_hash_including(controller: "policies", key: "content") ])
     end
   end
 

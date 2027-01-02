@@ -253,9 +253,10 @@ Rails.application.routes.draw do
   # the fork-owned config/routes/app.rb. See /docs/developer/forking.
   draw(:app)
 
-  # After the fork's routes, so an app's own /policies or /cookies page comes first.
+  # After the fork's routes, so an app's own page at one of these addresses comes first.
   # Rails refuses a name already taken, so these avoid the names an app is likely to use.
   get "cookies", to: "policies#show", as: :app_cookies, defaults: { key: "cookies" }
+  get "content-policy", to: "policies#show", as: :app_content_policy, defaults: { key: "content" }
   get "policies", to: "policies#index", as: :all_policies
   resources :policies, param: :key, only: [] do
     resources :versions, only: %i[index show], module: :policies,
