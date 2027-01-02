@@ -226,14 +226,23 @@ RSpec.describe "Identity#apply" do
         expect(StoredFile.find_by!(holder: user).edits).to eq("crop" => { "x" => 5, "y" => 6, "w" => 7, "h" => 8 })
       end
 
-      it "updates an original from before stored files on a re-crop" do
+      it "never reach an original from before stored files, which the cropper didn't show" do
         user = create(:user, :with_avatar)
 
         result = user.identity.apply(image: avatar_upload, crop_coordinates: '{"x":5,"y":6,"w":7,"h":8}')
 
         expect(result).to be_success
-        expect(user.reload.avatar_original.blob.metadata["crop"])
-          .to eq("x" => 5, "y" => 6, "w" => 7, "h" => 8)
+        expect(user.reload.avatar_original.blob.metadata).not_to have_key("crop")
+      end
+
+      it "leave a moved original's own crop alone until it is ready and the cropper shows it" do
+        user = create(:user, :with_avatar)
+        moved = create(:stored_file, holder: user, uploader: user, state: "processing", edits: { "crop" => { "x" => 1, "y" => 2, "w" => 3, "h" => 4 } },
+                                     details: { "rehomed_from_blob_id" => user.avatar_original.blob.id })
+
+        user.identity.apply(image: avatar_upload, crop_coordinates: '{"x":5,"y":6,"w":7,"h":8}')
+
+        expect(moved.reload.edits["crop"]).to eq("x" => 1, "y" => 2, "w" => 3, "h" => 4)
       end
 
       it "ignores malformed JSON without failing" do

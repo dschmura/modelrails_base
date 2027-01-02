@@ -123,22 +123,6 @@ class Identity
     Result.new(success: false, error: :source_unavailable) if unavailable
   end
 
-  def apply_crop_metadata(raw)
-    coords = safe_parse_coordinates(raw)
-    return unless coords
-    return unless image_original.attached?
-
-    blob = image_original.blob
-    if blob.persisted?
-      # Re-crop of an existing original: immediate metadata write. Can race a
-      # concurrent purge (0 rows, no error) — accepted; worst case is default
-      # framing on the next re-crop (design spec, write flow beat 3).
-      blob.update!(metadata: blob.metadata.merge("crop" => coords))
-    else
-      blob.metadata = blob.metadata.merge("crop" => coords)
-    end
-  end
-
   # Whatever the source was before, since a gravatar-sourced user may still hold an old picture.
   # Only the images held at the switch: the same transaction may upload others before it commits.
   def purge_images_on_commit
