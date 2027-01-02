@@ -193,6 +193,15 @@ RSpec.describe User, type: :model do
       expect(ActiveStorage::Blob.exists?(raw.id)).to be(false)
     end
 
+    it "takes an uploaded file given as a hash's io, whether it is a PNG or a photo" do
+      kept = [ "hotcell/sample.png", "stored_files/gps.jpg" ].map do |name|
+        upload = ActionDispatch::Http::UploadedFile.new(tempfile: file_fixture(name).open("rb"), filename: "me", type: "image/png")
+        create(:user).tap { |user| user.update!(avatar: { io: upload, filename: "me" }) }.reload.avatar
+      end
+
+      expect(kept.map { clean?(it) }).to eq([ true, true ])
+    end
+
     it "is removed by nil, as before" do
       user = create(:user, :with_avatar)
 

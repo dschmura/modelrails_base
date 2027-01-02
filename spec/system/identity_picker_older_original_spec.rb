@@ -35,7 +35,7 @@ RSpec.describe "Identity picker with no original to offer", type: :system do
     expect_cropper_image_loaded
   end
 
-  it "keeps the browser's own PNG as it was drawn, without cleaning it again" do
+  it "keeps the pixels the browser drew, without the image tools" do
     allow(StoredFile::Cleaning).to receive(:clean_image).and_call_original
     user = create(:user)
     sign_in_via_cookie(user)

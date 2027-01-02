@@ -49,7 +49,7 @@ module CleansPictures
   # Every form Active Storage attaches; nil for anything else, and for a signed id that names no blob.
   def picture_io(attachable)
     case attachable
-    when Hash then attachable.with_indifferent_access[:io]
+    when Hash then attachable.with_indifferent_access[:io].then { it.try(:tempfile) || it }
     when String then picture_io(ActiveStorage::Blob.find_signed(attachable))
     when ActiveStorage::Blob then StringIO.new(attachable.download_chunk(0...LARGEST))
     when Pathname then attachable.open("rb")
