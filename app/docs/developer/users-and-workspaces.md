@@ -147,8 +147,8 @@ be agreeing to before they sign up.
   tomorrow.
 - **The app refuses to boot with the setting on and a `revised_on` that is
   missing, blank or not a date.** The message names the key.
-- **Only eight things stay reachable before someone agrees:** the page itself,
-  the privacy policy at `/privacy`, the list of policies at `/policies`, the list
+- **Only nine things stay reachable before someone agrees:** the page itself,
+  the privacy policy at `/privacy`, the cookies page at `/cookies`, the list of policies at `/policies`, the list
   of a policy's published versions, each of those versions, signing out, confirming an email address, and asking
   for a fresh confirmation email. Any other form submission is redirected to the
   page without being acted on, and any other request that isn't for a page gets
