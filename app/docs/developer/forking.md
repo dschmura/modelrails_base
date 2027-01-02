@@ -472,7 +472,7 @@ your app had changed:
   default language, and a section whose words are missing there raises an error.
 - **A `/policies` page of your own.** Nothing: `config/routes/app.rb` is drawn
   before the template's `/policies` routes, so yours comes first. The footer's
-  Policies link then leads to it, so link `code_of_conduct_path` and
+  “All policies” link then leads to it, so link `code_of_conduct_path` and
   `privacy_policy_path` from there. A route of your
   own at `/operations/policies` loses to the template's, which is drawn before
   that file.
